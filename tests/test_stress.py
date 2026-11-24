@@ -530,3 +530,36 @@ def test_deleting_a_flow_of_a_model_folder_does_not_read_the_background(
     assert "outside the background folders" in r.text
     assert ("get", "Process", background) not in client.calls
     assert not client.by_name(o.Flow, "Spare")
+
+
+# ── found on an ecoinvent 3.9.1 database (24/11/2026) ────────
+
+def test_ecoinvent_is_known_by_its_folders_whatever_its_property_names():
+    """An ecoinvent database that carries openLCA's own flow property
+    names ("Duration", "Goods transport (mass*distance)") was taken for
+    FLCAC. Its ISIC folders say ecoinvent; and t*km still finds the
+    property that is there."""
+    from fake_client import FakeClient
+    c = seed_ecoinvent_like(FakeClient())
+    fp = next(f for f in c.store["FlowProperty"].values()
+              if f.name == "Mass transport")
+    fp.name = "Goods transport (mass*distance)"
+    tm = next(f for f in c.store["FlowProperty"].values() if f.name == "Time")
+    tm.name = "Duration"
+    s = Session(client=c)
+    assert s.engine.database_family == "ecoinvent"
+    assert s.engine._get_fp_ref("t*km").name == \
+        "Goods transport (mass*distance)"
+    assert s.engine._get_fp_ref("h").name == "Duration"
+
+
+def test_a_location_filter_matches_a_code_or_a_name():
+    """A database can carry a process's location as a code or a name,
+    and the filter can be either: both mean the same location."""
+    s = Session(client=seed_ecoinvent_like())
+    ids = lambda r: {p["id"] for p in r["processes"]}
+    by_code = s.engine.search_processes("electricity", location_filter="GB")
+    by_name = s.engine.search_processes("electricity",
+                                        location_filter="United Kingdom")
+    assert by_code["total_matches"] == 1
+    assert ids(by_name) == ids(by_code)

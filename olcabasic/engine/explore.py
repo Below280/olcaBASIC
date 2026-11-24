@@ -217,6 +217,23 @@ class ExploreMixin:
         term = search_term.lower()
         cat = category_filter.lower() if category_filter else ""
         loc = location_filter.lower() if location_filter else ""
+        # A process can carry its location as a code ("GB") or as a name
+        # ("United Kingdom ..."), depending on the database, and the
+        # filter can be either too: both are turned into the location
+        # they stand for (engine/locations.py) and compared by that
+        target = None
+        known: Dict[str, Optional[str]] = {}
+        if loc:
+            from .locations import find as _find_loc
+            loc_descs = list(self._get_descriptors(o.Location))
+            hit, _ = _find_loc(loc_descs, location_filter)
+            target = hit.id if hit is not None else None
+
+            def _loc_id(text: str) -> Optional[str]:
+                if text not in known:
+                    found, _ = _find_loc(loc_descs, text)
+                    known[text] = found.id if found is not None else None
+                return known[text]
         all_matches = []
         for p in processes:
             if term and term not in p.name.lower():
@@ -228,7 +245,10 @@ class ExploreMixin:
             # location written into its name (older ecoinvent exports
             # do that, e.g. "| Cutoff, U - GB")
             proc_loc = getattr(p, "location", "") or ""
-            if loc and loc != proc_loc.lower() and loc not in p.name.lower():
+            if loc and loc != proc_loc.lower() \
+                    and not (target and proc_loc
+                             and _loc_id(proc_loc) == target) \
+                    and loc not in p.name.lower():
                 continue
             match = {
                 "id": p.id,

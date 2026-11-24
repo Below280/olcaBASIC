@@ -312,16 +312,19 @@ class BuildMixin:
         FLCAC uses 'Duration', 'Goods transport (mass*distance)'.
         """
         self._ensure_unit_cache()
-        fp_name = self.UNIT_FP_MAP.get(unit_name)
-        if not fp_name:
-            return self._fp_of_own_unit(unit_name)
-        fp_ref = self._fp_lookup.get(fp_name)
-        if not fp_ref:
-            # Substring fallback
-            for name, ref in self._fp_lookup.items():
-                if fp_name.lower() in name.lower():
-                    return ref
-        return fp_ref
+        # The name the family's table gives, then the other family's,
+        # if the database has a flow property of that name. Databases
+        # do not keep to one family: an ecoinvent 3.9.1 database can
+        # carry openLCA's own names ("Duration", "Goods transport
+        # (mass*distance)"), so the table is a preference, not a rule.
+        for table in (self.UNIT_FP_MAP, self.ECOINVENT_FP_MAP,
+                      self.FLCAC_FP_MAP):
+            fp_name = table.get(unit_name)
+            if fp_name and fp_name in self._fp_lookup:
+                return self._fp_lookup[fp_name]
+        # Otherwise the database says: the default flow property of the
+        # one unit group that holds the unit
+        return self._fp_of_own_unit(unit_name)
 
     def system_for_process(self, process_id: str) -> Optional[Dict]:
         """The product system built from a process: {"id", "name",

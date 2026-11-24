@@ -263,6 +263,22 @@ class CoreMixin:
 
         self._ensure_unit_cache()
 
+        # The top folders say it best: ecoinvent files its processes
+        # under ISIC sections ("C:Manufacturing"), the US databases under
+        # NAICS codes ("31-33: Manufacturing"). The flow property names
+        # below are only a fallback: an ecoinvent database can carry
+        # openLCA's own names ("Duration", "Goods transport"), and was
+        # then taken for FLCAC (found on ecoinvent 3.9.1, 24/11/2026).
+        from ..background import _ISIC, _NAICS
+        tops = {(getattr(d, "category", "") or "").split("/")[0].strip()
+                for d in self._get_descriptors(o.Process)}
+        isic = sum(1 for t in tops if _ISIC.match(t))
+        naics = sum(1 for t in tops if _NAICS.match(t))
+        if isic or naics:
+            self._db_family = "ecoinvent" if isic >= naics else "flcac"
+            logger.info(f"Detected database family: {self._db_family}")
+            return self._db_family
+
         # ecoinvent has "Time"; FLCAC has "Duration"
         # ecoinvent has "Mass transport"; FLCAC has "Goods transport..."
         has_time = "Time" in self._fp_lookup
