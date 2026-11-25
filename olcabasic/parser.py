@@ -371,7 +371,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
 
     def parse_string_or_expr(self) -> Expr:
         """Parse something that is expected to be a string
-        (but could be an expression like project$ + '/Bridges')."""
+        (but could be an expression like project$ + '/bridges')."""
         return self.parse_expr()
 
     # ── Unit parsing ─────────────────────────────────────

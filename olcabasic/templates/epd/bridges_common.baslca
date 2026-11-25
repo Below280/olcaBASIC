@@ -7,7 +7,7 @@
 '
 ' How to use it: run the FIND lines, pick a process, paste its UUID
 ' into PROVIDER, take the apostrophes off the block and run it. While
-' an EPD is active, bridges go into the EPD's Bridges folder.
+' an EPD is active, bridges go into the EPD's bridges folder.
 '
 ' DATA says where the data comes from. Under a programme profile it
 ' is required on every bridge.

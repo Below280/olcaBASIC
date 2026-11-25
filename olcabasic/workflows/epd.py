@@ -58,7 +58,7 @@ SHORT_METHOD = "Environment | EN15804+A2 (EF v3.1)"
 CLAUSE_MODULES = "EN 15804+A2, clause 5.2"
 
 TAG_PREFIX = "epd"
-BRIDGES_FOLDER = "Bridges"
+BRIDGES_FOLDER = "bridges"
 # Global parameter that switches bridges to their location-based provider
 LOCATION_SWITCH = "epd_location_based"
 # Modules whose processes are under direct control when no programme
@@ -594,7 +594,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
         epd = cls(interp, d, cats["categories"])
         interp.runtime.epd = epd
         interp.runtime.epd_module = ""
-        # The folder tree: one folder per declared module, and Bridges.
+        # The folder tree: one folder per declared module, and bridges.
         pending = interp.runtime.pending_folders
         pending.add(epd.bridges_folder)
         for code in d["modules"]:

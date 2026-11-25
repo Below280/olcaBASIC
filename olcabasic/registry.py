@@ -454,7 +454,7 @@ MAKE FLOW "name", unit FROM NATURE''',
   [LOCATION BASED PROVIDER "process name or uuid"]
 END BRIDGE''',
         example='''BRIDGE "BRIDGE | Cement | kg", kg
-  FOLDER "00: My model/Bridges"
+  FOLDER "00: My model/bridges"
   PROVIDER "0f0f0f0f-0000-0000-0000-000000000000"
 END BRIDGE''',
         notes="A bridge has the bridge flow as its product and one input "

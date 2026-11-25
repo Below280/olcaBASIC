@@ -2076,12 +2076,12 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             raise BasicError(
                 f"{command}: '{folder}' has a \\ in it. openLCA folders are "
                 f"separated by /, and a \\ would become part of a folder's "
-                f"name.", line, hint='For example: "00: My model/Bridges"')
+                f"name.", line, hint='For example: "00: My model/bridges"')
         if any(part.strip() in (".", "..") for part in folder.split("/")):
             raise BasicError(
                 f"{command}: '{folder}' has a . or .. folder in it. openLCA "
                 f"has no such folders: give the whole path from the top.",
-                line, hint='For example: "00: My model/Bridges"')
+                line, hint='For example: "00: My model/bridges"')
         if is_background_folder(folder):
             raise BasicError(
                 f"{command} refused: '{folder}' is a background folder.",

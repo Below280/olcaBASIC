@@ -249,7 +249,7 @@ def test_the_folder_tree_holds_declared_modules_and_bridges_only(session):
     pending = session.runtime.pending_folders
     for code in FULL.split(", "):
         assert f"{FOLDER}/{code}" in pending
-    assert f"{FOLDER}/Bridges" in pending
+    assert f"{FOLDER}/bridges" in pending
     assert f"{FOLDER}/A4" not in pending and f"{FOLDER}/B1" not in pending
 
 
@@ -529,7 +529,7 @@ def test_names_get_their_prefixes(session, client):
     assert names["A1: Raw material supply"] == f"{FOLDER}/A1"
     assert names["A3 | Manufacturing"] == f"{FOLDER}/A3"
     assert names["D: Benefits beyond the system boundary"] == f"{FOLDER}/D"
-    assert names["BRIDGE | Steel | kg"] == f"{FOLDER}/Bridges"
+    assert names["BRIDGE | Steel | kg"] == f"{FOLDER}/bridges"
 
 
 def test_a_typed_prefix_is_refused(session, client):
