@@ -1996,25 +1996,37 @@ IF condition THEN statement [ELSE statement]''',
         usage="FUNCTION name(parameters) ... END FUNCTION",
         summary="Define a function; it returns the variable with its own name",
         example="FUNCTION double(x)\n  LET double = x * 2\nEND FUNCTION\nPRINT double(4)",
-        notes="Built-in functions: ABS, INT (rounds down), SQR (square "
-              "root), LOG (natural log), EXP, SIN, COS, TAN, MIN, MAX, "
-              "ROUND (halves up), SGN, LEN, VAL, STR$, TRIM$, UCASE$, "
-              "LCASE$, LEFT$, RIGHT$, MID$, INSTR.\n"
-              "IF(condition, a, b) is a if the condition holds, else b; "
-              "a comparison is 1 or 0.\n"
-              "An amount that uses a variable becomes an openLCA formula. "
-              "There SQR, LOG and INT are written as sqrt, ln and floor, "
-              "so they mean the same, and IF(...) as if(...; ...; ...), "
-              "so openLCA decides (a switch a scenario can flip). A "
-              "comparison, AND, OR or NOT goes into a formula only as "
-              "the condition of IF(...); SGN, the text functions and "
-              "ROUND(x, n) are refused, because openLCA would read them "
-              "differently.\n"
+        notes="Functions mean what they mean in openLCA, under the same "
+              "names, so a formula reads and calculates the same in both. "
+              "Values inside brackets are separated with ;, as in "
+              "openLCA: MIN(a; b), FUNCTION double(x; y).\n"
+              "openLCA's functions: ABS, SQR (x squared), SQRT, EXP, LN, "
+              "LOG and LG (base 10), INT and TRUNC (towards zero), FRAC, "
+              "FLOOR, CEIL, ROUND (halves up), MIN, MAX, SUM, AVG, MEAN, "
+              "POWER, POW, IPOWER, SIN, COS, TAN, COT, COTAN, ASIN, ACOS, "
+              "ATAN (also ARCSIN, ARCCOS, ARCTAN), SINH, COSH, TANH, "
+              "RANDOM, RAND, PI, E. Operators: + - * / ^, DIV and MOD "
+              "(with * and /), = == <> != < <= > >=, AND (&, &&), OR "
+              "(|, ||), NOT, AND(a; b; ...), OR(...), TRUE(), FALSE().\n"
+              "Changed in 0.4.1: SQR is x squared (SQRT for a root), LOG "
+              "is base 10 (LN for natural), INT cuts towards zero (FLOOR "
+              "rounds down); each use warns.\n"
+              "IF(condition; a; b) (also IFF, IIF) is a if the condition "
+              "holds, else b, and is written as openLCA's if(), so "
+              "openLCA decides (a switch a scenario can flip). Its "
+              "condition is a comparison, joined with AND, OR or NOT. In "
+              "the program a comparison is 1 or 0; in a formula only the "
+              "condition of IF can hold one, because openLCA does not take "
+              "true or false as a number.\n"
+              "olcaBASIC's own functions, for the program only: SGN, LEN, "
+              "VAL, STR$, TRIM$, UCASE$, LCASE$, LEFT$, RIGHT$, MID$, "
+              "INSTR, and ROUND(x; n).\n"
               "A LET inside a PROCESS block is a parameter of that "
               "process; one that uses another parameter keeps its "
-              "formula.\n"
-              "a ^ b ^ c needs brackets, and -2 ^ 2 is -4. Loops stop "
-              "after 1,000,000 passes.",
+              "formula. E, PI, MOD and DIV cannot be variables.\n"
+              "a ^ b ^ c and -a ^ b need brackets, because openLCA and "
+              "maths read them differently. Loops stop after 1,000,000 "
+              "passes.",
         statements=("FunctionDef",)),
     Command(
         name="DATA", dialect=BASIC, topic="PROGRAMMING",
@@ -2417,6 +2429,10 @@ line numbers. Comments start with REM or '.
 - DELETE needs CONFIRM DELETE ON earlier in the program.
 - Variables persist between runs in the same session. A top-level variable
   used as an amount becomes a global parameter in openLCA.
+- Maths is openLCA's: same function names and meanings (SQR squares, LOG
+  is base 10, INT cuts towards zero), values inside brackets separated
+  with ; (MIN(a; b)), and IF(condition; a; b) is openLCA's if(), the
+  formula switch. HELP FUNCTION lists the functions.
 - Every background process goes through a bridge: BRIDGE "short name", unit
   with PROVIDER "process" LOCATION "code", then INPUT USE PROCESS
   "BRIDGE | short name | unit". Naming a background process straight in a

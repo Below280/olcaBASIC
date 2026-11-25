@@ -145,7 +145,7 @@ def test_logical_and_comparison_expressions():
 
 
 def test_function_call_expression():
-    s = one("LET x = MIN(1, 2)")
+    s = one("LET x = MIN(1; 2)")
     assert isinstance(s.expr, ast.FuncCall) and len(s.expr.args) == 2
 
 

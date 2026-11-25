@@ -10,11 +10,23 @@ from typing import List, Optional, Tuple
 from .tokeniser import (Token, TokenType, TokeniseError,
                         tokenise, tokenise_line)
 from .ast_nodes import *
+from . import maths
 from .parser_results import ResultsParserMixin, RESULT_HEADS
 from .parser_fields import FieldsParserMixin
 from .parser_entities import EntitiesParserMixin, SIMPLE_TYPES
 from .parser_toolkit import ToolkitParserMixin
 
+
+
+def _is_condition(expr) -> bool:
+    """A value openLCA treats as true or false: a comparison, AND, OR,
+    NOT, TRUE() or FALSE(). openLCA does not take a number as one."""
+    if isinstance(expr, (Comparison, LogicalOp)):
+        return True
+    if isinstance(expr, UnaryOp) and expr.op == "NOT":
+        return True
+    return isinstance(expr, FuncCall) and expr.name.upper() in (
+        "TRUE", "FALSE")
 
 class ParseError(Exception):
     """A program that does not parse. Carries the line and, where the
@@ -218,6 +230,12 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                 self.advance()
                 right = self.parse_unary()
                 left = BinOp(left, "/", right)
+            elif (tok.type in (TokenType.IDENTIFIER, TokenType.KEYWORD)
+                  and tok.upper() in ("DIV", "MOD")):
+                # openLCA's div and mod, at the level of * and /
+                self.advance()
+                right = self.parse_unary()
+                left = BinOp(left, tok.upper(), right)
             else:
                 break
         return left
@@ -226,7 +244,15 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         tok = self.peek()
         if tok.type == TokenType.MINUS:
             self.advance()
-            operand = self.parse_power()
+            operand = self.parse_primary()
+            if self.peek().type == TokenType.CARET:
+                # openLCA reads -2 ^ 2 as (-2) ^ 2, which is 4, and maths
+                # as -(2 ^ 2), which is -4: a formula copied between them
+                # must not change its value, so brackets are required
+                raise ParseError(
+                    "-a ^ b can be read two ways: openLCA reads it as "
+                    "(-a) ^ b, maths as -(a ^ b).", self.peek().line,
+                    hint="Write -(a ^ b) or (-a) ^ b.")
             return UnaryOp("-", operand)
         if tok.type == TokenType.KEYWORD and tok.upper() == "NOT":
             self.advance()
@@ -279,27 +305,20 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             # Check for function call: name(args)
             if self.peek().type == TokenType.LPAREN:
                 self.advance()
-                args = []
                 args = self._call_args(name)
-                return FuncCall(name, args)
+                return self._function(name, args, tok.line)
             return Identifier(name)
 
-        # A keyword that is also a built-in function: MAX(a, b), and
-        # IF(condition, a, b), which becomes openLCA's if(...; ...; ...)
+        # A keyword that is also one of openLCA's functions: MAX(a; b),
+        # AND(a; b), OR(a; b), and IF(condition; a; b), openLCA's if()
         # (a statement IF is decided at the start of a line, so IF( only
         # gets here inside an expression)
-        if (tok.type == TokenType.KEYWORD and tok.upper() in ("MAX", "IF")
+        if (tok.type == TokenType.KEYWORD and tok.upper() in maths.ALL_NAMES
                 and self.peek_at(1).type == TokenType.LPAREN):
             self.advance()
             self.advance()
             args = self._call_args(tok.value)
-            if tok.upper() == "IF" and len(args) != 3:
-                raise ParseError(
-                    f"IF( takes 3 values (condition, value if true, value "
-                    f"if false), and was given {len(args)}.", tok.line,
-                    hint="For example: LET grid = IF(switch = 0, 1, 0)")
-            return FuncCall(tok.value.upper() if tok.upper() == "IF"
-                            else tok.value, args)
+            return self._function(tok.value, args, tok.line)
 
         # Allow keywords to be used as identifiers in expressions
         # (e.g. unit names like "kg" which might also be keywords)
@@ -674,6 +693,14 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         if tok.type != TokenType.IDENTIFIER:
             raise ParseError(f"Expected variable name after LET", line)
         name = self.advance().value
+        if name.upper() in maths.RESERVED:
+            raise ParseError(
+                f"'{name}' is reserved: openLCA reads it as "
+                + ("pi" if name.upper() == "PI" else
+                   "e, 2.71828..." if name.upper() == "E" else
+                   f"the operator {name.lower()}")
+                + ", so it cannot be a variable or a parameter.", line,
+                hint=f"For example: LET my_{name.lower()} = ...")
         if self.peek().type != TokenType.EQUALS:
             raise ParseError(f"Expected '=' after '{name}'", line)
         self.advance()  # consume =
@@ -2209,24 +2236,71 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         return WhileStmt(line=line, condition=condition, body=body)
 
     def _call_args(self, name: str) -> list:
-        """The values of NAME(a, b, ...), after its (."""
+        """The values of NAME(a; b; ...), after its (. They are
+        separated with ;, as in openLCA, so a formula reads the same in
+        both: openLCA 2.7 gives min(3,2) as 1, with no error."""
         args = []
         while self.peek().type != TokenType.RPAREN:
             args.append(self.parse_expr())
             tok = self.peek()
-            if tok.type == TokenType.COMMA:
+            if tok.type == TokenType.SEMICOLON:
                 self.advance()
                 continue
+            if tok.type == TokenType.COMMA:
+                raise ParseError(
+                    f"The values of {name}( are separated with ;, as in "
+                    f"openLCA, not with a comma.", tok.line,
+                    hint=f"For example: {name}(a; b). openLCA does not "
+                         f"read a comma there: on openLCA 2.7, min(3,2) "
+                         f"gives 1, with no error.")
             if tok.type != TokenType.RPAREN:
                 if tok.type in (TokenType.NEWLINE, TokenType.EOF,
                                 TokenType.COMMENT):
                     raise ParseError(f"{name}( is missing its closing ).",
                                      self.current_line())
-                raise ParseError(f"{name}(...): expected a comma or ) "
+                raise ParseError(f"{name}(...): expected ; or ) "
                                  f"before '{tok.value}'.",
                                  self.current_line())
         self.advance()  # )
         return args
+
+    def _function(self, name: str, args: list, line: int) -> Expr:
+        """A call of one of openLCA's functions, checked as openLCA
+        checks it; other names are olcaBASIC's own or the program's."""
+        upper = name.upper()
+        if upper in maths.IF_NAMES:
+            if len(args) != 3:
+                raise ParseError(
+                    f"{name}( takes 3 values (condition; value if true; "
+                    f"value if false), and was given {len(args)}.", line,
+                    hint="For example: LET grid = IF(switch = 0; 1; 0)")
+            if not _is_condition(args[0]):
+                raise ParseError(
+                    f"The condition of {name}( is a comparison (=, <>, <, "
+                    f">, <=, >=), joined with AND, OR or NOT if needed: "
+                    f"openLCA's if() does not take a number as true or "
+                    f"false.", line,
+                    hint="For example: IF(switch = 0; 1; 0), or "
+                         "IF(switch <> 0; 1; 0) for 'any number but 0'.")
+            return FuncCall("IF", args)
+        if upper in ("AND", "OR"):
+            if not args:
+                raise ParseError(f"{upper}( needs at least one condition.",
+                                 line)
+            for a in args:
+                if not _is_condition(a):
+                    raise ParseError(
+                        f"The values of {upper}( are conditions, such as "
+                        f"a = 1, as in openLCA.", line)
+            expr = args[0]
+            for a in args[1:]:
+                expr = LogicalOp(expr, upper, a)
+            return expr
+        if upper in ("TRUE", "FALSE") and args:
+            raise ParseError(f"{upper}() takes no values.", line)
+        if upper in ("TRUE", "FALSE"):
+            return FuncCall(upper, [])
+        return FuncCall(name, args)
 
     def _routine_head(self, kind: str, line: int):
         """The name of a SUB or FUNCTION and its (a, b, ...) list."""
@@ -2236,8 +2310,13 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                                               TokenType.EOF)
                     else f"'{tok.value}'")
             raise ParseError(f"{kind} needs a name, and got {what}.", line,
-                             hint=f"For example: {kind} Total(a, b)")
+                             hint=f"For example: {kind} Total(a; b)")
         name = self.advance().value
+        if name.upper() in maths.ALL_NAMES:
+            raise ParseError(
+                f"{name} is one of openLCA's functions, so a {kind} "
+                f"cannot have that name.", line,
+                hint=f"For example: {kind} my_{name.lower()}")
         params = []
         if self.peek().type == TokenType.LPAREN:
             self.advance()
@@ -2249,24 +2328,29 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                         else f"'{tok.value}'")
                     raise ParseError(
                         f"{kind} {name}: the values it takes are names "
-                        f"separated by commas and closed with ), and here "
+                        f"separated with ; and closed with ), and here "
                         f"there is {what}.", line,
-                        hint=f"For example: {kind} {name}(a, b)")
+                        hint=f"For example: {kind} {name}(a; b)")
                 if tok.value in params:
                     raise ParseError(f"{kind} {name} names '{tok.value}' "
                                      f"twice.", line)
                 params.append(self.advance().value)
-                if self.peek().type == TokenType.COMMA:
+                if self.peek().type == TokenType.SEMICOLON:
                     self.advance()
+                elif self.peek().type == TokenType.COMMA:
+                    raise ParseError(
+                        f"{kind} {name}: the values it takes are separated "
+                        f"with ;, as everywhere inside brackets.", line,
+                        hint=f"For example: {kind} {name}(a; b)")
                 elif self.peek().type != TokenType.RPAREN:
                     tok = self.peek()
                     got = ("the end of the line" if tok.type in (
                         TokenType.NEWLINE, TokenType.EOF, TokenType.COMMENT)
                         else f"'{tok.value}'")
                     raise ParseError(
-                        f"{kind} {name}: expected a comma or ), got "
+                        f"{kind} {name}: expected ; or ), got "
                         f"{got}.", line,
-                        hint=f"For example: {kind} {name}(a, b)")
+                        hint=f"For example: {kind} {name}(a; b)")
             self.advance()  # consume )
         return name, params
 

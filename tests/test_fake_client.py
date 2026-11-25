@@ -43,7 +43,7 @@ def test_location_descriptors_carry_no_code(client):
 def test_formulas():
     values = {"a": 2.0, "b": 3.0}
     assert eval_formula("a * b + 2^2", values.get) == 10.0
-    assert eval_formula("max(a, b)", values.get) == 3.0
+    assert eval_formula("max(a; b)", values.get) == 3.0
     with pytest.raises(Exception):
         eval_formula("a * missing", values.get)
 

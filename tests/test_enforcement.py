@@ -785,7 +785,7 @@ def test_move_entity_engine(engine, client):
 # ── small gaps ───────────────────────────────────────────────
 
 def test_max_is_usable_as_a_function(session):
-    assert session.run("PRINT MAX(2, 5)\nPRINT MIN(2, 5)").text == "  5\n  2"
+    assert session.run("PRINT MAX(2; 5)\nPRINT MIN(2; 5)").text == "  5\n  2"
 
 
 def test_sensitivity_needs_by(session):

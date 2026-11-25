@@ -15,8 +15,12 @@ from typing import Dict, List
 from . import ast_nodes as ast
 from .errors import BasicError, error_dict
 
-BUILTINS = {"ABS", "INT", "SQR", "LOG", "EXP", "SIN", "COS", "TAN", "MIN",
-            "MAX", "ROUND", "LEN", "VAL", "STR$", "TRIM$", "UCASE$", "LCASE$"}
+from . import maths
+
+# openLCA's functions and olcaBASIC's own
+BUILTINS = maths.ALL_NAMES | {"LEN", "VAL", "STR$", "TRIM$", "UCASE$",
+                              "LCASE$", "LEFT$", "RIGHT$", "MID$", "INSTR",
+                              "SGN"}
 
 ALLOCATIONS = {"AS_DEFINED", "PHYSICAL", "ECONOMIC", "CAUSAL", "NONE"}
 
@@ -229,11 +233,14 @@ def check(statements, runtime, connected: bool = True,
 
         # undefined variables and functions
         for expr in _statement_exprs(stmt):
-            if isinstance(expr, ast.Identifier) and expr.name not in known:
+            if (isinstance(expr, ast.Identifier) and expr.name not in known
+                    and expr.name.upper() not in maths.CONSTANTS):
                 report.error(
                     line, f"'{expr.name}' is not a defined variable.",
                     f"If you meant a name, put it in quotes: \"{expr.name}\"")
             elif isinstance(expr, ast.FuncCall):
+                if expr.name.upper() in maths.CHANGED:
+                    report.warn(line, maths.CHANGED[expr.name.upper()])
                 if (expr.name.upper() not in BUILTINS
                         and expr.name not in functions):
                     report.error(line, f"Unknown function: {expr.name}.",

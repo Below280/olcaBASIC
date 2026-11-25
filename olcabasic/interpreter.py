@@ -13,6 +13,7 @@ import time as _time
 from typing import Any, Dict, List, Optional
 
 from .ast_nodes import *
+from . import maths
 from .runtime import Runtime
 from .bridge import LCABridge
 from .output import OutputSink, PrintSink, NoInteraction
@@ -192,37 +193,22 @@ def _val(text):
         raise ValueError("the text is not a number")
 
 
-# how many values each built-in function takes: (fewest, most); None is
-# no upper limit
+# how many values each of olcaBASIC's own functions takes: (fewest,
+# most); None is no limit. openLCA's functions are in maths.FUNCTIONS.
 BUILTIN_ARITY = {
-    "ABS": (1, 1), "INT": (1, 1), "SQR": (1, 1), "LOG": (1, 1),
-    "EXP": (1, 1), "SIN": (1, 1), "COS": (1, 1), "TAN": (1, 1),
-    "MIN": (1, None), "MAX": (1, None), "ROUND": (1, 2), "LEN": (1, 1),
-    "VAL": (1, 1), "LEFT$": (2, 2), "RIGHT$": (2, 2), "MID$": (2, 3),
-    "INSTR": (2, 2), "SGN": (1, 1), "STR$": (1, 1), "TRIM$": (1, 1),
-    "UCASE$": (1, 1), "LCASE$": (1, 1),
+    "LEN": (1, 1), "VAL": (1, 1), "LEFT$": (2, 2), "RIGHT$": (2, 2),
+    "MID$": (2, 3), "INSTR": (2, 2), "SGN": (1, 1), "STR$": (1, 1),
+    "TRIM$": (1, 1), "UCASE$": (1, 1), "LCASE$": (1, 1),
 }
+BUILTIN_ARITY.update({k: (v[1], v[2]) for k, v in maths.FUNCTIONS.items()})
 
 
-# olcaBASIC's functions as openLCA's formula interpreter names them,
-# checked on openLCA 2.7.0: there sqr(x) is x squared, log is base 10
-# and int cuts towards zero, so SQR, LOG and INT have to be renamed
-FORMULA_FUNCTIONS = {
-    "ABS": "abs", "SQR": "sqrt", "LOG": "ln", "EXP": "exp", "SIN": "sin",
-    "COS": "cos", "TAN": "tan", "MIN": "min", "MAX": "max", "INT": "floor",
-    "ROUND": "round",
-}
-
-
-def _round(x, digits=None):
-    """Halves round up, as openLCA's round does (Java's Math.round):
-    ROUND(2.5) is 3 and ROUND(-2.5) is -2. Python's round would give 2."""
-    if isinstance(x, str) or isinstance(digits, str):
-        raise ValueError("ROUND works on numbers")
-    if digits is None:
-        return float(math.floor(x + 0.5))
-    scale = 10 ** int(digits)
-    return math.floor(x * scale + 0.5) / scale
+def _formula_number(value) -> str:
+    """A number as it is written in an openLCA formula: 3, not 3.0."""
+    value = float(value)
+    if value.is_integer() and abs(value) < 1e15:
+        return str(int(value))
+    return repr(value)
 
 
 def _count(n, what: str = "a count") -> int:
@@ -267,18 +253,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self._command = ""                 # command word of that line
 
         # Register built-in math functions
-        self._builtins = {
-            "ABS": abs,
-            "INT": lambda x: int(math.floor(x)),
-            "SQR": math.sqrt,
-            "LOG": math.log,
-            "EXP": math.exp,
-            "SIN": math.sin,
-            "COS": math.cos,
-            "TAN": math.tan,
-            "MIN": min,
-            "MAX": max,
-            "ROUND": _round,
+        # openLCA's functions, with openLCA's meanings (maths.py)
+        self._builtins = {k: v[3] for k, v in maths.FUNCTIONS.items()}
+        self._builtins.update({
             "LEN": len,
             "VAL": _val,
             "LEFT$": lambda s, n: str(s)[:_count(n)],
@@ -293,7 +270,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             "TRIM$": str.strip,
             "UCASE$": str.upper,
             "LCASE$": str.lower,
-        }
+        })
+        self._changed_told = set()   # (line, name) told SQR/LOG/INT changed
 
     # ── Program execution ────────────────────────────────
 
@@ -713,6 +691,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
         if isinstance(expr, Identifier):
             name = expr.name
+            if name.upper() in maths.CONSTANTS:
+                # PI and E are openLCA's pi() and e(), never variables
+                return maths.CONSTANTS[name.upper()]
             if self.runtime.has_var(name):
                 return self.runtime.get_var(name)
             # An undefined name used to evaluate to its own text,
@@ -737,9 +718,15 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     value = left / right
                 elif expr.op == "^":
                     value = left ** right
+                elif expr.op == "DIV":
+                    value = maths.int_divide(left, right)
+                elif expr.op == "MOD":
+                    value = maths.modulo(left, right)
                 else:
                     value = None
-            except TypeError:
+            except ZeroDivisionError:
+                raise BasicError("Division by zero", 0)
+            except (TypeError, ValueError):
                 raise BasicError(
                     f"'{expr.op}' cannot work on {_kind(left)} and "
                     f"{_kind(right)}.", 0,
@@ -807,6 +794,13 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             # only the branch that is taken is worked out, as in openLCA
             cond, then, other = expr.args
             return self._eval(then if self._eval(cond) else other)
+        if name_upper in ("TRUE", "FALSE") and not expr.args:
+            return 1.0 if name_upper == "TRUE" else 0.0
+        if name_upper in maths.CHANGED \
+                and (self._line, name_upper) not in self._changed_told \
+                and expr.name not in self.runtime.functions:
+            self._changed_told.add((self._line, name_upper))
+            self.out.write(f"  WARNING: {maths.CHANGED[name_upper]}")
         args = [self._eval(a) for a in expr.args]
 
         # Built-in functions
@@ -856,38 +850,53 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
         raise BasicError(f"Unknown function: {expr.name}")
 
+    # a comparison, AND, OR or NOT outside the condition of IF(...)
+    _NOT_A_NUMBER_HINT = (
+        "openLCA's formulas take a comparison only as the condition of "
+        "if(); used as a number openLCA refuses it ('does not evaluate to "
+        "a number') and keeps the old amount. Write IF(condition; 1; 0), "
+        "for example IF(switch = 0; 1; 0), so openLCA decides; or decide "
+        "with IF ... THEN in the program.")
+
     def _expr_to_formula(self, expr: Expr, condition: bool = False) -> str:
-        """Convert an expression AST to a formula string for openLCA.
-        Named variables become parameter references; numbers stay as numbers.
-        condition is True inside the condition of IF(...): only there can
-        a comparison, AND, OR or NOT go into a formula."""
+        """Write an expression as an openLCA formula. Every function and
+        operator has the same name and meaning in both, so the formula
+        reads as the program does. Named variables become parameter
+        references; numbers stay numbers. condition is True inside the
+        condition of IF(...): only there can a comparison, AND, OR or
+        NOT go, as in openLCA."""
         if isinstance(expr, (StringLiteral, StringConcat)):
             raise BasicError(
                 "Text cannot go into an openLCA formula: an amount or a "
                 "parameter is a number.", self._line)
-        if condition and isinstance(expr, Comparison):
-            return (f"{self._expr_to_formula(expr.left)} {expr.op} "
-                    f"{self._expr_to_formula(expr.right)}")
-        if condition and isinstance(expr, LogicalOp):
-            return (f"{expr.op.lower()}("
-                    f"{self._expr_to_formula(expr.left, True)}; "
-                    f"{self._expr_to_formula(expr.right, True)})")
-        if condition and isinstance(expr, UnaryOp) and expr.op == "NOT":
-            return f"not({self._expr_to_formula(expr.operand, True)})"
         if condition:
+            if isinstance(expr, Comparison):
+                return (f"{self._expr_to_formula(expr.left)} {expr.op} "
+                        f"{self._expr_to_formula(expr.right)}")
+            if isinstance(expr, LogicalOp):
+                return (f"{expr.op.lower()}("
+                        f"{self._expr_to_formula(expr.left, True)}; "
+                        f"{self._expr_to_formula(expr.right, True)})")
+            if isinstance(expr, UnaryOp) and expr.op == "NOT":
+                return f"not({self._expr_to_formula(expr.operand, True)})"
+            if isinstance(expr, FuncCall) and expr.name.upper() in (
+                    "TRUE", "FALSE"):
+                return f"{expr.name.lower()}()"
             raise BasicError(
                 "The condition of IF( must be a comparison (=, <>, <, >, "
-                "<=, >=), joined with AND, OR or NOT if needed, when it "
-                "goes into an openLCA formula.", self._line,
-                hint="For example: IF(switch = 0, 1, 0)")
-        if isinstance(expr, FuncCall) and expr.name.upper() == "IF":
+                "<=, >=), joined with AND, OR or NOT if needed: openLCA's "
+                "if() does not take a number as true or false.", self._line,
+                hint="For example: IF(switch = 0; 1; 0)")
+        if isinstance(expr, FuncCall) and expr.name.upper() in maths.IF_NAMES:
             cond, then, other = expr.args
             return (f"if({self._expr_to_formula(cond, True)}; "
                     f"{self._expr_to_formula(then)}; "
                     f"{self._expr_to_formula(other)})")
         if isinstance(expr, NumberLiteral):
-            return str(expr.value)
+            return _formula_number(expr.value)
         if isinstance(expr, Identifier):
+            if expr.name.upper() in maths.CONSTANTS:
+                return f"{expr.name.lower()}()"
             # A LET inside the PROCESS block being built is a parameter
             # of that process, so it stays a name
             if expr.name in getattr(self, "_process_params", ()):
@@ -899,55 +908,58 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 value = self.runtime.get_var(expr.name)
                 if isinstance(value, (int, float)) \
                         and not isinstance(value, bool):
-                    return repr(float(value))
+                    return _formula_number(value)
             return expr.name
         if isinstance(expr, BinOp):
-            if expr.op not in ("+", "-", "*", "/", "^"):
+            if expr.op not in ("+", "-", "*", "/", "^", "DIV", "MOD"):
                 raise BasicError(
-                    f"'{expr.op}' cannot go into an openLCA formula: there "
-                    f"a comparison is not a number, and openLCA would keep "
-                    f"the old amount without saying so.", self._line,
-                    hint="Put it in the condition of IF(condition, a, b), "
-                         "for example IF(switch = 0, 1, 0), so openLCA "
-                         "decides; or decide with IF ... THEN in the "
-                         "program.")
+                    f"'{expr.op}' cannot go into an openLCA formula.",
+                    self._line)
             left = self._expr_to_formula(expr.left)
             right = self._expr_to_formula(expr.right)
-            return f"({left} {expr.op} {right})"
+            return f"({left} {expr.op.lower()} {right})"
         if isinstance(expr, UnaryOp):
             if expr.op != "-":
                 raise BasicError(
-                    f"{expr.op} cannot go into an openLCA formula.",
-                    self._line,
-                    hint="Put it in the condition of IF(condition, a, b), "
-                         "for example IF(switch = 0, 1, 0), so openLCA "
-                         "decides; or decide with IF ... THEN in the "
-                         "program.")
+                    f"{expr.op} gives true or false, which an openLCA "
+                    f"formula cannot use as a number.", self._line,
+                    hint=self._NOT_A_NUMBER_HINT)
             operand = self._expr_to_formula(expr.operand)
-            return f"({expr.op}{operand})"
+            return f"(-{operand})"
         if isinstance(expr, (Comparison, LogicalOp)):
             raise BasicError(
-                f"'{expr.op}' cannot go into an openLCA formula: there a "
-                f"comparison is not a number, and openLCA would keep the "
-                f"old amount without saying so.", self._line,
-                hint="Put it in the condition of IF(condition, a, b), for "
-                     "example IF(switch = 0, 1, 0), so openLCA decides; or "
-                     "decide with IF ... THEN in the program.")
+                f"'{expr.op}' gives true or false, which an openLCA formula "
+                f"cannot use as a number.", self._line,
+                hint=self._NOT_A_NUMBER_HINT)
         if isinstance(expr, FuncCall):
             name = expr.name.upper()
-            target = FORMULA_FUNCTIONS.get(name)
-            if target is None or (name == "ROUND" and len(expr.args) != 1):
+            if name in ("TRUE", "FALSE"):
                 raise BasicError(
-                    f"{expr.name}() cannot go into an openLCA formula: "
-                    f"openLCA has no function that works the same way, so "
-                    f"the amount would be worked out differently there.",
-                    self._line,
-                    hint="Work the value out with LET first, or use ABS, "
-                         "SQR, LOG, EXP, SIN, COS, TAN, MIN, MAX, INT or "
-                         "ROUND(x).")
+                    f"{name}() is true or false, which an openLCA formula "
+                    f"cannot use as a number.", self._line,
+                    hint=self._NOT_A_NUMBER_HINT)
+            spec = maths.FUNCTIONS.get(name)
+            if spec is None:
+                raise BasicError(
+                    f"{expr.name}() cannot go into an openLCA formula: it "
+                    f"is not one of openLCA's functions.", self._line,
+                    hint="Work the value out with LET first, or use one of "
+                         "openLCA's functions (HELP FUNCTION lists them).")
+            if name == "ROUND" and len(expr.args) != 1:
+                raise BasicError(
+                    "ROUND(x; n) cannot go into an openLCA formula: "
+                    "openLCA's round takes one value and rounds to a whole "
+                    "number.", self._line,
+                    hint="Work the value out with LET first, or scale it: "
+                         "ROUND(x * 100) / 100.")
+            if name in ("RANDOM", "RAND"):
+                self.out.write(
+                    f"  NOTE: {name}() is a new random number in openLCA "
+                    f"every time it calculates, so the amount here is only "
+                    f"one draw.")
             # openLCA separates the values of a function with ;
             args = "; ".join(self._expr_to_formula(a) for a in expr.args)
-            return f"{target}({args})"
+            return f"{spec[0]}({args})"
         # Fallback: evaluate and return as string
         return str(self._eval(expr))
 

@@ -27,6 +27,11 @@ from typing import Dict, List, Optional
 
 import olca_schema as o
 
+try:
+    from olca_formula import FormulaError, evaluate
+except ImportError:    # imported as tests.fake_client
+    from tests.olca_formula import FormulaError, evaluate
+
 
 def _uid(*parts) -> str:
     """A stable UUID from a name, so seeded ids are the same every run."""
@@ -39,40 +44,16 @@ def bg_id(name: str, location: str = "") -> str:
     return _uid("proc", name, location)
 
 
-_FORMULA_FUNCS = {
-    "abs": abs, "min": min, "max": max, "sqrt": math.sqrt, "ln": math.log,
-    "log": math.log10, "exp": math.exp, "sin": math.sin, "cos": math.cos,
-    "tan": math.tan, "round": round, "floor": math.floor, "ceil": math.ceil,
-    "pow": pow, "pi": math.pi,
-}
-
-
 FUTURE_VERSION = "9.0.0"  # a server with the unreleased methods
 
 
-class FormulaError(Exception):
-    pass
-
-
 def eval_formula(formula: str, lookup) -> float:
-    """Evaluate an openLCA-style formula. lookup(name) returns a value."""
-    expr = formula.replace("^", "**")
-
-    class _Names(dict):
-        def __missing__(self, key):
-            if key in _FORMULA_FUNCS:
-                return _FORMULA_FUNCS[key]
-            value = lookup(key)
-            if value is None:
-                raise FormulaError(f"unknown parameter '{key}' in '{formula}'")
-            return value
-
+    """Evaluate a formula as openLCA does (olca_formula.py, a port of
+    openLCA's formula interpreter). lookup(name) returns a value."""
     try:
-        return float(eval(expr, {"__builtins__": {}}, _Names()))
-    except FormulaError:
-        raise
-    except Exception as e:  # pragma: no cover - reported to the caller
-        raise FormulaError(f"cannot evaluate '{formula}': {e}")
+        return evaluate(formula, lookup)
+    except FormulaError as e:
+        raise FormulaError(f"{e} (in '{formula}')")
 
 
 class FakeResult:
@@ -135,10 +116,10 @@ class FakeResult:
 
     def _global_value(self, name, _seen=()):
         for r in self.redefs:
-            if r.name == name and r.context is None:
+            if r.name.lower() == name.lower() and r.context is None:
                 return r.value
         for p in self.client.store["Parameter"].values():
-            if p.name == name:
+            if p.name.lower() == name.lower():    # openLCA ignores case
                 if p.formula and not p.is_input_parameter:
                     if name in _seen:
                         raise FormulaError(f"circular parameter '{name}'")
@@ -152,10 +133,11 @@ class FakeResult:
 
     def _process_value(self, proc, name, _seen=()):
         for r in self.redefs:
-            if r.name == name and r.context is not None and r.context.id == proc.id:
+            if (r.name.lower() == name.lower() and r.context is not None
+                    and r.context.id == proc.id):
                 return r.value
         for p in proc.parameters or []:
-            if p.name == name:
+            if p.name.lower() == name.lower():
                 if p.formula and not p.is_input_parameter:
                     if name in _seen:
                         raise FormulaError(f"circular parameter '{name}'")

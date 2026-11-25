@@ -35,7 +35,7 @@ def refused(r, *words):
 
 @pytest.mark.parametrize("code, words", [
     ("PRINT 10^400", "too large for a number"),
-    ("PRINT SQR(-1)", "SQR(-1) has no value"),
+    ("PRINT SQRT(-1)", "SQRT(-1) has no value"),
     ("PRINT LOG(0)", "LOG(0) has no value"),
     ('PRINT "a" * 3', "'*' cannot work on the text \"a\" and the number 3"),
     ('PRINT "a" - 1', "'-' cannot work on"),
@@ -50,8 +50,8 @@ def test_bad_arithmetic_is_a_plain_error(s, code, words):
 
 
 def test_string_functions(s):
-    r = s.run('PRINT LEFT$("abcdef", 2)\nPRINT RIGHT$("abcdef", 3)\n'
-              'PRINT MID$("abcdef", 2, 3)\nPRINT INSTR("abcdef", "cd")\n'
+    r = s.run('PRINT LEFT$("abcdef"; 2)\nPRINT RIGHT$("abcdef"; 3)\n'
+              'PRINT MID$("abcdef"; 2; 3)\nPRINT INSTR("abcdef"; "cd")\n'
               'PRINT SGN(-4)')
     assert r.ok, r.errors
     assert r.text.split() == ["ab", "def", "bcd", "3", "-1"]
@@ -83,9 +83,9 @@ def test_call_name_calls_the_sub(s):
 
 
 @pytest.mark.parametrize("code, words", [
-    ("FUNCTION F(a, b)\n  F = a + b\nEND FUNCTION\nPRINT F(1)",
+    ("FUNCTION F(a; b)\n  F = a + b\nEND FUNCTION\nPRINT F(1)",
      "FUNCTION F takes 2 values (a, b), and was given 1"),
-    ("FUNCTION F(a)\n  F = a\nEND FUNCTION\nPRINT F(1, 2)",
+    ("FUNCTION F(a)\n  F = a\nEND FUNCTION\nPRINT F(1; 2)",
      "and was given 2"),
     ("SUB S(a)\n  PRINT a\nEND SUB\nS", "SUB S takes 1 value (a)"),
     ("mystery 1", "'mystery' is not a command"),
@@ -323,9 +323,9 @@ def test_free_text_that_looks_like_markup_stays_text(monkeypatch, tmp_path,
 @pytest.mark.parametrize("code, words", [
     ("SUB A(1)\nEND SUB", "the values it takes are names"),
     ("SUB A(x\nPRINT 1", "got the end of the line"),
-    ("FUNCTION F(1, 2)\nEND FUNCTION", "the values it takes are names"),
+    ("FUNCTION F(1; 2)\nEND FUNCTION", "the values it takes are names"),
     ("SUB 5\nEND SUB", "SUB needs a name"),
-    ("SUB A(x, x)\nEND SUB", "names 'x' twice"),
+    ("SUB A(x; x)\nEND SUB", "names 'x' twice"),
     ("SUB A\nEND FUNCTION", "ends with END SUB"),
     ("FUNCTION F(x) AS\nEND FUNCTION", "AS needs a type name"),
 ])
@@ -335,12 +335,12 @@ def test_a_bad_sub_or_function_head_is_an_error_not_a_hang(s, code, words):
 
 @pytest.mark.parametrize("code, words", [
     ("PRINT ABS(1", "missing its closing )"),
-    ("PRINT ABS(1 2)", "expected a comma or )"),
+    ("PRINT ABS(1 2)", "expected ; or )"),
     ("PRINT ABS(", "The line ends where a value was expected"),
-    ("PRINT SQR(4, 5)", "SQR takes 1 value, and was given 2"),
+    ("PRINT SQRT(4; 5)", "SQRT takes 1 value, and was given 2"),
     ("PRINT ABS()", "ABS takes 1 value, and was given 0"),
-    ('PRINT MID$("abc", 0, 2)', "the start is 1 or more"),
-    ('PRINT LEFT$("abc", -1)', "cannot be below 0"),
+    ('PRINT MID$("abc"; 0; 2)', "the start is 1 or more"),
+    ('PRINT LEFT$("abc"; -1)', "cannot be below 0"),
     ('FOR i = "a" TO 3\nNEXT i', 'FOR needs a number for the start'),
 ])
 def test_function_calls_and_loops_with_wrong_values(s, code, words):
@@ -376,14 +376,20 @@ def test_a_program_past_its_time_limit_is_stopped(s):
 
 def test_a_chain_of_powers_needs_brackets(s):
     refused(s.run("PRINT 2 ^ 3 ^ 2"), "can be read two ways")
-    r = s.run("PRINT (2 ^ 3) ^ 2\nPRINT 2 ^ (3 ^ 2)\nPRINT -2 ^ 2\n"
-              "PRINT 2 ^ -1")
-    assert r.ok and r.text.split() == ["64", "512", "-4", "0.5"]
+    r = s.run("PRINT (2 ^ 3) ^ 2\nPRINT 2 ^ (3 ^ 2)\nPRINT -(2 ^ 2)\n"
+              "PRINT (-2) ^ 2\nPRINT 2 ^ -1")
+    assert r.ok and r.text.split() == ["64", "512", "-4", "4", "0.5"]
 
 
-# ── formulas written to openLCA (checked on openLCA 2.7.0, 14/11/2026:
-#    sqr is x squared there, log is base 10, int cuts towards zero,
-#    values are separated by ;, and a comparison is not a number) ──────
+def test_a_minus_before_a_power_needs_brackets(s):
+    # openLCA reads -2 ^ 2 as (-2) ^ 2 = 4, maths as -4
+    refused(s.run("PRINT -2 ^ 2"), "can be read two ways", "(-a) ^ b")
+    refused(s.run("LET x = 3\nPRINT -x ^ 2"), "can be read two ways")
+    refused(s.run("LET x = 3\nPRINT 1 - -x ^ 2"), "can be read two ways")
+
+
+# ── formulas written to openLCA: every name means what it means in
+#    openLCA (olca-formula 2.0.1), so a formula reads the same in both ──
 
 def _formula(s, client, amount):
     r = s.run(SETUP + f'LET x = 4\nMAKE PROCESS "F"\n  OUTPUT MAKE FLOW '
@@ -396,30 +402,41 @@ def _formula(s, client, amount):
 
 
 @pytest.mark.parametrize("amount, formula", [
-    ("SQR(x)", "sqrt(x)"),
-    ("LOG(x)", "ln(x)"),
-    ("INT(-x / 3)", "floor(((-x) / 3.0))"),
-    ("MIN(x, 2)", "min(x; 2.0)"),
-    ("ROUND(x / 8)", "round((x / 8.0))"),
+    ("SQR(x)", "sqr(x)"),
+    ("SQRT(x)", "sqrt(x)"),
+    ("LOG(x)", "log(x)"),
+    ("LN(x)", "ln(x)"),
+    ("INT(-x / 3)", "int(((-x) / 3))"),
+    ("FLOOR(-x / 3)", "floor(((-x) / 3))"),
+    ("MIN(x; 2)", "min(x; 2)"),
+    ("ROUND(x / 8)", "round((x / 8))"),
+    ("x MOD 3", "(x mod 3)"),
+    ("x DIV 3", "(x div 3)"),
+    ("PI * x", "(pi() * x)"),
+    ("E() ^ x", "(e() ^ x)"),
+    ("IPOWER(x; 2)", "ipower(x; 2)"),
+    ("AVG(x; 1; 2)", "avg(x; 1; 2)"),
+    ("IF(TRUE(); x; 0)", "if(true(); x; 0)"),
+    ("IIF(x <> 4 & x != 5; 1; 2)", "if(and(x <> 4; x <> 5); 1; 2)"),
 ])
-def test_functions_are_written_as_openlca_reads_them(s, client, amount,
-                                                     formula):
+def test_functions_are_written_with_openlcas_names(s, client, amount,
+                                                   formula):
     assert _formula(s, client, amount).amount_formula == formula
 
 
 @pytest.mark.parametrize("amount, words", [
-    ("SGN(x)", "SGN() cannot go into an openLCA formula"),
-    ("ROUND(x, 1)", "ROUND() cannot go into an openLCA formula"),
-    ("(x > 2)", "'>' cannot go into an openLCA formula"),
-    ("(x > 2) AND (x < 9)", "cannot go into an openLCA formula"),
+    ("SGN(x)", ("SGN() cannot go into an openLCA formula",)),
+    ("ROUND(x; 1)", ("openLCA's round takes one value",)),
+    ("(x > 2)", ("'>' gives true or false", "IF(condition; 1; 0)")),
+    ("(x > 2) AND (x < 9)", ("gives true or false",)),
+    ("NOT (x > 2)", ("NOT gives true or false",)),
 ])
-def test_what_openlca_would_read_differently_is_refused(s, client, amount,
-                                                        words):
-    refused(_formula(s, client, amount), words)
+def test_what_openlca_would_refuse_is_refused(s, client, amount, words):
+    refused(_formula(s, client, amount), *words)
 
 
 def test_round_rounds_halves_up_as_openlca_does(s):
-    r = s.run("PRINT ROUND(2.5)\nPRINT ROUND(-2.5)\nPRINT ROUND(1.25, 1)")
+    r = s.run("PRINT ROUND(2.5)\nPRINT ROUND(-2.5)\nPRINT ROUND(1.25; 1)")
     assert r.text.split() == ["3", "-2", "1.3"]
 
 
@@ -593,8 +610,8 @@ BRIDGE "Solar", kWh
 END BRIDGE
 MAKE PROCESS "electricity_switch"
   LET composite_part_electricity_switch = 0
-  LET grid = IF(composite_part_electricity_switch = 0, 1, 0)
-  LET solar = IF(composite_part_electricity_switch = 1, 1, 0)
+  LET grid = IF(composite_part_electricity_switch = 0; 1; 0)
+  LET solar = IF(composite_part_electricity_switch = 1; 1; 0)
   OUTPUT MAKE FLOW "electricity (bridge)", 1, kWh, PRODUCT
   INPUT USE PROCESS "BRIDGE | Grid | kWh", grid, kWh
   INPUT USE PROCESS "BRIDGE | Solar | kWh", solar, kWh
@@ -611,9 +628,9 @@ def test_the_course_electricity_switch(s, client):
     assert params["composite_part_electricity_switch"].is_input_parameter
     assert params["composite_part_electricity_switch"].value == 0
     assert params["grid"].formula == \
-        "if(composite_part_electricity_switch = 0.0; 1.0; 0.0)"
+        "if(composite_part_electricity_switch = 0; 1; 0)"
     assert params["solar"].formula == \
-        "if(composite_part_electricity_switch = 1.0; 1.0; 0.0)"
+        "if(composite_part_electricity_switch = 1; 1; 0)"
     assert not params["grid"].is_input_parameter
     amounts = {e.flow.name: (e.amount, e.amount_formula)
                for e in p.exchanges}
@@ -622,9 +639,9 @@ def test_the_course_electricity_switch(s, client):
 
 
 @pytest.mark.parametrize("code, out", [
-    ("LET a = 3\nPRINT IF(a > 2, 10, 20)", "10"),
-    ("LET a = 3\nPRINT IF(a > 2 AND NOT a = 5, 1, IF(a < 1, 2, 3))", "1"),
-    ("LET a = 0\nPRINT IF(a < 1, 1, IF(a < 20, 2, 3))", "1"),
+    ("LET a = 3\nPRINT IF(a > 2; 10; 20)", "10"),
+    ("LET a = 3\nPRINT IF(a > 2 AND NOT a = 5; 1; IF(a < 1; 2; 3))", "1"),
+    ("LET a = 0\nPRINT IF(a < 1; 1; IF(a < 20; 2; 3))", "1"),
     ("LET a = 3\nPRINT (a = 3) + 1", "2"),
     ("LET a = 3\nPRINT a = 4", "0"),
     ('IF 1 = 1 THEN PRINT "yes" ELSE PRINT "no"', "yes"),
@@ -638,21 +655,21 @@ def test_if_as_a_function_and_comparisons_as_numbers(s, code, out):
 def test_if_in_a_formula_nested_and_with_logic(s, client):
     r = s.run(SETUP + 'LET x = 5\nMAKE PROCESS "N"\n  OUTPUT MAKE FLOW "N", 1, '
                       'kg, PRODUCT\n  OUTPUT "Carbon dioxide, fossil", '
-                      'IF(x < 10 AND NOT x = 3, 1, IF(x < 20 OR x > 90, 2, 3)),'
+                      'IF(x < 10 AND NOT x = 3; 1; IF(x < 20 || x > 90; 2; 3)),'
                       ' kg TO AIR\nEND PROCESS')
     assert r.ok, r.errors
     p = client.by_name(o.Process, "N")[0]
     e = next(e for e in p.exchanges if e.flow.name == "Carbon dioxide, fossil")
-    assert e.amount_formula == ("if(and(x < 10.0; not(x = 3.0)); 1.0; "
-                                "if(or(x < 20.0; x > 90.0); 2.0; 3.0))")
+    assert e.amount_formula == ("if(and(x < 10; not(x = 3)); 1; "
+                                "if(or(x < 20; x > 90); 2; 3))")
     assert e.amount == 1.0
 
 
 @pytest.mark.parametrize("amount, words", [
-    ("(x = 0)", "Put it in the condition of IF("),
-    ("(x > 1) AND (x < 9)", "Put it in the condition of IF("),
-    ("IF(x, 1, 0)", "The condition of IF( must be a comparison"),
-    ('IF(x = 0, "a", 0)', "Text cannot go into an openLCA formula"),
+    ("(x = 0)", "IF(condition; 1; 0)"),
+    ("(x > 1) AND (x < 9)", "IF(condition; 1; 0)"),
+    ("IF(x; 1; 0)", "The condition of IF( is a comparison"),
+    ('IF(x = 0; "a"; 0)', "Text cannot go into an openLCA formula"),
 ])
 def test_conditions_outside_if_are_still_refused(s, amount, words):
     r = s.run(SETUP + f'LET x = 0\nMAKE PROCESS "R"\n  OUTPUT MAKE FLOW "R", '
@@ -662,7 +679,7 @@ def test_conditions_outside_if_are_still_refused(s, amount, words):
 
 
 def test_if_takes_three_values(s):
-    refused(s.run("PRINT IF(1 = 1, 2)"), "IF( takes 3 values")
+    refused(s.run("PRINT IF(1 = 1; 2)"), "IF( takes 3 values")
 
 
 def test_show_global_params_finds_globals_behind_many_process_params(

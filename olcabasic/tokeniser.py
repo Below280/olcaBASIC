@@ -49,7 +49,8 @@ class TokenType(Enum):
     GREATER = auto()      # >
     LESS_EQ = auto()      # <=
     GREATER_EQ = auto()   # >=
-    NOT_EQ = auto()       # <>
+    NOT_EQ = auto()       # <> (also != , as in openLCA)
+    SEMICOLON = auto()    # ; between the values of a function: MIN(a; b)
 
     # Special
     NEWLINE = auto()
@@ -165,6 +166,8 @@ def tokenise_line(text: str, line_number: int = 0) -> List[Token]:
         length = len(text)
         continuation = True
 
+    depth = 0    # how many brackets are open: ; & && | || only work inside
+
     while pos < length:
         # Skip whitespace
         m = _WHITESPACE_PAT.match(text, pos)
@@ -205,8 +208,20 @@ def tokenise_line(text: str, line_number: int = 0) -> List[Token]:
                                     line_number, pos))
                 pos += 2
                 continue
-            elif two == "<>":
-                tokens.append(Token(TokenType.NOT_EQ, two,
+            elif two in ("<>", "!="):
+                tokens.append(Token(TokenType.NOT_EQ, "<>",
+                                    line_number, pos))
+                pos += 2
+                continue
+            elif two == "==":
+                tokens.append(Token(TokenType.EQUALS, "=",
+                                    line_number, pos))
+                pos += 2
+                continue
+            elif two in ("&&", "||") and depth > 0:
+                # openLCA's infix AND and OR, inside brackets
+                tokens.append(Token(TokenType.KEYWORD,
+                                    "AND" if two == "&&" else "OR",
                                     line_number, pos))
                 pos += 2
                 continue
@@ -263,11 +278,24 @@ def tokenise_line(text: str, line_number: int = 0) -> List[Token]:
             pos += 1
             continue
         elif ch == "(":
+            depth += 1
             tokens.append(Token(TokenType.LPAREN, ch, line_number, pos))
             pos += 1
             continue
         elif ch == ")":
+            depth = max(depth - 1, 0)
             tokens.append(Token(TokenType.RPAREN, ch, line_number, pos))
+            pos += 1
+            continue
+        elif ch == ";" and depth > 0:
+            # inside brackets ; separates values, as in openLCA
+            tokens.append(Token(TokenType.SEMICOLON, ch, line_number, pos))
+            pos += 1
+            continue
+        elif ch in "&|" and depth > 0:
+            tokens.append(Token(TokenType.KEYWORD,
+                                "AND" if ch == "&" else "OR",
+                                line_number, pos))
             pos += 1
             continue
         elif ch == "^":
@@ -324,7 +352,9 @@ def tokenise_line(text: str, line_number: int = 0) -> List[Token]:
         # Anything else is an error. Silently skipping characters
         # changes meaning (e.g. 2 & 3, a : b), so refuse instead.
         hints = {
-            "&": "use + to join strings",
+            "&": "use + to join strings; inside brackets & is AND",
+            "|": "inside brackets | is OR; elsewhere write OR",
+            "!": "!= is <>; elsewhere write NOT",
             ":": "put each statement on its own line",
             ";": "use , to separate PRINT items",
         }

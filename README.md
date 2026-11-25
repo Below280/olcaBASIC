@@ -106,7 +106,7 @@ line and what to type instead, and none has an override:
   (`CALCULATE ... IGNORE FACTORS "flow"` accepts it knowingly);
 - `MONTECARLO` when nothing is uncertain;
 - an amount that would mean something different as an openLCA formula,
-  such as a comparison outside `IF(...)` (see [Programming](#programming));
+  such as a comparison outside `IF(...; ...; ...)` (see [Programming](#programming));
 - `ALLOCATE PHYSICAL` or `ECONOMIC` when a process with several
   products has no factors for it;
 - in an EPD, a module that uses another module's process, and anything
@@ -599,29 +599,47 @@ try them. A loop stops after 1,000,000 passes, and a SUB that calls
 itself without end is an error, not a hang.
 
 An amount that uses a variable is written into openLCA as a formula, so
-that a scenario or a sensitivity run can change it. openLCA's formula
-functions are not BASIC's: there `sqr(x)` is x squared, `log` is base
-10 and `int` cuts towards zero. olcaBASIC writes `SQR`, `LOG` and `INT`
-as `sqrt`, `ln` and `floor`, so the amount means in openLCA what it
-means in your program, and refuses what openLCA would read differently
-(`SGN`, the text functions, `ROUND(x, n)`). `ROUND` takes halves up, as
-openLCA does. `a ^ b ^ c` needs brackets, because BASIC and maths read it
-differently; `-2 ^ 2` is -4.
+that a scenario or a sensitivity run can change it. olcaBASIC uses
+openLCA's maths: every function and operator has the name and the
+meaning it has in openLCA, so a formula reads and calculates the same in
+a `.baslca` file, in openLCA's parameter tab and on the course slides,
+and can be copied either way. Inside brackets the values are separated
+with `;`, as in openLCA (`MIN(a; b)`); a comma there is an error,
+because openLCA reads `min(3,2)` as 1 without saying so.
 
-`IF(condition, a, b)` is the formula switch: it becomes openLCA's
-`if(...; ...; ...)`, so openLCA decides, and a parameter set, a scenario
-or a project variant can flip it without rebuilding anything. A
-comparison, `AND`, `OR` or `NOT` goes into a formula only as that
-condition; on its own it is refused, because openLCA keeps the old amount
-when a formula gives it a true or false. In the program a comparison is
-1 or 0. A `LET` inside a `PROCESS` block is a parameter of that process,
+| Kind | Names |
+|---|---|
+| Arithmetic | `+ - * / ^`, `DIV` and `MOD` (with `*` and `/`) |
+| Roots, powers, logs | `SQR` (x squared), `SQRT`, `POWER`, `POW`, `IPOWER`, `EXP`, `LN`, `LOG` and `LG` (base 10) |
+| Whole numbers | `INT` and `TRUNC` (towards zero), `FRAC`, `FLOOR`, `CEIL`, `ROUND` (halves up), `ABS` |
+| Lists | `MIN`, `MAX`, `SUM`, `AVG`, `MEAN` |
+| Trigonometry | `SIN COS TAN COT COTAN ASIN ACOS ATAN ARCSIN ARCCOS ARCTAN SINH COSH TANH` |
+| Constants and chance | `PI`, `E`, `RANDOM()`, `RAND()` |
+| Conditions | `= == <> != < <= > >=`, `AND` (`&`, `&&`), `OR` (`\|`, `\|\|`), `NOT`, `AND(a; b; …)`, `OR(…)`, `TRUE()`, `FALSE()` |
+| Switch | `IF(condition; a; b)`, also `IFF`, `IIF` |
+
+`SQR`, `LOG` and `INT` changed meaning in 0.4.1 (see the
+[changelog](docs/CHANGELOG-0.4.1.md)), and each use says so. `SGN`, the
+text functions and `ROUND(x; n)` are olcaBASIC's own, for the program;
+they are refused in a formula. `E`, `PI`, `MOD` and `DIV` can't be
+variable names. `a ^ b ^ c` and `-a ^ b` need brackets, because openLCA
+reads them left to right with the minus first (`-2^2` is 4 there) and
+maths doesn't.
+
+`IF(condition; a; b)` is the formula switch: it is written as openLCA's
+`if()`, so openLCA decides, and a parameter set, a scenario or a project
+variant can flip it without rebuilding anything. Its condition is a
+comparison, joined with `AND`, `OR` or `NOT`. In the program a
+comparison is 1 or 0, but in a formula it can only be the condition of
+`IF`: openLCA does not take true or false as a number, and keeps the old
+amount. A `LET` inside a `PROCESS` block is a parameter of that process,
 and one that uses another parameter keeps its formula:
 
 ```basic
 MAKE PROCESS "electricity_switch"
   LET composite_part_electricity_switch = 0
-  LET grid = IF(composite_part_electricity_switch = 0, 1, 0)
-  LET solar = IF(composite_part_electricity_switch = 1, 1, 0)
+  LET grid = IF(composite_part_electricity_switch = 0; 1; 0)
+  LET solar = IF(composite_part_electricity_switch = 1; 1; 0)
   OUTPUT MAKE FLOW "electricity (bridge)", 1, MJ, PRODUCT
   INPUT USE PROCESS "BRIDGE | Electricity grid | MJ", grid, MJ
   INPUT USE PROCESS "BRIDGE | Electricity solar | MJ", solar, MJ

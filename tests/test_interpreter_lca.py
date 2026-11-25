@@ -151,7 +151,7 @@ MAKE PROCESS "Derived"
   INPUT USE PROCESS "{B_STEEL}", double, kg
 END PROCESS''')
     double = client.by_name(o.Parameter, "double")[0]
-    assert double.formula == "(base * 2.0)" and not double.is_input_parameter
+    assert double.formula == "(base * 2)" and not double.is_input_parameter
     assert client.by_name(o.Parameter, "base")[0].value == 2.0
 
 

@@ -80,7 +80,7 @@ def test_an_identical_block_is_a_quiet_no_op(session, client):
      'in the block.'),
     ({"steel": f'  INPUT USE PROCESS "{B_STEEL}", elec * 2, kg'},
      'INPUT "BRIDGE | steel | kg": amount is 0.8 in the database and '
-     "'(elec*2.0)' in the block."),
+     "'(elec*2)' in the block."),
     ({"steel": None},
      'INPUT "BRIDGE | steel | kg" is in the database and not in the block.'),
     ({"extra": f'  INPUT USE PROCESS "{B_WATER}", 3, kg'},

@@ -1191,7 +1191,7 @@ def test_export_model_needs_a_json_name(session, client):
 # ── several products in one study ────────────────────────────
 
 THREE = '''
-SUB product(pname, pfolder, kwh, uptake)
+SUB product(pname; pfolder; kwh; uptake)
   EPD pname
     PROGRAMME "IES" GPI "5.1.0"
     PCR "Test PCR" VERSION "1.0"
@@ -1357,7 +1357,7 @@ END BRIDGE
 BRIDGE "steel", kg
   PROVIDER "{STEEL}"
 END BRIDGE
-SUB build_one(pname, kwh)
+SUB build_one(pname; kwh)
   MAKE PROCESS pname
     OUTPUT MAKE FLOW pname, 1, kg, PRODUCT
     INPUT USE PROCESS "BRIDGE | electricity | kWh", kwh * 2, kWh

@@ -64,7 +64,7 @@ def test_while(basic):
 
 
 def test_sub_with_parameters(basic):
-    out = basic('SUB addup(a, b)\nPRINT a + b\nEND SUB\naddup 2, 3')
+    out = basic('SUB addup(a; b)\nPRINT a + b\nEND SUB\naddup 2, 3')
     assert lines(out) == ["5"]
 
 
@@ -74,9 +74,18 @@ def test_function_returns_its_own_name(basic):
 
 
 def test_builtin_functions(basic):
-    out = basic('PRINT ABS(-2)\nPRINT INT(2.7)\nPRINT SQR(9)\nPRINT MIN(4, 2)\n'
-                'PRINT LEN("abc")')
+    out = basic('PRINT ABS(-2)\nPRINT FLOOR(2.7)\nPRINT SQRT(9)\n'
+                'PRINT MIN(4; 2)\nPRINT LEN("abc")')
     assert lines(out) == ["2", "2", "3", "2", "3"]
+
+
+def test_sqr_log_and_int_mean_what_they_mean_in_openlca(basic):
+    """Changed in 0.4.1: SQR squares, LOG is base 10, INT cuts towards
+    zero, and each use says so."""
+    out = basic('PRINT SQR(9)\nPRINT LOG(100)\nPRINT INT(-2.7)')
+    assert [x for x in lines(out) if not x.startswith("WARNING")] == \
+        ["81", "2", "-2"]
+    assert sum(x.startswith("WARNING") for x in lines(out)) == 3
 
 
 def test_data_goes_on_the_queue(basic):
