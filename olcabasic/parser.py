@@ -848,6 +848,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         folder = None
         direction = ""
         fields = {}
+        flow_property = None
 
         # Parse type and modifiers
         while (self.peek().type == TokenType.KEYWORD
@@ -883,6 +884,9 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             elif kw == "FOLDER":
                 self.advance()
                 folder = self.parse_string_or_expr()
+            elif kw == "PROPERTY":
+                self.advance()
+                flow_property = self.parse_string_or_expr()
             elif kw == "AS":
                 self.advance()
                 if self.at_keyword("PRODUCT", "WASTE", "ELEMENTARY"):
@@ -895,7 +899,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         self.expect_newline()
         return FlowStmt(line=line, name=name, unit=unit,
                          flow_type=flow_type, folder=folder,
-                         direction=direction, is_new=is_new, fields=fields)
+                         direction=direction, is_new=is_new, fields=fields,
+                         flow_property=flow_property)
 
     def parse_bridge(self, line: int) -> BridgeStmt:
         self.advance()  # consume BRIDGE
@@ -922,7 +927,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             # Check for block continuation
             self.skip_newlines()
             if (self.at_keyword("FOLDER", "PROVIDER", "WASTE", "DATA",
-                                "LOCATION")
+                                "LOCATION", "PROPERTY")
                     or self.at_word("ELECTRICITY", "COUNTRY", "REGION",
                                     "ENERGY", "RATING")
                     or self.at_end_of("BRIDGE")):
@@ -944,6 +949,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                                     self.parse_string_or_expr()
                     elif self.match_keyword("WASTE"):
                         is_waste = True
+                    elif self.match_keyword("PROPERTY"):
+                        extra["flow_property"] = self.parse_string_or_expr()
                     elif self.at_keyword("DATA"):
                         extra["provenance"] = self.parse_provenance()
                     elif self.match_word("RATING"):
@@ -980,7 +987,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                     else:
                         raise ParseError(
                             f"'{self.peek().value}' is not allowed inside "
-                            f"BRIDGE (expected FOLDER, PROVIDER, WASTE, DATA, "
+                            f"BRIDGE (expected FOLDER, PROVIDER, PROPERTY, "
+                            f"WASTE, DATA, "
                             f"RATING, ELECTRICITY, COUNTRY, REGION, ENERGY "
                             f"SOURCE, LOCATION BASED PROVIDER or END BRIDGE)",
                             self.current_line())

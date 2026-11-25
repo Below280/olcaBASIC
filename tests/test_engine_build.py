@@ -55,7 +55,7 @@ def test_create_flow_picks_the_flow_property_from_the_unit(engine, unit, prop):
     (dict(name="   ", unit_name="kg"), "cannot be empty"),
     (dict(name="x", unit_name="kg", category="a/../b"), "path traversal"),
     (dict(name="x" * 251, unit_name="kg"), "max 250"),
-    (dict(name="x", unit_name="furlong"), "No flow property mapping"),
+    (dict(name="x", unit_name="furlong"), "found no flow property for the unit furlong"),
     (dict(name="x", unit_name="kg", flow_type="gas"), "Invalid flow_type"),
 ])
 def test_create_flow_refusals(engine, kwargs, needle):

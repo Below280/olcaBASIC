@@ -1209,8 +1209,13 @@ class FakeClient:
                     process=o.Ref(id=pid, ref_type=o.RefType.Process),
                     exchange=o.ExchangeRef(internal_id=ex.internal_id)))
                 queue.append(provider_id)
+        # as openLCA does: the location's code goes on the end of the name
+        loc = (self.store["Location"].get(root.location.id)
+               if root.location is not None else None)
+        name = root.name + (f" - {loc.code}" if loc is not None and loc.code
+                            else "")
         system = o.ProductSystem(
-            id=str(uuid.uuid4()), name=root.name, category=root.category,
+            id=str(uuid.uuid4()), name=name, category=root.category,
             ref_process=o.Ref(id=root.id, name=root.name,
                               ref_type=o.RefType.Process),
             processes=[o.Ref(id=pid, ref_type=o.RefType.Process) for pid in seen],

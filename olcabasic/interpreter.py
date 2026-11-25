@@ -1179,13 +1179,17 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             else:
                 folder = folder or search_cat[0]
 
+        prop = (self._eval_str(stmt.flow_property)
+                if stmt.flow_property is not None else None)
         if stmt.is_new:
             # NEW: always create
             self._require_family(stmt.line, "MAKE FLOW")
-            result = self.bridge.create_flow(name, stmt.unit, folder, ft)
+            result = self.bridge.create_flow(name, stmt.unit, folder, ft,
+                                             flow_property=prop)
             self._emit("create_flow", result)
             if "error" in result:
-                raise BasicError(result["error"], stmt.line)
+                raise BasicError(result["error"], stmt.line,
+                                 hint=result.get("hint"))
             existed = result.get("already_existed", False)
             status = "exists" if existed else "created"
             self.out.write(f"  Flow {status}: {name} ({stmt.unit}, {ft})")
@@ -1204,10 +1208,12 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             else:
                 # Not found: create it
                 self._require_family(stmt.line, "FLOW")
-                result = self.bridge.create_flow(name, stmt.unit, folder, ft)
+                result = self.bridge.create_flow(name, stmt.unit, folder, ft,
+                                                 flow_property=prop)
                 self._emit("create_flow", result)
                 if "error" in result:
-                    raise BasicError(result["error"], stmt.line)
+                    raise BasicError(result["error"], stmt.line,
+                                     hint=result.get("hint"))
                 self.out.write(f"  Flow created: {name} ({stmt.unit}, {ft})")
                 if ft == "elementary":
                     self._own_emission(result.get("flow_id"), name)
@@ -1337,7 +1343,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
         result = self.bridge.create_bridge(
             name, stmt.unit, folder, provider_id,
-            provider_flow_id, stmt.is_waste)
+            provider_flow_id, stmt.is_waste,
+            flow_property=(self._eval_str(stmt.flow_property)
+                           if stmt.flow_property is not None else None))
         self._emit("create_bridge", result)
 
         if "error" in result:
@@ -1830,12 +1838,15 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
             elif ex.is_new:
                 # NEW keyword: always create a fresh flow
+                prop = ex.extras.get("property") if ex.extras else None
                 flow_result = self.bridge.create_flow(
-                    flow_name, unit, category, flow_type)
+                    flow_name, unit, category, flow_type,
+                    flow_property=(self._eval_str(prop)
+                                   if prop is not None else None))
                 if "error" in flow_result:
                     raise BasicError(
                         f"Flow '{flow_name}': {flow_result['error']}",
-                        line)
+                        line, hint=flow_result.get("hint"))
                 flow_id = flow_result["flow_id"]
                 if not flow_result.get("already_existed"):
                     self._made_flow(flow_name)

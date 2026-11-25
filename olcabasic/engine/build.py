@@ -304,14 +304,52 @@ class BuildMixin:
         """True when openLCA has a flow property for this unit."""
         return self._get_fp_ref(unit_name) is not None
 
-    def _get_fp_ref(self, unit_name: str):
+    def _fp_candidates(self, unit_name: str) -> List:
+        """Every flow property whose unit group holds this unit (by name
+        or synonym), as Refs. USD, for one, sits in two unit groups on
+        FLCAC ('Currencies' and 'Units of currency')."""
+        key = ("fp_candidates", unit_name)
+        if key not in self._cache:
+            groups = {g.id for g in self.client.get_all(o.UnitGroup)
+                      if any(u.name == unit_name
+                             or unit_name in (u.synonyms or [])
+                             for u in g.units or [])}
+            self._cache[key] = [
+                o.Ref(id=p.id, name=p.name, ref_type=o.RefType.FlowProperty)
+                for p in self.client.get_all(o.FlowProperty)
+                if p.unit_group is not None and p.unit_group.id in groups]
+        return self._cache[key]
+
+    def fp_problem(self, unit_name: str) -> Dict:
+        """Why no flow property was found for a unit: an error with a
+        hint naming the candidates, for PROPERTY "..."."""
+        names = sorted(c.name for c in self._fp_candidates(unit_name))
+        if len(names) > 1:
+            return {"error": f"{unit_name} is a unit of more than one flow "
+                             f"property in this database ("
+                             + "; ".join(names) + "), and olcaBASIC cannot "
+                             "tell which is meant.",
+                    "hint": f'Name it: PROPERTY "{names[0]}".'}
+        return {"error": f"olcaBASIC found no flow property for the unit "
+                         f"{unit_name} in this database.",
+                "hint": "FIND UNIT shows the units there are; MAKE UNITS and "
+                        "MAKE PROPERTY make new ones; PROPERTY \"...\" names "
+                        "the property."}
+
+    def _get_fp_ref(self, unit_name: str, prefer: Optional[str] = None):
         """Internal: get flow property Ref for a unit.
 
-        Uses the auto-detected database family to pick the right
-        flow property name. ecoinvent uses 'Time', 'Mass transport';
-        FLCAC uses 'Duration', 'Goods transport (mass*distance)'.
+        PREFER, a flow property's name (PROPERTY "..."), wins if the
+        unit is one of its units. Otherwise the auto-detected database
+        family picks the flow property name: ecoinvent uses 'Time',
+        'Mass transport'; FLCAC uses 'Duration', 'Goods transport
+        (mass*distance)'. Otherwise the one flow property that has the
+        unit.
         """
         self._ensure_unit_cache()
+        if prefer:
+            return next((c for c in self._fp_candidates(unit_name)
+                         if c.name.lower() == prefer.lower()), None)
         # The name the family's table gives, then the other family's,
         # if the database has a flow property of that name. Databases
         # do not keep to one family: an ecoinvent 3.9.1 database can
@@ -323,8 +361,13 @@ class BuildMixin:
             if fp_name and fp_name in self._fp_lookup:
                 return self._fp_lookup[fp_name]
         # Otherwise the database says: the default flow property of the
-        # one unit group that holds the unit
-        return self._fp_of_own_unit(unit_name)
+        # one unit group that holds the unit, or the one flow property
+        # that has the unit at all
+        own = self._fp_of_own_unit(unit_name)
+        if own is not None:
+            return own
+        candidates = self._fp_candidates(unit_name)
+        return candidates[0] if len(candidates) == 1 else None
 
     def system_for_process(self, process_id: str) -> Optional[Dict]:
         """The product system built from a process: {"id", "name",
@@ -440,10 +483,13 @@ class BuildMixin:
 
     def create_flow(self, name: str, unit_name: str,
                     category: str = "",
-                    flow_type: str = "product") -> Dict:
+                    flow_type: str = "product",
+                    flow_property: Optional[str] = None) -> Dict:
         """
         Create a flow, or return the existing one if a flow with
-        the same name and category already exists.
+        the same name and category already exists. FLOW_PROPERTY names
+        the flow property it is measured in (PROPERTY "..."), for a
+        unit that more than one property has.
         """
         # B01: Reject empty or whitespace-only names
         if not name or not name.strip():
@@ -492,9 +538,14 @@ class BuildMixin:
                     "already_existed": True,
                 }
 
-        fp_ref = self._get_fp_ref(unit_name)
+        fp_ref = self._get_fp_ref(unit_name, prefer=flow_property)
         if not fp_ref:
-            return {"error": f"No flow property mapping for unit '{unit_name}'"}
+            if flow_property:
+                return {"error": f"'{flow_property}' is not a flow property "
+                                 f"with the unit {unit_name}.",
+                        "hint": "FIND PROPERTY shows the flow properties; "
+                                "each has the units of one unit group."}
+            return self.fp_problem(unit_name)
 
         type_map = {
             "product": o.FlowType.PRODUCT_FLOW,
@@ -539,9 +590,14 @@ class BuildMixin:
                       category: str = "",
                       provider_id: Optional[str] = None,
                       provider_flow_id: Optional[str] = None,
-                      waste: bool = False) -> Dict:
+                      waste: bool = False,
+                      flow_property: Optional[str] = None) -> Dict:
         """
         Create a bridge flow AND bridge process in one call.
+
+        The bridge flow is measured in the provider flow's own flow
+        property that has the unit (USD on a USEEIO flow: 'Producer
+        price, USD 2012'), or in FLOW_PROPERTY if one is named.
 
         A bridge connects the foreground model to a background
         database process. The bridge process has TWO exchanges:
@@ -625,12 +681,20 @@ class BuildMixin:
                 bg_flow_ref = o.Ref(id=bg_flow.id, name=bg_flow.name,
                                     ref_type=o.RefType.Flow)
                 bg_flow_name = bg_flow.name
-                fp_ref = self._get_fp_ref(unit_name)
                 factors = bg_flow.flow_properties or []
-                match = next((f for f in factors
-                              if fp_ref is not None and f.flow_property
-                              and f.flow_property.id == fp_ref.id), None)
-                if match is None and factors:
+                # the provider flow's own property that has the unit,
+                # or the one named
+                match_fp, _, _ = self._exchange_unit(bg_flow.id, unit_name)
+                if flow_property and match_fp is not None \
+                        and match_fp.name.lower() != flow_property.lower():
+                    named = next((f for f in factors if f.flow_property
+                                  and (f.flow_property.name or "").lower()
+                                  == flow_property.lower()), None)
+                    match_fp = (o.Ref(id=named.flow_property.id,
+                                      name=named.flow_property.name,
+                                      ref_type=o.RefType.FlowProperty)
+                                if named is not None else None)
+                if match_fp is None and factors:
                     ref_fp = next((f for f in factors
                                    if f.is_ref_flow_property), factors[0])
                     can = ", ".join(
@@ -644,34 +708,43 @@ class BuildMixin:
                         f"{ref_name}"
                         + (f" (it also has: {can})" if len(factors) > 1
                            else "")
-                        + f", and openLCA has no factor from {unit_name} "
-                          f"to it. 1 {unit_name} of the bridge would be "
-                          f"taken as 1 of the provider's unit."),
+                        + (f", and none of them is '{flow_property}'"
+                           if flow_property else
+                           f", which has no unit {unit_name}")
+                        + f". 1 {unit_name} of the bridge would be taken as "
+                          f"1 of the provider's unit."),
                         "hint": (
                             f"Make the bridge in the provider's unit (FIND "
                             f"PROCESS shows it), and convert in your own "
                             f"process: for example a density as a "
                             f"parameter, with the amount written as "
                             f"kg / density.")}
-                if match is not None:
-                    bg_fp_ref = o.Ref(id=match.flow_property.id,
-                                      name=match.flow_property.name,
-                                      ref_type=o.RefType.FlowProperty)
+                if match_fp is not None:
+                    bg_fp_ref = match_fp
+                    # the bridge flow is measured as the provider's is
+                    flow_property = match_fp.name
 
         # Create the bridge flow
         flow_type = "waste" if waste else "product"
-        flow_result = self.create_flow(name, unit_name, category, flow_type)
+        flow_result = self.create_flow(name, unit_name, category, flow_type,
+                                       flow_property=flow_property)
         if "error" in flow_result:
             return flow_result
 
         flow_id = flow_result["flow_id"]
-        unit_ref = self._get_unit_ref(unit_name)
+        # the unit of the flow's own property: a unit name such as USD
+        # can sit in two unit groups, as two units
+        qref_fp, unit_ref, _ = self._exchange_unit(flow_id, unit_name)
+        if unit_ref is None:
+            unit_ref = self._get_unit_ref(unit_name)
 
         # Build the bridge flow exchange (quantitative reference)
         qref_x = o.Exchange()
         qref_x.flow = o.Ref(id=flow_id, name=name, ref_type=o.RefType.Flow)
         qref_x.amount = 1.0
         qref_x.unit = unit_ref
+        if qref_fp is not None:
+            qref_x.flow_property = qref_fp
         qref_x.is_input = waste  # waste enters, product leaves
         qref_x.is_quantitative_reference = True
         qref_x.is_avoided_product = False
@@ -683,7 +756,8 @@ class BuildMixin:
             bg_x = o.Exchange()
             bg_x.flow = bg_flow_ref
             bg_x.amount = 1.0
-            bg_x.unit = unit_ref
+            _, bg_unit, _ = self._exchange_unit(bg_flow_ref.id, unit_name)
+            bg_x.unit = bg_unit or unit_ref
             if bg_fp_ref is not None:
                 # 1 unit of the bridge is converted to the provider's
                 # reference unit with the flow's own factor
@@ -2070,6 +2144,12 @@ class BuildMixin:
                 # Always read back the system for post-creation fixes
                 system = self.client.get(o.ProductSystem, system_ref.id)
 
+                # openLCA adds the location to a system's name ("... -
+                # US"); the system keeps its process's name, the name the
+                # program uses for it and the one it is found by
+                if process.name and system.name != process.name:
+                    system.name = process.name
+
                 # BUG-01: Default target_amount to qref amount when IPC
                 # returns 0 (the IPC default). Read the source process to
                 # find its quantitative reference amount.
@@ -2163,7 +2243,7 @@ class BuildMixin:
 
                 result = {
                     "system_id": system_ref.id,
-                    "system_name": system_ref.name,
+                    "system_name": system.name,
                     "source_process": process.name,
                     "linking": linking,
                     "linked_providers": links,

@@ -822,11 +822,13 @@ END PROCESS
 MAKE FLOW "name", unit, PRODUCT|WASTE|ELEMENTARY [FOLDER "path"]
   [CAS "number"] [FORMULA "chemical formula"] [SYNONYMS "a; b"]
   [DESCRIPTION "text"] [LOCATION "code"] [INFRASTRUCTURE]
+  [PROPERTY "flow property"]
 MAKE FLOW "name", unit TO AIR|WATER|SOIL
 MAKE FLOW "name", unit FROM NATURE
 BRIDGE "BRIDGE | name | unit", unit [WASTE]
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
+  [PROPERTY "flow property"]
   [DATA PRIMARY|SECONDARY|PROXY SOURCE "type" PROVIDER "who" YEAR n]
   [ELECTRICITY CONTRACT|RESIDUAL|CONSUMPTION]
   [COUNTRY "code"] [REGION "grid region"] [ENERGY SOURCE "text"]

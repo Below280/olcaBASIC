@@ -427,13 +427,18 @@ END PROCESS''',
         syntax='''MAKE FLOW "name", unit, PRODUCT|WASTE|ELEMENTARY [FOLDER "path"]
   [CAS "number"] [FORMULA "chemical formula"] [SYNONYMS "a; b"]
   [DESCRIPTION "text"] [LOCATION "code"] [INFRASTRUCTURE]
+  [PROPERTY "flow property"]
 MAKE FLOW "name", unit TO AIR|WATER|SOIL
 MAKE FLOW "name", unit FROM NATURE''',
         example='MAKE FLOW "Concrete block", m3, PRODUCT',
         notes="FLOW without MAKE looks for an existing flow first. The "
               "extra fields are written when the flow is created; on a "
               "flow that exists already they are left alone (EDIT FLOW "
-              "changes them).",
+              "changes them).\n"
+              "PROPERTY names the flow property the flow is measured in, "
+              "for a unit more than one has (USD on FLCAC is in "
+              "'Producer price, USD 2012' and others). FIND UNIT lists "
+              "them. The same PROPERTY works on an OUTPUT MAKE FLOW line.",
         statements=("FlowStmt",)),
     Command(
         name="BRIDGE", aliases=("MAKE BRIDGE",), topic="BUILD",
@@ -442,6 +447,7 @@ MAKE FLOW "name", unit FROM NATURE''',
         syntax='''BRIDGE "BRIDGE | name | unit", unit [WASTE]
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
+  [PROPERTY "flow property"]
   [DATA PRIMARY|SECONDARY|PROXY SOURCE "type" PROVIDER "who" YEAR n]
   [ELECTRICITY CONTRACT|RESIDUAL|CONSUMPTION]
   [COUNTRY "code"] [REGION "grid region"] [ENERGY SOURCE "text"]
@@ -455,6 +461,11 @@ END BRIDGE''',
               "from the background process. Your own processes use the "
               "bridge, so the background process can be swapped in one "
               "place.\n"
+              "The bridge flow is measured in the provider flow's own "
+              "flow property that has the bridge's unit: a USD bridge to "
+              "a USEEIO process is in 'Producer price, USD 2012'. PROPERTY "
+              "names it when the provider's flow has the unit in more than "
+              "one.\n"
               "Bridges are always named BRIDGE | what | unit. A plain name "
               "(BRIDGE \"Cement\", kg) is given that form. PROVIDER takes "
               "a UUID, a name that only one process has, or a name with "

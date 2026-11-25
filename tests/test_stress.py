@@ -460,7 +460,7 @@ def test_a_bridge_in_a_unit_its_provider_cannot_be_measured_in(s, client):
     big, with a clean VALIDATE)."""
     r = s.run(SETUP + f'BRIDGE "steel by energy", kWh\n  PROVIDER "{STEEL}"'
                       f'\nEND BRIDGE')
-    refused(r, "The bridge is in kWh", "has no factor from kWh")
+    refused(r, "The bridge is in kWh", "which has no unit kWh")
     assert not client.by_name(o.Flow, "BRIDGE | steel by energy | kWh")
 
 

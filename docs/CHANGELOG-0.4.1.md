@@ -46,6 +46,17 @@ The tests work about 110 expressions out three times, in olcaBASIC, as the formu
 
 A bridge is now recognised by any of the conventions in use: `BRIDGE | ...`, a name ending `(bridge)`, or a folder with "bridge" or "bridges" in its name (`Bridges`, `bridge processes`, FLCAC's `Bridge Processes`). A correctly bridged course model was refused at `CALCULATE`.
 
+## USD, and units that more than one flow property has
+
+Every USEEIO v2.0 flow is measured in 'Producer price, USD 2012', and FLCAC holds USD in two unit groups ('Currencies' and 'Units of currency'). olcaBASIC found no flow property for USD, so no bridge to USEEIO could be made (bug report, 25/11/2026): the course's chemical factory (6,300,000 USD of Manufacturing buildings) and its phosphate rock (0.185 USD of nonmetallic minerals per kg).
+
+- A bridge is measured in the provider flow's own flow property that has the bridge's unit. A USD bridge to a USEEIO process is in 'Producer price, USD 2012', whatever the database calls its currency groups, and each exchange's USD is the unit of its own property's group.
+- `PROPERTY "flow property"` names the property, in a `BRIDGE` block, on `MAKE FLOW` and on an `OUTPUT MAKE FLOW` line, for a unit more than one property has. It is used before the built-in table.
+- On FLCAC, USD on its own means 'Producer price, USD 2012', when the database has it.
+- A unit that more than one flow property has, with none named, is an error that lists them and suggests `PROPERTY`. A unit that none has says so. Before, both were reported as "openLCA has no factor", which was not the cause.
+- `FIND UNIT` lists every flow property that has the unit.
+- A product system keeps its process's name. openLCA adds the location's code ("... - US"), and later commands that used the program's name failed.
+
 ## Reading a database as it is
 
 - The database family is read from the top folders first (ISIC sections mean ecoinvent, NAICS codes the US databases), then from the flow property names. An ecoinvent 3.9.1 database that carries openLCA's own names ("Duration", "Goods transport (mass*distance)") was taken for FLCAC.

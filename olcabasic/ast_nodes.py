@@ -141,6 +141,7 @@ class FlowStmt(Statement):
     direction: str = ""  # AIR, WATER, SOIL, NATURE (for elementary)
     is_new: bool = False  # NEW marker: always create
     fields: Dict = field(default_factory=dict)  # CAS, FORMULA, SYNONYMS...
+    flow_property: Expr = None   # PROPERTY "name", for a unit two have
 
 
 # ── Exchange (inside a process) ──────────────────────────
@@ -188,6 +189,7 @@ class BridgeStmt(Statement):
     location_based_provider: Expr = None   # LOCATION BASED PROVIDER "uuid"
     ratings: Dict = field(default_factory=dict)   # RATING aspect "level" ...
     provider_location: Expr = None  # PROVIDER "name" LOCATION "code"
+    flow_property: Expr = None     # PROPERTY "name", for a unit two have
 
 
 # ── Process ──────────────────────────────────────────────

@@ -250,6 +250,8 @@ class CoreMixin:
         "kW": "Power", "MW": "Power", "W": "Power",
         "Bq": "Radioactivity", "kBq": "Radioactivity",
         "mol": "Mole",
+        # every USEEIO v2.0 flow is measured in it
+        "USD": "Producer price, USD 2012",
     }
 
     def _detect_database_family(self):
@@ -400,6 +402,9 @@ class CoreMixin:
             "unit_name": unit_ref.name,
             "flow_property_id": fp_ref.id if fp_ref else None,
             "flow_property_name": fp_ref.name if fp_ref else None,
+            # every flow property that has the unit, for PROPERTY "..."
+            "flow_properties": sorted(
+                c.name for c in self._fp_candidates(unit_name)),
         }
 
     def _get_unit_ref(self, unit_name: str):
