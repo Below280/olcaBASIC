@@ -45,3 +45,20 @@ REFUSAL_HINT = ("Background data is filed under classification codes "
                 "does not change it. Build in a folder of your own, such as "
                 "'00: My model', and reach background data through a "
                 "BRIDGE.")
+
+
+_BRIDGE_WORD = re.compile(r"\bbridges?\b", re.IGNORECASE)
+
+
+def is_bridge(name: str, category: str = "") -> bool:
+    """A bridge, by the conventions in use: named "BRIDGE | ..."
+    (olcaBASIC's own), named "... (bridge)", or kept in a folder with
+    "bridge" or "bridges" in its name ("Bridges", "bridge processes",
+    FLCAC's "Bridge Processes/USLCI to USEEIO")."""
+    plain = (name or "").strip()
+    if plain.upper().replace(" ", "").startswith("BRIDGE|"):
+        return True
+    if plain.lower().endswith("(bridge)"):
+        return True
+    return any(_BRIDGE_WORD.search(seg)
+               for seg in (category or "").split("/"))

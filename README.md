@@ -105,8 +105,8 @@ line and what to type instead, and none has an override:
 - a new emission that the method has no characterisation factor for
   (`CALCULATE ... IGNORE FACTORS "flow"` accepts it knowingly);
 - `MONTECARLO` when nothing is uncertain;
-- an amount that would mean something different as an openLCA formula
-  (see [Programming](#programming));
+- an amount that would mean something different as an openLCA formula,
+  such as a comparison outside `IF(...)` (see [Programming](#programming));
 - `ALLOCATE PHYSICAL` or `ECONOMIC` when a process with several
   products has no factors for it;
 - in an EPD, a module that uses another module's process, and anything
@@ -176,6 +176,10 @@ and every process that uses the bridge follows. Naming a background
 process straight in `MAKE PROCESS`, `EDIT PROCESS` or `LINK` is an
 error, and the error gives the bridge to write. There is no setting
 that turns this off.
+
+Bridges made elsewhere count too: a process named `... (bridge)`, or
+kept in a folder with "bridge" or "bridges" in its name (`Bridges`,
+`bridge processes`, FLCAC's `Bridge Processes`).
 
 ## Building processes
 
@@ -600,9 +604,29 @@ functions are not BASIC's: there `sqr(x)` is x squared, `log` is base
 10 and `int` cuts towards zero. olcaBASIC writes `SQR`, `LOG` and `INT`
 as `sqrt`, `ln` and `floor`, so the amount means in openLCA what it
 means in your program, and refuses what openLCA would read differently
-(a comparison, `AND`/`OR`, `SGN`, the text functions, `ROUND(x, n)`).
-`ROUND` takes halves up, as openLCA does. `a ^ b ^ c` needs brackets,
-because BASIC and maths read it differently; `-2 ^ 2` is -4.
+(`SGN`, the text functions, `ROUND(x, n)`). `ROUND` takes halves up, as
+openLCA does. `a ^ b ^ c` needs brackets, because BASIC and maths read it
+differently; `-2 ^ 2` is -4.
+
+`IF(condition, a, b)` is the formula switch: it becomes openLCA's
+`if(...; ...; ...)`, so openLCA decides, and a parameter set, a scenario
+or a project variant can flip it without rebuilding anything. A
+comparison, `AND`, `OR` or `NOT` goes into a formula only as that
+condition; on its own it is refused, because openLCA keeps the old amount
+when a formula gives it a true or false. In the program a comparison is
+1 or 0. A `LET` inside a `PROCESS` block is a parameter of that process,
+and one that uses another parameter keeps its formula:
+
+```basic
+MAKE PROCESS "electricity_switch"
+  LET composite_part_electricity_switch = 0
+  LET grid = IF(composite_part_electricity_switch = 0, 1, 0)
+  LET solar = IF(composite_part_electricity_switch = 1, 1, 0)
+  OUTPUT MAKE FLOW "electricity (bridge)", 1, MJ, PRODUCT
+  INPUT USE PROCESS "BRIDGE | Electricity grid | MJ", grid, MJ
+  INPUT USE PROCESS "BRIDGE | Electricity solar | MJ", solar, MJ
+END PROCESS
+```
 
 The program in memory works as it did on a BBC Micro. `LOAD "file"`
 puts a program there without running it, `LIST` shows it, `RUN` on its

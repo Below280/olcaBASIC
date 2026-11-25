@@ -56,11 +56,10 @@ def _linkable(ex) -> bool:
 
 
 def _named_bridge(name: str, category: str = "") -> bool:
-    """A bridge is named 'BRIDGE | ...' or sits in a Bridges folder
-    (the same test as the interpreter's)."""
-    segments = [seg.strip().lower() for seg in (category or "").split("/")]
-    return ((name or "").upper().replace(" ", "").startswith("BRIDGE|")
-            or "bridges" in segments)
+    """A bridge by name or folder (the same test as the interpreter's:
+    background.is_bridge)."""
+    from ..background import is_bridge
+    return is_bridge(name, category)
 
 
 class SoundnessMixin:

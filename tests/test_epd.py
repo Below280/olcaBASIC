@@ -11,6 +11,8 @@ import datetime
 
 import pytest
 
+import olcabasic
+
 from fake_client import (
     ELECTRICITY, EPD_GWP, EPD_METHOD, EPD_SHORT_METHOD, LANDFILL, STEEL,
     TRANSPORT, add_epd_methods, seed_ecoinvent_like,
@@ -1179,7 +1181,7 @@ def test_the_report_header(finished):
     assert head["Method"] == EPD_METHOD
     assert head["Impact categories"] == "38"
     assert head["Database family"] == "ecoinvent"
-    assert head["olcaBASIC version"] == "0.4.0"
+    assert head["olcaBASIC version"] == olcabasic.__version__
     assert head["Date"] == "12/11/2026"                      # DD/MM/YYYY
     assert head["Programme"] == "International EPD System (GPI 5.1.0)"
     assert head["PCR"] == "Test PCR 1.0"

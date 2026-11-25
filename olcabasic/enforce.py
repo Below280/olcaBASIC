@@ -217,7 +217,6 @@ class EnforcementMixin:
 
     @staticmethod
     def _is_bridge(name: str, category: str = "") -> bool:
-        """A bridge is named 'BRIDGE | ...' or sits in a Bridges folder."""
-        segments = [seg.strip().lower() for seg in (category or "").split("/")]
-        return (name.upper().replace(" ", "").startswith("BRIDGE|")
-                or "bridges" in segments)
+        """A bridge by name or folder (background.is_bridge)."""
+        from .background import is_bridge
+        return is_bridge(name, category)

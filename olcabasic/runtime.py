@@ -122,6 +122,9 @@ class Runtime:
         # Folders created with CDIR or MKDIR that hold nothing yet
         # (openLCA only knows a folder once something is in it)
         self.pending_folders: set = set()
+        # which tree each of those was made in (processes, flows, ...):
+        # a flow folder is not shown, or found, among the processes
+        self.pending_folder_trees: dict = {}
         # Processes this session built (or found already built by an
         # identical block): they are the program's own, wherever they sit
         self.built_processes: set = set()
@@ -239,6 +242,7 @@ class Runtime:
         self.defaults_shown.clear()
         self.deprecation_shown.clear()
         self.pending_folders.clear()
+        self.pending_folder_trees.clear()
         self.built_processes.clear()
         self.program_history.clear()
         self.epd = None

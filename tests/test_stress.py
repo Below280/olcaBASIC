@@ -563,3 +563,136 @@ def test_a_location_filter_matches_a_code_or_a_name():
                                         location_filter="United Kingdom")
     assert by_code["total_matches"] == 1
     assert ids(by_name) == ids(by_code)
+
+
+# ── the course models (bug report of 25/11/2026) ─────────────
+
+@pytest.mark.parametrize("name, folder, bridge", [
+    ("BRIDGE | Cement | kg", "00: Model", True),
+    ("composite model: carbon fibre (bridge)", "00: Model", True),
+    ("carbon fibre", "00: Training/bridge processes/composite", True),
+    ("x", "Bridge Processes/USLCI to USEEIO", True),
+    ("x", "00: Model/Bridges", True),
+    ("bridge deck", "00: Model", False),
+    ("x", "00: Model/Bridgewater plant", False),
+])
+def test_bridges_by_the_conventions_in_use(name, folder, bridge):
+    from olcabasic.background import is_bridge
+    assert is_bridge(name, folder) is bridge
+
+
+def _switch(s, client):
+    from fake_client import ELECTRICITY
+    ids = [p.id for p in client.store["Process"].values()
+           if p.name == ELECTRICITY]
+    return s.run(SETUP + f'''BRIDGE "Grid", kWh
+  PROVIDER "{ids[0]}"
+END BRIDGE
+BRIDGE "Solar", kWh
+  PROVIDER "{ids[1]}"
+END BRIDGE
+MAKE PROCESS "electricity_switch"
+  LET composite_part_electricity_switch = 0
+  LET grid = IF(composite_part_electricity_switch = 0, 1, 0)
+  LET solar = IF(composite_part_electricity_switch = 1, 1, 0)
+  OUTPUT MAKE FLOW "electricity (bridge)", 1, kWh, PRODUCT
+  INPUT USE PROCESS "BRIDGE | Grid | kWh", grid, kWh
+  INPUT USE PROCESS "BRIDGE | Solar | kWh", solar, kWh
+END PROCESS''')
+
+
+def test_the_course_electricity_switch(s, client):
+    """IF(...) becomes openLCA's if(...; ...; ...), and a LET in the
+    PROCESS block that uses another is a dependent process parameter."""
+    r = _switch(s, client)
+    assert r.ok, r.errors
+    p = client.by_name(o.Process, "electricity_switch")[0]
+    params = {q.name: q for q in p.parameters}
+    assert params["composite_part_electricity_switch"].is_input_parameter
+    assert params["composite_part_electricity_switch"].value == 0
+    assert params["grid"].formula == \
+        "if(composite_part_electricity_switch = 0.0; 1.0; 0.0)"
+    assert params["solar"].formula == \
+        "if(composite_part_electricity_switch = 1.0; 1.0; 0.0)"
+    assert not params["grid"].is_input_parameter
+    amounts = {e.flow.name: (e.amount, e.amount_formula)
+               for e in p.exchanges}
+    assert amounts["BRIDGE | Grid | kWh"] == (1.0, "grid")
+    assert amounts["BRIDGE | Solar | kWh"] == (0.0, "solar")
+
+
+@pytest.mark.parametrize("code, out", [
+    ("LET a = 3\nPRINT IF(a > 2, 10, 20)", "10"),
+    ("LET a = 3\nPRINT IF(a > 2 AND NOT a = 5, 1, IF(a < 1, 2, 3))", "1"),
+    ("LET a = 0\nPRINT IF(a < 1, 1, IF(a < 20, 2, 3))", "1"),
+    ("LET a = 3\nPRINT (a = 3) + 1", "2"),
+    ("LET a = 3\nPRINT a = 4", "0"),
+    ('IF 1 = 1 THEN PRINT "yes" ELSE PRINT "no"', "yes"),
+])
+def test_if_as_a_function_and_comparisons_as_numbers(s, code, out):
+    r = s.run(code)
+    assert r.ok, r.errors
+    assert r.text.split()[-1] == out
+
+
+def test_if_in_a_formula_nested_and_with_logic(s, client):
+    r = s.run(SETUP + 'LET x = 5\nMAKE PROCESS "N"\n  OUTPUT MAKE FLOW "N", 1, '
+                      'kg, PRODUCT\n  OUTPUT "Carbon dioxide, fossil", '
+                      'IF(x < 10 AND NOT x = 3, 1, IF(x < 20 OR x > 90, 2, 3)),'
+                      ' kg TO AIR\nEND PROCESS')
+    assert r.ok, r.errors
+    p = client.by_name(o.Process, "N")[0]
+    e = next(e for e in p.exchanges if e.flow.name == "Carbon dioxide, fossil")
+    assert e.amount_formula == ("if(and(x < 10.0; not(x = 3.0)); 1.0; "
+                                "if(or(x < 20.0; x > 90.0); 2.0; 3.0))")
+    assert e.amount == 1.0
+
+
+@pytest.mark.parametrize("amount, words", [
+    ("(x = 0)", "Put it in the condition of IF("),
+    ("(x > 1) AND (x < 9)", "Put it in the condition of IF("),
+    ("IF(x, 1, 0)", "The condition of IF( must be a comparison"),
+    ('IF(x = 0, "a", 0)', "Text cannot go into an openLCA formula"),
+])
+def test_conditions_outside_if_are_still_refused(s, amount, words):
+    r = s.run(SETUP + f'LET x = 0\nMAKE PROCESS "R"\n  OUTPUT MAKE FLOW "R", '
+                      f'1, kg, PRODUCT\n  OUTPUT "Carbon dioxide, fossil", '
+                      f'{amount}, kg TO AIR\nEND PROCESS')
+    refused(r, words)
+
+
+def test_if_takes_three_values(s):
+    refused(s.run("PRINT IF(1 = 1, 2)"), "IF( takes 3 values")
+
+
+def test_show_global_params_finds_globals_behind_many_process_params(
+        s, client):
+    """On a large database openLCA lists process parameters among the
+    parameter descriptors first; a cap taken before picking out the
+    globals left none."""
+    for i in range(80):
+        client.put(o.Parameter(id=f"pp{i:03d}", name=f"composite_p{i}",
+                               value=1.0, parameter_scope=o.ParameterScope
+                               .PROCESS_SCOPE))
+    client.put(o.Parameter(id="zz-global", name="factory_lifetime",
+                           value=20.0,
+                           parameter_scope=o.ParameterScope.GLOBAL_SCOPE))
+    r = s.run("SHOW GLOBAL PARAMS")
+    assert r.ok and "factory_lifetime" in r.text
+    assert "composite_p1" not in r.text
+
+
+def test_show_process_shows_a_parameter_an_amount_follows(s, client):
+    assert s.run(SETUP + 'MAKE PROCESS "W"\n  LET composite_part_water = '
+                         '0.35\n  OUTPUT MAKE FLOW "W", 1, kg, PRODUCT\n  '
+                         'OUTPUT "Carbon dioxide, fossil", composite_part_water'
+                         ', kg TO AIR\nEND PROCESS').ok
+    r = s.run('SHOW PROCESS "W"')
+    assert "composite_part_water = 0.35" in r.text
+
+
+def test_cat_lists_only_the_folders_of_its_own_tree(s):
+    r = s.run('NAVIGATE FLOWS\nCDIR "00: T/microalgae model"\n'
+              'NAVIGATE PROCESSES\nCAT "00: T"')
+    assert r.ok, r.errors
+    assert "microalgae model" not in r.text.split("[Processes]")[-1]

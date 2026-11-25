@@ -5,6 +5,7 @@ Handles result tables, search results, and general terminal output.
 Uses only built-in Python — no external dependencies.
 """
 
+import re
 from typing import Dict, List, Any, Optional
 import csv
 import io
@@ -270,9 +271,15 @@ def exchange_amount(ex: Dict, param_values: Dict) -> str:
     formula = ex.get("formula")
     if formula:
         name = formula.strip()
-        if name in param_values and param_values[name] is not None:
-            v = param_values[name]
-            return f"{v:.6g}" if isinstance(v, float) else str(v)
+        value = param_values.get(name)
+        if value is not None and re.match(r"^p\d{2}_", name):
+            # a parameter olcaBASIC made for a plain number: the number
+            return f"{value:.6g}" if isinstance(value, float) else str(value)
+        if value is not None:
+            # a parameter of the model's own: both, so it is plain that
+            # the amount follows the parameter
+            shown = f"{value:.6g}" if isinstance(value, float) else str(value)
+            return f"{name} = {shown}"
         return formula
     amt = ex.get("amount", 0)
     return f"{amt:.4e}" if abs(amt) > 1e4 else f"{amt:.6g}"

@@ -760,7 +760,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             if expr.op == "-":
                 return -val
             if expr.op == "NOT":
-                return not val
+                return 0.0 if val else 1.0
 
         if isinstance(expr, StringConcat):
             left = str(self._eval(expr.left))
@@ -775,25 +775,20 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 raise BasicError(
                     f"'{expr.op}' cannot compare {_kind(left)} with "
                     f"{_kind(right)}.", 0)
-            if expr.op == "=":
-                return left == right
-            elif expr.op == "<>":
-                return left != right
-            elif expr.op == "<":
-                return left < right
-            elif expr.op == ">":
-                return left > right
-            elif expr.op == "<=":
-                return left <= right
-            elif expr.op == ">=":
-                return left >= right
+            # a comparison is a number, 1 or 0, as openLCA's if() takes
+            # it, so PRINT, arithmetic and IF( agree with openLCA
+            result = {"=": lambda a, b: a == b, "<>": lambda a, b: a != b,
+                      "<": lambda a, b: a < b, ">": lambda a, b: a > b,
+                      "<=": lambda a, b: a <= b,
+                      ">=": lambda a, b: a >= b}[expr.op](left, right)
+            return 1.0 if result else 0.0
 
         if isinstance(expr, LogicalOp):
             left = self._eval(expr.left)
             if expr.op == "AND":
-                return left and self._eval(expr.right)
+                return 1.0 if (left and self._eval(expr.right)) else 0.0
             elif expr.op == "OR":
-                return left or self._eval(expr.right)
+                return 1.0 if (left or self._eval(expr.right)) else 0.0
 
         if isinstance(expr, FuncCall):
             return self._eval_func(expr)
@@ -808,6 +803,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
     def _eval_func(self, expr: FuncCall) -> Any:
         """Evaluate a function call."""
         name_upper = expr.name.upper()
+        if name_upper == "IF":
+            # only the branch that is taken is worked out, as in openLCA
+            cond, then, other = expr.args
+            return self._eval(then if self._eval(cond) else other)
         args = [self._eval(a) for a in expr.args]
 
         # Built-in functions
@@ -857,12 +856,42 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
         raise BasicError(f"Unknown function: {expr.name}")
 
-    def _expr_to_formula(self, expr: Expr) -> str:
+    def _expr_to_formula(self, expr: Expr, condition: bool = False) -> str:
         """Convert an expression AST to a formula string for openLCA.
-        Named variables become parameter references; numbers stay as numbers."""
+        Named variables become parameter references; numbers stay as numbers.
+        condition is True inside the condition of IF(...): only there can
+        a comparison, AND, OR or NOT go into a formula."""
+        if isinstance(expr, (StringLiteral, StringConcat)):
+            raise BasicError(
+                "Text cannot go into an openLCA formula: an amount or a "
+                "parameter is a number.", self._line)
+        if condition and isinstance(expr, Comparison):
+            return (f"{self._expr_to_formula(expr.left)} {expr.op} "
+                    f"{self._expr_to_formula(expr.right)}")
+        if condition and isinstance(expr, LogicalOp):
+            return (f"{expr.op.lower()}("
+                    f"{self._expr_to_formula(expr.left, True)}; "
+                    f"{self._expr_to_formula(expr.right, True)})")
+        if condition and isinstance(expr, UnaryOp) and expr.op == "NOT":
+            return f"not({self._expr_to_formula(expr.operand, True)})"
+        if condition:
+            raise BasicError(
+                "The condition of IF( must be a comparison (=, <>, <, >, "
+                "<=, >=), joined with AND, OR or NOT if needed, when it "
+                "goes into an openLCA formula.", self._line,
+                hint="For example: IF(switch = 0, 1, 0)")
+        if isinstance(expr, FuncCall) and expr.name.upper() == "IF":
+            cond, then, other = expr.args
+            return (f"if({self._expr_to_formula(cond, True)}; "
+                    f"{self._expr_to_formula(then)}; "
+                    f"{self._expr_to_formula(other)})")
         if isinstance(expr, NumberLiteral):
             return str(expr.value)
         if isinstance(expr, Identifier):
+            # A LET inside the PROCESS block being built is a parameter
+            # of that process, so it stays a name
+            if expr.name in getattr(self, "_process_params", ()):
+                return expr.name
             # A variable of a running SUB is a value, not a parameter:
             # the SUB may run again with another value, and openLCA has
             # no parameter of that name.
@@ -878,8 +907,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     f"'{expr.op}' cannot go into an openLCA formula: there "
                     f"a comparison is not a number, and openLCA would keep "
                     f"the old amount without saying so.", self._line,
-                    hint="Decide with IF ... THEN in the program and give "
-                         "the amount as a sum.")
+                    hint="Put it in the condition of IF(condition, a, b), "
+                         "for example IF(switch = 0, 1, 0), so openLCA "
+                         "decides; or decide with IF ... THEN in the "
+                         "program.")
             left = self._expr_to_formula(expr.left)
             right = self._expr_to_formula(expr.right)
             return f"({left} {expr.op} {right})"
@@ -888,8 +919,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 raise BasicError(
                     f"{expr.op} cannot go into an openLCA formula.",
                     self._line,
-                    hint="Decide with IF ... THEN in the program and give "
-                         "the amount as a sum.")
+                    hint="Put it in the condition of IF(condition, a, b), "
+                         "for example IF(switch = 0, 1, 0), so openLCA "
+                         "decides; or decide with IF ... THEN in the "
+                         "program.")
             operand = self._expr_to_formula(expr.operand)
             return f"({expr.op}{operand})"
         if isinstance(expr, (Comparison, LogicalOp)):
@@ -897,8 +930,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 f"'{expr.op}' cannot go into an openLCA formula: there a "
                 f"comparison is not a number, and openLCA would keep the "
                 f"old amount without saying so.", self._line,
-                hint="Decide with IF ... THEN in the program and give the "
-                     "amount as a sum.")
+                hint="Put it in the condition of IF(condition, a, b), for "
+                     "example IF(switch = 0, 1, 0), so openLCA decides; or "
+                     "decide with IF ... THEN in the program.")
         if isinstance(expr, FuncCall):
             name = expr.name.upper()
             target = FORMULA_FUNCTIONS.get(name)
@@ -922,6 +956,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         (which is, or becomes, an openLCA parameter). The variables of
         a running SUB do not count: they are plain values."""
         if isinstance(expr, Identifier):
+            if expr.name in getattr(self, "_process_params", ()):
+                return True
             return (self.runtime.has_var(expr.name)
                     and not self.runtime.is_local(expr.name))
         if isinstance(expr, BinOp):
@@ -1443,11 +1479,22 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
     def _exec_process_body(self, stmt, name, folder, description, location,
                            flow_schema, process_schema, ex_list):
         self.runtime.push_scope()
+        outer_params = getattr(self, "_process_params", set())
+        self._process_params = set()
+        local_formulas = {}
         try:
             for let_stmt in stmt.local_params:
                 self._at(let_stmt.line)
                 self.runtime.set_var(let_stmt.name,
                                      self._eval(let_stmt.expr))
+                # A LET that uses another parameter (of this block, or a
+                # global one) is a dependent parameter: openLCA works it
+                # out from its formula, so a scenario on the parameter it
+                # uses changes it too
+                if self._expr_is_variable(let_stmt.expr):
+                    local_formulas[let_stmt.name] = self._expr_to_formula(
+                        let_stmt.expr)
+                self._process_params.add(let_stmt.name)
             plan = {}
 
             def before_writing(checked):
@@ -1462,6 +1509,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                             (l.name for l in stmt.local_params)}
         finally:
             self.runtime.pop_scope()
+            self._process_params = outer_params
 
         # Build parameter dicts from local LET statements
         parameters = []
@@ -1472,7 +1520,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 raise BasicError(
                     f"Parameter '{let_stmt.name}' must be a number",
                     let_stmt.line or stmt.line)
-            parameters.append({"name": let_stmt.name, "value": float(val)})
+            entry = {"name": let_stmt.name, "value": float(val)}
+            if let_stmt.name in local_formulas:
+                entry["formula"] = local_formulas[let_stmt.name]
+            parameters.append(entry)
             param_names.add(let_stmt.name)
 
         # Top-level variables used in exchange formulas become openLCA
@@ -1481,13 +1532,16 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         # and sensitivity change it everywhere. Local LETs above stay
         # process-scope and take precedence inside this process.
         ex_lines = [ex.line or stmt.line for ex in ex_list]
-        for ex_dict, ex_line in zip(exchanges, ex_lines):
-            formula = ex_dict.get("formula", "")
+        uses = [(ex_dict.get("formula", ""), ex_line)
+                for ex_dict, ex_line in zip(exchanges, ex_lines)]
+        uses += [(local_formulas[l.name], l.line or stmt.line)
+                 for l in stmt.local_params if l.name in local_formulas]
+        for formula, use_line in uses:
             if formula:
-                self._at(ex_line)
+                self._at(use_line)
                 for var_name in self._referenced_globals(formula):
                     if var_name not in param_names:
-                        self._sync_global(var_name, ex_line)
+                        self._sync_global(var_name, use_line)
         self._at(stmt.line)
 
         done = self._create_process(
@@ -1940,9 +1994,17 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             # Handle amount: explicit formula, variable reference, or bare number
             if ex.formula:
                 ex_dict["formula"] = self._eval_str(ex.formula)
+                given = self._eval(ex.amount)
+                if isinstance(given, (int, float)):
+                    ex_dict["amount"] = float(given)
             elif self._expr_is_variable(ex.amount):
-                # Expression contains variables: pass as formula
+                # Expression contains variables: pass as formula, with
+                # the value it has now as the amount openLCA shows until
+                # it works the formula out again
                 ex_dict["formula"] = self._expr_to_formula(ex.amount)
+                now = self._eval(ex.amount)
+                if isinstance(now, (int, float)):
+                    ex_dict["amount"] = float(now)
             else:
                 # Bare number: auto-parametrised by the engine
                 ex_dict["amount"] = float(self._eval(ex.amount))
@@ -3886,7 +3948,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         result = self.bridge.list_category_contents(path, entity_type)
         self._emit("list_category_contents", result)
         known = {sf.lower() for sf in result["subfolders"]}
-        created = [p for p in self._pending_subfolders(path)
+        created = [p for p in self._pending_subfolders(path, entity_type)
                    if p.lower() not in known]
         if created:
             result = dict(result)
@@ -3973,18 +4035,31 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         """A folder exists if openLCA has something in it, or if CDIR or
         MKDIR created it in this session."""
         wanted = path.strip("/").lower()
-        for pending in self.runtime.pending_folders:
+        for pending in self._pending_in_tree(entity_type):
             p = pending.lower()
             if p == wanted or p.startswith(wanted + "/"):
                 return True
         return self.bridge.folder_exists(path, entity_type)
 
-    def _pending_subfolders(self, path: str) -> list:
-        """Folders created this session, directly under path, that
-        openLCA does not hold yet."""
+    def _add_pending_folder(self, path: str):
+        self.runtime.pending_folders.add(path)
+        self.runtime.pending_folder_trees.setdefault(path, set()).add(
+            self._nav_entity_type())
+
+    def _pending_in_tree(self, entity_type: str) -> list:
+        """The folders made this session in one tree (all of them when
+        the tree is not known)."""
+        trees = self.runtime.pending_folder_trees
+        return [p for p in self.runtime.pending_folders
+                if not entity_type or p not in trees
+                or entity_type in trees[p]]
+
+    def _pending_subfolders(self, path: str, entity_type: str = "") -> list:
+        """Folders created this session in this tree, directly under
+        path, that openLCA does not hold yet."""
         base = path.strip("/")
         out = set()
-        for pending in self.runtime.pending_folders:
+        for pending in self._pending_in_tree(entity_type):
             if base:
                 if not pending.lower().startswith(base.lower() + "/"):
                     continue
@@ -4013,7 +4088,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self.out.write(f"  Folder already exists: {new_path}")
             return
         self._refuse_background_folder(new_path, "MKDIR", stmt.line)
-        self.runtime.pending_folders.add(new_path)
+        self._add_pending_folder(new_path)
         self.out.write(f"  Created: {new_path}")
         self.out.write("  You are still in: "
                        f"{current or '(root)'}. The folder shows in openLCA "
@@ -4071,7 +4146,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                            "processes still go to "
                            f"{self.runtime.process_folder or '(root)'}.")
             return
-        self.runtime.pending_folders.add(new_path)
+        self._add_pending_folder(new_path)
         # A folder is created to put things in, so it becomes the
         # build folder for this tree
         mode = self.runtime.navigation_mode

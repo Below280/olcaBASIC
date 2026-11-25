@@ -981,7 +981,7 @@ class BuildMixin:
                 # a bare amount is auto-parametrised.
                 formula = ex_def.get("formula")
                 if formula:
-                    x.amount = 0.0
+                    x.amount = float(ex_def.get("amount", 0.0))
                     x.amount_formula = formula
                 else:
                     amount = float(ex_def.get("amount", 0.0))
@@ -1398,7 +1398,7 @@ class BuildMixin:
 
                     formula = ex_def.get("formula")
                     if formula:
-                        x.amount = 0.0
+                        x.amount = float(ex_def.get("amount", 0.0))
                         x.amount_formula = formula
                     else:
                         amount = float(ex_def.get("amount", 0.0))

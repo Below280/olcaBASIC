@@ -284,13 +284,22 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                 return FuncCall(name, args)
             return Identifier(name)
 
-        # A keyword that is also a built-in function: MAX(a, b)
-        if (tok.type == TokenType.KEYWORD and tok.upper() in ("MAX",)
+        # A keyword that is also a built-in function: MAX(a, b), and
+        # IF(condition, a, b), which becomes openLCA's if(...; ...; ...)
+        # (a statement IF is decided at the start of a line, so IF( only
+        # gets here inside an expression)
+        if (tok.type == TokenType.KEYWORD and tok.upper() in ("MAX", "IF")
                 and self.peek_at(1).type == TokenType.LPAREN):
             self.advance()
             self.advance()
             args = self._call_args(tok.value)
-            return FuncCall(tok.value, args)
+            if tok.upper() == "IF" and len(args) != 3:
+                raise ParseError(
+                    f"IF( takes 3 values (condition, value if true, value "
+                    f"if false), and was given {len(args)}.", tok.line,
+                    hint="For example: LET grid = IF(switch = 0, 1, 0)")
+            return FuncCall(tok.value.upper() if tok.upper() == "IF"
+                            else tok.value, args)
 
         # Allow keywords to be used as identifiers in expressions
         # (e.g. unit names like "kg" which might also be keywords)

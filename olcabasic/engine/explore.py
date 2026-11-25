@@ -165,25 +165,29 @@ class ExploreMixin:
         results are capped at limit to avoid dumping thousands
         of parameters.
         """
-        descriptors = self._get_descriptors(o.Parameter)
-        if name_filter:
-            term = name_filter.lower()
-            descriptors = [d for d in descriptors if term in d.name.lower()]
-
-        total = len(descriptors)
-        descriptors = descriptors[:limit]
-
-        results = []
-        for desc in descriptors:
-            param = self.client.get(o.Parameter, desc.id)
-            if param and self._is_global(param):
-                results.append({
-                    "name": param.name,
-                    "value": param.value,
-                    "scope": str(param.parameter_scope) if param.parameter_scope else "",
-                    "formula": param.formula or None,
-                    "is_input": getattr(param, "is_input_parameter", True),
-                })
+        # openLCA lists the parameters of processes among the parameter
+        # descriptors too, and in a large database they come first: the
+        # globals are picked out before the limit is applied (a cap
+        # taken first left none on an ecoinvent database). One request
+        # for all of them, not one per parameter.
+        term = name_filter.lower() if name_filter else ""
+        try:
+            every = list(self.client.get_all(o.Parameter))
+        except Exception:
+            every = [self.client.get(o.Parameter, d.id)
+                     for d in self._get_descriptors(o.Parameter)]
+        matching = [q for q in every
+                    if q is not None and self._is_global(q)
+                    and (not term or term in (q.name or "").lower())]
+        matching.sort(key=lambda q: (q.name or "").lower())
+        total = len(matching)
+        results = [{
+            "name": param.name,
+            "value": param.value,
+            "scope": str(param.parameter_scope) if param.parameter_scope else "",
+            "formula": param.formula or None,
+            "is_input": getattr(param, "is_input_parameter", True),
+        } for param in matching[:limit]]
 
         return {
             "count": len(results),

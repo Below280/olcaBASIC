@@ -125,7 +125,9 @@ def test_variable_amount_becomes_a_global_parameter(run, client):
     run(WIDGET)
     proc = process(client, "Widget")
     ex = next(e for e in proc.exchanges if e.amount_formula == "elec")
-    assert ex.amount == 0.0
+    # the amount is the formula's value now, so SHOW PROCESS and the
+    # openLCA editor show 2.5, not 0, until openLCA works it out again
+    assert ex.amount == 2.5
     params = client.by_name(o.Parameter, "elec")
     assert len(params) == 1 and params[0].value == 2.5
     assert params[0].parameter_scope == o.ParameterScope.GLOBAL_SCOPE
