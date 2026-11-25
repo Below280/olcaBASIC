@@ -271,7 +271,6 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             "UCASE$": str.upper,
             "LCASE$": str.lower,
         })
-        self._changed_told = set()   # (line, name) told SQR/LOG/INT changed
 
     # ── Program execution ────────────────────────────────
 
@@ -796,11 +795,6 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             return self._eval(then if self._eval(cond) else other)
         if name_upper in ("TRUE", "FALSE") and not expr.args:
             return 1.0 if name_upper == "TRUE" else 0.0
-        if name_upper in maths.CHANGED \
-                and (self._line, name_upper) not in self._changed_told \
-                and expr.name not in self.runtime.functions:
-            self._changed_told.add((self._line, name_upper))
-            self.out.write(f"  WARNING: {maths.CHANGED[name_upper]}")
         args = [self._eval(a) for a in expr.args]
 
         # Built-in functions

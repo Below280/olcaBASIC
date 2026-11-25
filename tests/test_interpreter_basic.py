@@ -81,11 +81,9 @@ def test_builtin_functions(basic):
 
 def test_sqr_log_and_int_mean_what_they_mean_in_openlca(basic):
     """Changed in 0.4.1: SQR squares, LOG is base 10, INT cuts towards
-    zero, and each use says so."""
+    zero."""
     out = basic('PRINT SQR(9)\nPRINT LOG(100)\nPRINT INT(-2.7)')
-    assert [x for x in lines(out) if not x.startswith("WARNING")] == \
-        ["81", "2", "-2"]
-    assert sum(x.startswith("WARNING") for x in lines(out)) == 3
+    assert lines(out) == ["81", "2", "-2"]
 
 
 def test_data_goes_on_the_queue(basic):

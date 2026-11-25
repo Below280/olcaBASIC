@@ -140,16 +140,4 @@ CONSTANTS = {"PI": math.pi, "E": math.e}
 # have them
 RESERVED = {"PI", "E", "MOD", "DIV"}
 
-# functions whose meaning changed in 0.4.1, with what to write instead
-CHANGED = {
-    "SQR": "SQR(x) is x squared, as in openLCA (before 0.4.1 it was the "
-           "square root). For a square root write SQRT(x).",
-    "LOG": "LOG(x) is the base-10 logarithm, as in openLCA (before 0.4.1 "
-           "it was the natural logarithm). For the natural logarithm "
-           "write LN(x).",
-    "INT": "INT(x) cuts towards zero, as in openLCA, so INT(-2.5) is -2 "
-           "(before 0.4.1 it rounded down, to -3). To round down write "
-           "FLOOR(x).",
-}
-
 ALL_NAMES = set(FUNCTIONS) | IF_NAMES | CONDITION_FUNCTIONS

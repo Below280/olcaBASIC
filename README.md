@@ -618,8 +618,7 @@ because openLCA reads `min(3,2)` as 1 without saying so.
 | Conditions | `= == <> != < <= > >=`, `AND` (`&`, `&&`), `OR` (`\|`, `\|\|`), `NOT`, `AND(a; b; …)`, `OR(…)`, `TRUE()`, `FALSE()` |
 | Switch | `IF(condition; a; b)`, also `IFF`, `IIF` |
 
-`SQR`, `LOG` and `INT` changed meaning in 0.4.1 (see the
-[changelog](docs/CHANGELOG-0.4.1.md)), and each use says so. `SGN`, the
+`SGN`, the
 text functions and `ROUND(x; n)` are olcaBASIC's own, for the program;
 they are refused in a formula. `E`, `PI`, `MOD` and `DIV` can't be
 variable names. `a ^ b ^ c` and `-a ^ b` need brackets, because openLCA

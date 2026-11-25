@@ -141,24 +141,10 @@ def test_refused(s, code, words):
     refused(s.run(code), *words)
 
 
-def test_each_use_of_sqr_log_or_int_warns(s):
-    r = s.run("PRINT SQR(3)\nPRINT LOG(10) + LOG(100)\nPRINT INT(-1.5)")
-    assert r.ok
-    told = [w["message"] for w in r.warnings]
-    assert len(told) == 3
-    assert "SQRT(x)" in told[0] and "LN(x)" in told[1] and \
-        "FLOOR(x)" in told[2]
-
-
-def test_a_dry_run_warns_on_sqr_log_and_int(s):
-    r = s.run("LET a = SQR(2) + LOG(2) + INT(2)", dry_run=True)
-    assert r.ok
-    assert sum("before 0.4.1" in w["message"] for w in r.warnings) == 3
-
-
-def test_a_loop_warns_once_a_line(s):
-    r = s.run("FOR i = 1 TO 5\n  LET a = SQR(i)\nNEXT i")
-    assert r.ok and len(r.warnings) == 1
+def test_sqr_log_and_int_say_nothing(s):
+    r = s.run("PRINT SQR(3)\nPRINT LOG(100)\nPRINT INT(-1.5)")
+    assert r.ok and not r.warnings
+    assert r.text.split() == ["9", "2", "-1"]
 
 
 def test_infix_and_or_only_inside_brackets(s):

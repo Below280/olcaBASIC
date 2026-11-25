@@ -239,8 +239,6 @@ def check(statements, runtime, connected: bool = True,
                     line, f"'{expr.name}' is not a defined variable.",
                     f"If you meant a name, put it in quotes: \"{expr.name}\"")
             elif isinstance(expr, ast.FuncCall):
-                if expr.name.upper() in maths.CHANGED:
-                    report.warn(line, maths.CHANGED[expr.name.upper()])
                 if (expr.name.upper() not in BUILTINS
                         and expr.name not in functions):
                     report.error(line, f"Unknown function: {expr.name}.",

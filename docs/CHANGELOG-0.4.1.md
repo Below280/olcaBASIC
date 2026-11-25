@@ -6,7 +6,7 @@ Fixes from the first days of 0.4.0 in use: a bug report from rebuilding the Belo
 
 Decision, 25/11/2026: if openLCA accepts a formula, olcaBASIC accepts it and gives the same value. Every function and operator means in olcaBASIC what it means in openLCA, under the same name, so a formula reads the same in a `.baslca` file, in openLCA's parameter tab and on the course slides, and can be copied either way. olcaBASIC refuses only what openLCA would reject or misread, and says why. The meanings follow openLCA's formula interpreter, olca-formula 2.0.1, read from its source.
 
-**Three functions change meaning.** A program that uses them gives different numbers, so each use warns (once a line, and in a dry run):
+**Three functions change meaning.** A program that uses them gives different numbers:
 
 | Name | 0.4.0 | 0.4.1, as openLCA | To keep the 0.4.0 result |
 |---|---|---|---|
