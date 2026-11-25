@@ -67,3 +67,57 @@ def test_formulas_come_out_in_openlca_as_in_olcabasic(runner):
         s.run(f'CONFIRM DELETE ON\nDELETE SYSTEM "{NAME}"\n'
               f'DELETE PROCESS "{NAME}"\n'
               + "\n".join(f'DELETE FLOW "{flow(k)}"' for k in CASES))
+
+
+SWITCH = "olcaBASIC live switch product"
+
+
+def test_an_if_switch_is_decided_by_openlca(runner):
+    """IF(...) in a PROCESS block becomes openLCA's if(...; ...; ...):
+    calculated with the switch at 0 and then redefined to 1, the two
+    outputs swap. Checks that openLCA reads the formulas olcaBASIC
+    writes (=, and(), the ; between values)."""
+    s = runner.session
+    names = {"grid": "olcaBASIC live switch grid",
+             "solar": "olcaBASIC live switch solar"}
+    try:
+        r = s.run(
+            f'SET PROCESS FOLDER "{FOLDER}"\nSET FLOW FOLDER "{FOLDER}"\n'
+            f'MAKE PROCESS "{SWITCH}"\n'
+            f'  LET live_switch = 0\n'
+            f'  LET grid = IF(live_switch = 0, 1, 0)\n'
+            f'  LET solar = IF(live_switch = 1 AND NOT live_switch = 5, 2, 0)\n'
+            f'  OUTPUT MAKE FLOW "{SWITCH}", 1, kg, PRODUCT\n'
+            f'  OUTPUT MAKE FLOW "{names["grid"]}", grid, kg TO AIR\n'
+            f'  OUTPUT MAKE FLOW "{names["solar"]}", solar, kg TO AIR\n'
+            f'END PROCESS\nSYSTEM "{SWITCH}"')
+        assert r.ok, r.errors
+        client = s.client
+        system = next(d for d in client.get_descriptors(o.ProductSystem)
+                      if d.name == SWITCH)
+        process = next(d for d in client.get_descriptors(o.Process)
+                       if d.name == SWITCH)
+
+        def totals(value):
+            setup = o.CalculationSetup(
+                target=o.Ref(id=system.id, ref_type=o.RefType.ProductSystem),
+                parameters=[o.ParameterRedef(
+                    name="live_switch", value=value,
+                    context=o.Ref(id=process.id,
+                                  ref_type=o.RefType.Process))])
+            result = client.calculate(setup)
+            result.wait_until_ready()
+            got = {k: 0.0 for k in names}
+            for v in result.get_total_flows():
+                for k, n in names.items():
+                    if v.envi_flow.flow.name == n:
+                        got[k] = v.amount
+            result.dispose()
+            return got
+
+        assert totals(0) == pytest.approx({"grid": 1.0, "solar": 0.0})
+        assert totals(1) == pytest.approx({"grid": 0.0, "solar": 2.0})
+    finally:
+        s.run(f'CONFIRM DELETE ON\nDELETE SYSTEM "{SWITCH}"\n'
+              f'DELETE PROCESS "{SWITCH}"\n'
+              + "\n".join(f'DELETE FLOW "{n}"' for n in names.values()))
