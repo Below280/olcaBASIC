@@ -69,15 +69,6 @@ def _many(f):
     return g
 
 
-def _round(x, digits=None):
-    """openLCA's round takes one value. ROUND(x; n) is olcaBASIC's own,
-    for PRINT, and is refused in a formula."""
-    if digits is None:
-        return java_round(x)
-    scale = 10 ** int(_num(digits))
-    return math.floor(_num(x) * scale + 0.5) / scale
-
-
 def _one(f):
     return lambda x: f(_num(x))
 
@@ -97,7 +88,7 @@ FUNCTIONS = {
     "FRAC": ("frac", 1, 1, lambda x: _num(x) - java_int(x)),
     "FLOOR": ("floor", 1, 1, _one(lambda x: float(math.floor(x)))),
     "CEIL": ("ceil", 1, 1, _one(lambda x: float(math.ceil(x)))),
-    "ROUND": ("round", 1, 2, _round),
+    "ROUND": ("round", 1, 1, java_round),
     "MIN": ("min", 0, None, _many(min)),
     "MAX": ("max", 0, None, _many(max)),
     "SUM": ("sum", 0, None, _many(sum)),
@@ -133,11 +124,8 @@ IF_NAMES = {"IF", "IFF", "IIF"}
 # of IF(...), as in openLCA, where a true/false is not a number
 CONDITION_FUNCTIONS = {"AND", "OR", "NOT", "TRUE", "FALSE"}
 
-# constants that can be written without brackets: PI is pi(), E is e()
-CONSTANTS = {"PI": math.pi, "E": math.e}
-
-# names openLCA reads as operators or constants, so a variable cannot
-# have them
-RESERVED = {"PI", "E", "MOD", "DIV"}
+# names openLCA reads as operators, so a variable cannot have them. (pi
+# and e are functions there, pi() and e(); written bare they are names.)
+RESERVED = {"MOD", "DIV", "XOR"}
 
 ALL_NAMES = set(FUNCTIONS) | IF_NAMES | CONDITION_FUNCTIONS

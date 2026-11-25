@@ -9,25 +9,80 @@ from typing import Any, Dict, List, Optional
 from collections import deque
 
 
+class NameDict(dict):
+    """A dict of variable or parameter names that ignores case, as
+    openLCA does, and keeps each name as it was first spelt."""
+
+    def _key(self, name):
+        if isinstance(name, str):
+            low = name.lower()
+            for k in dict.keys(self):
+                if isinstance(k, str) and k.lower() == low:
+                    return k
+        return name
+
+    def __getitem__(self, name):
+        return dict.__getitem__(self, self._key(name))
+
+    def __setitem__(self, name, value):
+        dict.__setitem__(self, self._key(name), value)
+
+    def __delitem__(self, name):
+        dict.__delitem__(self, self._key(name))
+
+    def __contains__(self, name):
+        return dict.__contains__(self, self._key(name))
+
+    def get(self, name, default=None):
+        return dict.get(self, self._key(name), default)
+
+    def pop(self, name, *default):
+        return dict.pop(self, self._key(name), *default)
+
+
 class Scope:
-    """A variable scope (global or local)."""
+    """A variable scope (global or local).
+
+    Names ignore case, as openLCA's parameter names do: Mass and mass are
+    one variable, kept under the spelling it was first given."""
 
     def __init__(self, parent: Optional["Scope"] = None):
         self.variables: Dict[str, Any] = {}
+        self._spelling: Dict[str, str] = {}    # lower case -> spelling
         self.parent = parent
 
+    def own(self, name: str) -> Optional[str]:
+        """The spelling NAME has in this scope, if it is here."""
+        return self._spelling.get(name.lower())
+
+    def spelling(self, name: str) -> Optional[str]:
+        """The spelling NAME has in this scope or an outer one."""
+        own = self.own(name)
+        if own is not None:
+            return own
+        return self.parent.spelling(name) if self.parent else None
+
     def get(self, name: str) -> Any:
-        if name in self.variables:
-            return self.variables[name]
+        own = self.own(name)
+        if own is not None:
+            return self.variables[own]
         if self.parent:
             return self.parent.get(name)
         raise NameError(f"Variable '{name}' is not defined")
 
     def set(self, name: str, value: Any):
-        self.variables[name] = value
+        own = self.own(name)
+        if own is None:
+            self._spelling[name.lower()] = own = name
+        self.variables[own] = value
+
+    def delete(self, name: str):
+        own = self._spelling.pop(name.lower(), None)
+        if own is not None:
+            self.variables.pop(own, None)
 
     def has(self, name: str) -> bool:
-        if name in self.variables:
+        if self.own(name) is not None:
             return True
         if self.parent:
             return self.parent.has(name)
@@ -38,6 +93,9 @@ class Scope:
         result = {}
         if self.parent:
             result.update(self.parent.all_variables())
+        for k in list(result):
+            if self.own(k) is not None and self.own(k) != k:
+                del result[k]
         result.update(self.variables)
         return result
 
@@ -77,11 +135,11 @@ class Runtime:
         # Expressions for variables defined from other variables
         # (LET water_mass = cement_mass * ratio). These become
         # formula parameters in openLCA so they follow scenarios.
-        self.var_exprs: Dict[str, Any] = {}
+        self.var_exprs: Dict[str, Any] = NameDict()
 
         # Global parameters already written to openLCA this session:
         # name -> ("value", v) or ("formula", f)
-        self.synced_globals: Dict[str, tuple] = {}
+        self.synced_globals: Dict[str, tuple] = NameDict()
 
         # UNCERTAINTY given on top-level LETs (name -> {"kind", "values"}
         # or None), and what has been written to openLCA so far
@@ -164,13 +222,18 @@ class Runtime:
     def has_var(self, name: str) -> bool:
         return self.current_scope.has(name)
 
+    def canonical(self, name: str) -> str:
+        """NAME as the variable it means was first spelt (names ignore
+        case, as in openLCA), or NAME itself if there is none."""
+        return self.current_scope.spelling(name) or name
+
     def is_local(self, name: str) -> bool:
         """True if the name is a variable of a SUB or FUNCTION that is
         running (a parameter, or a variable set inside it), not a
         top-level variable."""
         scope = self.current_scope
         while scope is not None and scope is not self.global_scope:
-            if name in scope.variables:
+            if scope.own(name) is not None:
                 return True
             scope = scope.parent
         return False

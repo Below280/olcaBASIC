@@ -1996,34 +1996,37 @@ IF condition THEN statement [ELSE statement]''',
         usage="FUNCTION name(parameters) ... END FUNCTION",
         summary="Define a function; it returns the variable with its own name",
         example="FUNCTION double(x)\n  LET double = x * 2\nEND FUNCTION\nPRINT double(4)",
-        notes="Functions mean what they mean in openLCA, under the same "
-              "names, so a formula reads and calculates the same in both. "
-              "Values inside brackets are separated with ;, as in "
-              "openLCA: MIN(a; b), FUNCTION double(x; y).\n"
-              "openLCA's functions: ABS, SQR (x squared), SQRT, EXP, LN, "
-              "LOG and LG (base 10), INT and TRUNC (towards zero), FRAC, "
-              "FLOOR, CEIL, ROUND (halves up), MIN, MAX, SUM, AVG, MEAN, "
-              "POWER, POW, IPOWER, SIN, COS, TAN, COT, COTAN, ASIN, ACOS, "
-              "ATAN (also ARCSIN, ARCCOS, ARCTAN), SINH, COSH, TANH, "
-              "RANDOM, RAND, PI, E. Operators: + - * / ^, DIV and MOD "
-              "(with * and /), = == <> != < <= > >=, AND (&, &&), OR "
-              "(|, ||), NOT, AND(a; b; ...), OR(...), TRUE(), FALSE().\n"
+        notes="The maths is openLCA's: the same names, meanings and "
+              "order of working, so a formula can be copied between a "
+              ".baslca file and openLCA either way and gives the same "
+              "number. Values inside brackets are separated with ;: "
+              "MIN(a; b), FUNCTION double(x; y).\n"
+              "Functions: ABS, SQR (x squared), SQRT, EXP, LN, LOG and LG "
+              "(base 10), INT and TRUNC (towards zero), FRAC, FLOOR, CEIL, "
+              "ROUND (to a whole number, halves up), MIN, MAX, SUM, AVG, "
+              "MEAN, POWER, POW, IPOWER, SIN, COS, TAN, COT, COTAN, ASIN, "
+              "ACOS, ATAN (also ARCSIN, ARCCOS, ARCTAN), SINH, COSH, TANH, "
+              "RANDOM(), RAND(), PI(), E().\n"
+              "Operators, lowest first: OR (|, ||); XOR; AND (&, &&); "
+              "= == <> != < <= > >=; + -; * / DIV MOD; ^ (left to right, "
+              "so 2 ^ 3 ^ 2 is 64); a sign (so -2 ^ 2 is 4). Also "
+              "NOT(...), AND(a; b; ...), OR(...), TRUE(), FALSE(). Inside "
+              "a function's brackets, write AND and OR as & and |, and NOT "
+              "with its condition in brackets, as openLCA reads them; the "
+              "words AND, OR and NOT work in IF ... THEN and WHILE.\n"
               "IF(condition; a; b) (also IFF, IIF) is a if the condition "
-              "holds, else b, and is written as openLCA's if(), so "
-              "openLCA decides (a switch a scenario can flip). Its "
-              "condition is a comparison, joined with AND, OR or NOT. In "
-              "the program a comparison is 1 or 0; in a formula only the "
-              "condition of IF can hold one, because openLCA does not take "
-              "true or false as a number.\n"
-              "olcaBASIC's own functions, for the program only: SGN, LEN, "
-              "VAL, STR$, TRIM$, UCASE$, LCASE$, LEFT$, RIGHT$, MID$, "
-              "INSTR, and ROUND(x; n).\n"
+              "holds, else b, and is openLCA's if(), so openLCA decides (a "
+              "switch a scenario can flip). In the program a comparison is "
+              "1 or 0; in a formula only the condition of IF can hold one, "
+              "because openLCA does not take true or false as a number.\n"
+              "Names ignore case, as in openLCA: Mass and mass are one "
+              "variable. MOD, DIV and XOR cannot be names.\n"
+              "olcaBASIC's own functions, for the program only (openLCA "
+              "has none of them): SGN, LEN, VAL, STR$, TRIM$, UCASE$, "
+              "LCASE$, LEFT$, RIGHT$, MID$, INSTR.\n"
               "A LET inside a PROCESS block is a parameter of that "
               "process; one that uses another parameter keeps its "
-              "formula. E, PI, MOD and DIV cannot be variables.\n"
-              "a ^ b ^ c and -a ^ b need brackets, because openLCA and "
-              "maths read them differently. Loops stop after 1,000,000 "
-              "passes.",
+              "formula. Loops stop after 1,000,000 passes.",
         statements=("FunctionDef",)),
     Command(
         name="DATA", dialect=BASIC, topic="PROGRAMMING",
@@ -2426,10 +2429,11 @@ line numbers. Comments start with REM or '.
 - DELETE needs CONFIRM DELETE ON earlier in the program.
 - Variables persist between runs in the same session. A top-level variable
   used as an amount becomes a global parameter in openLCA.
-- Maths is openLCA's: same function names and meanings (SQR squares, LOG
-  is base 10, INT cuts towards zero), values inside brackets separated
-  with ; (MIN(a; b)), and IF(condition; a; b) is openLCA's if(), the
-  formula switch. HELP FUNCTION lists the functions.
+- Maths is openLCA's: same function names, meanings and order of working
+  (SQR squares, LOG is base 10, INT cuts towards zero, -2 ^ 2 is 4).
+  Inside brackets, values are separated with ; (MIN(a; b)) and AND, OR,
+  NOT are written &, |, NOT(...). IF(condition; a; b) is openLCA's if(),
+  the formula switch. Names ignore case. HELP FUNCTION lists the rest.
 - Every background process goes through a bridge: BRIDGE "short name", unit
   with PROVIDER "process" LOCATION "code", then INPUT USE PROCESS
   "BRIDGE | short name | unit". Naming a background process straight in a

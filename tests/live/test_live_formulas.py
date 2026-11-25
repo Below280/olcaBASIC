@@ -34,13 +34,13 @@ CASES = {
     "pow": f"POW({X}; 3)", "ipower": f"IPOWER({X}; 2.7)",
     "caret": f"(-{X}) ^ 2", "caret2": f"-({X} ^ 2)",
     "div": f"{Y} DIV 2", "div2": f"7.4 DIV {X}", "mod": f"{Y} MOD 2",
-    "mod2": f"7.5 MOD {X}", "pi": f"PI * {X}", "e": f"E() ^ 2",
+    "mod2": f"7.5 MOD {X}", "pi": f"PI() * {X}", "e": f"E() ^ 2",
     "sin": f"SIN({X})", "cos": f"COS({X})", "tan": f"TAN({X})",
     "cot": f"COT({X})", "asin": f"ASIN(0.5)", "acos": f"ACOS(0.5)",
     "atan": f"ATAN({X})", "sinh": f"SINH(1)", "cosh": f"COSH(1)",
     "tanh": f"TANH(1)",
     "if": f"IF({X} > 3 && {Y} < 0; 10; 20)",
-    "if2": f"IIF({X} = 4 || NOT {Y} <> -2.5; IF({Y} >= 0; 1; 2); 3)",
+    "if2": f"IIF({X} = 4 || NOT({Y} <> -2.5); IF({Y} >= 0; 1; 2); 3)",
     "and": f"IF(AND({X} = 4; {Y} = -2.5; TRUE()); 5; 6)",
     "nested": f"ABS(SQRT({X}) - EXP(1)) * {X}",
 }
@@ -104,7 +104,7 @@ def test_an_if_switch_is_decided_by_openlca(runner):
             f'MAKE PROCESS "{SWITCH}"\n'
             f'  LET live_switch = 0\n'
             f'  LET grid = IF(live_switch = 0; 1; 0)\n'
-            f'  LET solar = IF(live_switch = 1 AND NOT live_switch = 5; 2; 0)\n'
+            f'  LET solar = IF(live_switch = 1 && NOT(live_switch = 5); 2; 0)\n'
             f'  OUTPUT MAKE FLOW "{SWITCH}", 1, kg, PRODUCT\n'
             f'  OUTPUT MAKE FLOW "{names["grid"]}", grid, kg TO AIR\n'
             f'  OUTPUT MAKE FLOW "{names["solar"]}", solar, kg TO AIR\n'

@@ -4,7 +4,7 @@ Fixes from the first days of 0.4.0 in use: a bug report from rebuilding the Belo
 
 ## olcaBASIC uses openLCA's maths (changes programs)
 
-Decision, 25/11/2026: if openLCA accepts a formula, olcaBASIC accepts it and gives the same value. Every function and operator means in olcaBASIC what it means in openLCA, under the same name, so a formula reads the same in a `.baslca` file, in openLCA's parameter tab and on the course slides, and can be copied either way. olcaBASIC refuses only what openLCA would reject or misread, and says why. The meanings follow openLCA's formula interpreter, olca-formula 2.0.1, read from its source.
+Decision, 25/11/2026: the maths in olcaBASIC is the maths in openLCA. Every function and operator has openLCA's name, meaning and order of working, so a formula can be copied from a `.baslca` file into openLCA's parameter tab, or the other way, and gives the same number. The meanings follow openLCA's formula interpreter, olca-formula 2.0.1, read from its source.
 
 **Three functions change meaning.** A program that uses them gives different numbers:
 
@@ -14,31 +14,33 @@ Decision, 25/11/2026: if openLCA accepts a formula, olcaBASIC accepts it and giv
 | `LOG(x)` | natural log | base 10 | `LN(x)` |
 | `INT(x)` | rounds down | cuts towards zero (they differ for negative numbers) | `FLOOR(x)` |
 
-**Values inside brackets are separated with `;`, and only `;`.** `MIN(a; b)`, `LEFT$(t$; 3)`, `FUNCTION total(a; b)`. A comma inside a function's brackets is an error pointing to `;`, because openLCA reads `min(3,2)` as 1 without an error. Outside brackets nothing changes: `PRINT a, b`, an exchange line `"name", amount, unit`, and a SUB call `report a, b` keep their commas. Programs that wrote `MIN(a, b)` need the `;`.
+**The order of working changes.** A sign binds tighter than `^`, so `-2 ^ 2` is 4 (it was -4), and `^` goes left to right, so `2 ^ 3 ^ 2` is 64 (it was refused). Write `-(2 ^ 2)` for -4. Two signs in a row (`- -2`) are refused, as openLCA refuses them.
 
-**New, with openLCA's names and meanings:** `SQRT`, `LN`, `LG`, `TRUNC`, `FRAC`, `FLOOR`, `CEIL`, `SUM`, `AVG`, `MEAN`, `POWER`, `POW`, `IPOWER` (the exponent is cut to a whole number, as openLCA does), `COT`, `COTAN`, `ASIN`, `ACOS`, `ATAN`, `ARCSIN`, `ARCCOS`, `ARCTAN`, `SINH`, `COSH`, `TANH`, `RANDOM()` and `RAND()` (a new number at every openLCA calculation, noted when one goes into a formula), and the constants `PI` and `E` (written `pi()` and `e()`). `MIN`, `MAX`, `SUM`, `AVG` and `MEAN` of nothing are 0, as in openLCA.
+**Values inside brackets are separated with `;`, and only `;`.** `MIN(a; b)`, `LEFT$(t$; 3)`, `FUNCTION total(a; b)`. A comma inside a function's brackets is an error pointing to `;`, because openLCA reads `min(3,2)` as 1 without an error. Outside brackets nothing changes: `PRINT a, b`, an exchange line `"name", amount, unit`, and a SUB call `report a, b` keep their commas.
 
-**Operators:** `DIV` (both sides rounded to whole numbers, then divided, dropping the remainder) and `MOD` (the remainder keeps the sign of the number divided), at the level of `*` and `/`; `==` and `!=` for `=` and `<>`; and inside brackets `&`, `&&` for `AND` and `|`, `||` for `OR`.
+**Inside a function's brackets, conditions are written as openLCA writes them:** `&` or `&&` for AND, `|` or `||` for OR, `NOT(...)` with its condition in brackets, and `XOR`. The words `AND`, `OR` and `NOT a = 1` are refused there, because openLCA would not read them. They still work in `IF ... THEN` and `WHILE`, which never go into openLCA.
 
-**What is refused, because openLCA would read it differently:**
+**Names ignore case**, as openLCA's parameter names do: `Mass` and `mass` are one variable, kept under its first spelling. Two `LET`s in a PROCESS block that differ only in case are refused.
 
-- `-a ^ b` without brackets: openLCA reads `-2^2` as 4, maths as -4. Write `(-a) ^ b` or `-(a ^ b)`. (In 0.4.0, `-2 ^ 2` was -4.) `a ^ b ^ c` still needs brackets.
-- `E`, `PI`, `MOD` and `DIV` as variable names, and a `SUB` or `FUNCTION` with the name of one of openLCA's functions.
-- `ROUND(x; n)` in a formula: openLCA's `round` takes one value. In the program it still rounds to n places.
+**New, with openLCA's names and meanings:** `SQRT`, `LN`, `LG`, `TRUNC`, `FRAC`, `FLOOR`, `CEIL`, `SUM`, `AVG`, `MEAN`, `POWER`, `POW`, `IPOWER` (the exponent is cut to a whole number, as openLCA does), `COT`, `COTAN`, `ASIN`, `ACOS`, `ATAN`, `ARCSIN`, `ARCCOS`, `ARCTAN`, `SINH`, `COSH`, `TANH`, `RANDOM()` and `RAND()` (a new number at every openLCA calculation, noted when one goes into a formula), `PI()` and `E()`, `DIV`, `MOD`, `XOR`, `==`, `!=`, `AND(a; b; ...)`, `OR(...)`, `TRUE()`, `FALSE()`. `MIN`, `MAX`, `SUM`, `AVG` and `MEAN` of nothing are 0, as in openLCA. As in openLCA, a bare `pi` or `e` is a name, not a constant.
+
+**Removed:** `ROUND(x, n)`. openLCA's `round` takes one value; write `ROUND(x * 10) / 10`. `MOD`, `DIV` and `XOR` cannot be variable names (openLCA reads them as operators), and a `SUB` or `FUNCTION` cannot have the name of one of openLCA's functions.
+
+**What stays olcaBASIC's own:** `SGN` and the text functions (`LEN`, `VAL`, `STR$`, `LEFT$` and the rest), for the program. openLCA has none of them, so they are refused in a formula; nothing has one meaning here and another there.
 
 ## Formula switches: `IF(condition; a; b)`
 
 openLCA's formulas decide with `if(condition; then; else)`, and the course's electricity switch is built on it. olcaBASIC could not write one: `IF` was only a statement, and a comparison in anything that became a formula was refused. The only way round was a `FORMULA "..."` string that olcaBASIC did not check, and it did not work for a dependent parameter at all.
 
 - `IF(condition; a; b)` (also `IFF`, `IIF`) is a function in expressions. In the program it gives `a` or `b`; in an amount or a parameter that uses a variable it is written as openLCA's `if(...; ...; ...)`, nested if need be, so openLCA decides and a parameter set, a scenario or a project variant can flip it.
-- Its condition is a comparison, joined with `AND`, `OR` or `NOT` (or `AND(a; b; ...)`, `OR(...)`, `TRUE()`, `FALSE()`), written as openLCA writes it. A number as the condition (`IF(sw; 1; 0)`) is refused: openLCA's `if()` does not take one.
+- Its condition is a comparison, joined with `&`, `|`, `XOR` or `NOT(...)` (or `AND(a; b; ...)`, `OR(...)`, `TRUE()`, `FALSE()`), as openLCA writes it. A number as the condition (`IF(sw; 1; 0)`) is refused: openLCA's `if()` does not take one.
 - A comparison anywhere else in a formula is still refused. olca-formula's source settles what openLCA does with one: a formula whose value is true or false "does not evaluate to a number", and `(1 = 1) * 5` fails its check ("Non-decimal argument for numeric operator"); on openLCA 2.7.0 such an amount kept its old value. The hint points at `IF(condition; 1; 0)`. A live test records openLCA's answer for `1 = 1`, `2 < 1`, `(1 = 1) * 5` and `if(1 = 1; 1; 0) + (2 > 1)`.
 - A comparison in the program is a number, 1 or 0, not a true or false, so `PRINT`, arithmetic and `IF(...)` agree with openLCA.
 - A `LET` inside a `PROCESS` block that uses another parameter (of the block, or a global one) is a dependent process parameter with its formula, and an amount that uses a block's `LET` is written as a formula naming it. Before, both were written as fixed numbers, so changing the parameter in a scenario changed nothing.
 - An amount written as a formula is stored with the value the formula has now, not 0, so `SHOW PROCESS` and the openLCA editor show it.
 - Whole numbers are written into formulas as `3`, not `3.0`, so `if(composite_part_electricity_switch = 0; 1; 0)` reads as the course model does.
 
-The tests work about 90 expressions out twice, in olcaBASIC and in a Python port of openLCA's formula interpreter (`tests/olca_formula.py`), which the test database now also calculates with, and require the same number, including for negative numbers.
+The tests work about 110 expressions out three times, in olcaBASIC, as the formula olcaBASIC writes, and as the text itself pasted into openLCA, the last two in a Python port of openLCA's formula interpreter (`tests/olca_formula.py`, which the test database now also calculates with). All three must give the same number, including for negative numbers. Formulas written as in openLCA are also pasted into olcaBASIC and checked the same way.
 
 ## Bridges named the other ways
 

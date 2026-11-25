@@ -374,18 +374,11 @@ def test_a_program_past_its_time_limit_is_stopped(s):
     assert s.interpreter.deadline is None
 
 
-def test_a_chain_of_powers_needs_brackets(s):
-    refused(s.run("PRINT 2 ^ 3 ^ 2"), "can be read two ways")
-    r = s.run("PRINT (2 ^ 3) ^ 2\nPRINT 2 ^ (3 ^ 2)\nPRINT -(2 ^ 2)\n"
-              "PRINT (-2) ^ 2\nPRINT 2 ^ -1")
-    assert r.ok and r.text.split() == ["64", "512", "-4", "4", "0.5"]
-
-
-def test_a_minus_before_a_power_needs_brackets(s):
-    # openLCA reads -2 ^ 2 as (-2) ^ 2 = 4, maths as -4
-    refused(s.run("PRINT -2 ^ 2"), "can be read two ways", "(-a) ^ b")
-    refused(s.run("LET x = 3\nPRINT -x ^ 2"), "can be read two ways")
-    refused(s.run("LET x = 3\nPRINT 1 - -x ^ 2"), "can be read two ways")
+def test_powers_are_read_as_openlca_reads_them(s):
+    # a sign binds tighter than ^, and ^ goes left to right
+    r = s.run("PRINT 2 ^ 3 ^ 2\nPRINT 2 ^ (3 ^ 2)\nPRINT -2 ^ 2\n"
+              "PRINT -(2 ^ 2)\nPRINT 2 ^ -1")
+    assert r.ok and r.text.split() == ["64", "512", "4", "-4", "0.5"]
 
 
 # ── formulas written to openLCA: every name means what it means in
@@ -412,7 +405,8 @@ def _formula(s, client, amount):
     ("ROUND(x / 8)", "round((x / 8))"),
     ("x MOD 3", "(x mod 3)"),
     ("x DIV 3", "(x div 3)"),
-    ("PI * x", "(pi() * x)"),
+    ("PI() * x", "(pi() * x)"),
+    ("-x ^ 2", "((-x) ^ 2)"),
     ("E() ^ x", "(e() ^ x)"),
     ("IPOWER(x; 2)", "ipower(x; 2)"),
     ("AVG(x; 1; 2)", "avg(x; 1; 2)"),
@@ -426,7 +420,6 @@ def test_functions_are_written_with_openlcas_names(s, client, amount,
 
 @pytest.mark.parametrize("amount, words", [
     ("SGN(x)", ("SGN() cannot go into an openLCA formula",)),
-    ("ROUND(x; 1)", ("openLCA's round takes one value",)),
     ("(x > 2)", ("'>' gives true or false", "IF(condition; 1; 0)")),
     ("(x > 2) AND (x < 9)", ("gives true or false",)),
     ("NOT (x > 2)", ("NOT gives true or false",)),
@@ -436,7 +429,7 @@ def test_what_openlca_would_refuse_is_refused(s, client, amount, words):
 
 
 def test_round_rounds_halves_up_as_openlca_does(s):
-    r = s.run("PRINT ROUND(2.5)\nPRINT ROUND(-2.5)\nPRINT ROUND(1.25; 1)")
+    r = s.run("PRINT ROUND(2.5)\nPRINT ROUND(-2.5)\nPRINT ROUND(12.5) / 10")
     assert r.text.split() == ["3", "-2", "1.3"]
 
 
@@ -640,7 +633,7 @@ def test_the_course_electricity_switch(s, client):
 
 @pytest.mark.parametrize("code, out", [
     ("LET a = 3\nPRINT IF(a > 2; 10; 20)", "10"),
-    ("LET a = 3\nPRINT IF(a > 2 AND NOT a = 5; 1; IF(a < 1; 2; 3))", "1"),
+    ("LET a = 3\nPRINT IF(a > 2 & NOT(a = 5); 1; IF(a < 1; 2; 3))", "1"),
     ("LET a = 0\nPRINT IF(a < 1; 1; IF(a < 20; 2; 3))", "1"),
     ("LET a = 3\nPRINT (a = 3) + 1", "2"),
     ("LET a = 3\nPRINT a = 4", "0"),
@@ -655,7 +648,7 @@ def test_if_as_a_function_and_comparisons_as_numbers(s, code, out):
 def test_if_in_a_formula_nested_and_with_logic(s, client):
     r = s.run(SETUP + 'LET x = 5\nMAKE PROCESS "N"\n  OUTPUT MAKE FLOW "N", 1, '
                       'kg, PRODUCT\n  OUTPUT "Carbon dioxide, fossil", '
-                      'IF(x < 10 AND NOT x = 3; 1; IF(x < 20 || x > 90; 2; 3)),'
+                      'IF(x < 10 && NOT(x = 3); 1; IF(x < 20 || x > 90; 2; 3)),'
                       ' kg TO AIR\nEND PROCESS')
     assert r.ok, r.errors
     p = client.by_name(o.Process, "N")[0]

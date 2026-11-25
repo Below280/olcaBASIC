@@ -47,6 +47,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
     def __init__(self, tokens: List[Token]):
         self.tokens = tokens
         self.pos = 0
+        self._call_depth = 0    # how many function brackets are open
 
     # ── Token navigation ─────────────────────────────────
 
@@ -173,16 +174,50 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         """Parse an expression with operator precedence."""
         return self.parse_or_expr()
 
+    # Precedence, lowest first, as in openLCA's formula interpreter:
+    # OR ; XOR ; AND ; comparisons ; + - ; * / DIV MOD ; ^ (left to
+    # right) ; a sign. A sign binds tighter than ^, so -2 ^ 2 is 4, and
+    # a ^ b ^ c is (a ^ b) ^ c, as openLCA works them out.
+
+    def _logical(self, word: str, symbols: tuple) -> Optional[str]:
+        """The operator WORD if it is next, written as a keyword or as
+        one of openLCA's SYMBOLS. Inside a function's brackets the
+        keyword is refused: openLCA only reads the symbols there, so a
+        formula copied into it would fail."""
+        tok = self.peek()
+        if tok.type == TokenType.KEYWORD and tok.value in symbols:
+            self.advance()
+            return word
+        if (tok.type in (TokenType.KEYWORD, TokenType.IDENTIFIER)
+                and tok.upper() == word):
+            if self._call_depth and word in ("AND", "OR"):
+                raise ParseError(
+                    f"Inside a function's brackets, {word} is written "
+                    f"{symbols[0]} or {symbols[1]}, as in openLCA, which "
+                    f"does not read the word {word} there.", tok.line,
+                    hint=f"For example: IF(a = 1 {symbols[0]} b = 2; 1; 0),"
+                         f" or {word}(a = 1; b = 2).")
+            self.advance()
+            return word
+        return None
+
     def parse_or_expr(self) -> Expr:
-        left = self.parse_and_expr()
-        while self.match_keyword("OR"):
-            right = self.parse_and_expr()
+        left = self.parse_xor_expr()
+        while self._logical("OR", ("|", "||")):
+            right = self.parse_xor_expr()
             left = LogicalOp(left, "OR", right)
+        return left
+
+    def parse_xor_expr(self) -> Expr:
+        left = self.parse_and_expr()
+        while self._logical("XOR", ("xor", "xor")):
+            right = self.parse_and_expr()
+            left = LogicalOp(left, "XOR", right)
         return left
 
     def parse_and_expr(self) -> Expr:
         left = self.parse_comparison()
-        while self.match_keyword("AND"):
+        while self._logical("AND", ("&", "&&")):
             right = self.parse_comparison()
             left = LogicalOp(left, "AND", right)
         return left
@@ -242,43 +277,46 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
 
     def parse_unary(self) -> Expr:
         tok = self.peek()
-        if tok.type == TokenType.MINUS:
-            self.advance()
-            operand = self.parse_primary()
-            if self.peek().type == TokenType.CARET:
-                # openLCA reads -2 ^ 2 as (-2) ^ 2, which is 4, and maths
-                # as -(2 ^ 2), which is -4: a formula copied between them
-                # must not change its value, so brackets are required
-                raise ParseError(
-                    "-a ^ b can be read two ways: openLCA reads it as "
-                    "(-a) ^ b, maths as -(a ^ b).", self.peek().line,
-                    hint="Write -(a ^ b) or (-a) ^ b.")
-            return UnaryOp("-", operand)
         if tok.type == TokenType.KEYWORD and tok.upper() == "NOT":
             self.advance()
-            operand = self.parse_comparison()
+            if self._call_depth:
+                # openLCA has not(...) only: inside a function's
+                # brackets NOT takes its condition in brackets
+                if self.peek().type != TokenType.LPAREN:
+                    raise ParseError(
+                        "Inside a function's brackets, NOT takes its "
+                        "condition in brackets, as openLCA's not() does.",
+                        tok.line, hint="For example: IF(NOT(a = 1); 1; 0)")
+                operand = self.parse_primary()
+            else:
+                operand = self.parse_comparison()
             return UnaryOp("NOT", operand)
         return self.parse_power()
 
     def parse_power(self) -> Expr:
-        base = self.parse_primary()
-        if self.peek().type == TokenType.CARET:
+        """a ^ b ^ c is (a ^ b) ^ c, as openLCA reads it."""
+        left = self.parse_signed()
+        while self.peek().type == TokenType.CARET:
             self.advance()
-            if self.peek().type == TokenType.MINUS:
-                self.advance()
-                exponent = UnaryOp("-", self.parse_primary())
-            else:
-                exponent = self.parse_primary()
-            if self.peek().type == TokenType.CARET:
-                # BASIC and Excel read a^b^c as (a^b)^c, maths and Python
-                # as a^(b^c); a formula passed to openLCA must not depend
-                # on which, so brackets are required
-                raise ParseError(
-                    "a ^ b ^ c can be read two ways, so it needs brackets.",
-                    self.peek().line,
-                    hint="Write (a ^ b) ^ c or a ^ (b ^ c).")
-            return BinOp(base, "^", exponent)
-        return base
+            left = BinOp(left, "^", self.parse_signed())
+        return left
+
+    def parse_signed(self) -> Expr:
+        """A value with a sign, as openLCA takes one: -x, +x, but not two
+        signs in a row."""
+        tok = self.peek()
+        if tok.type not in (TokenType.MINUS, TokenType.PLUS):
+            return self.parse_primary()
+        self.advance()
+        nxt = self.peek()
+        if nxt.type in (TokenType.MINUS, TokenType.PLUS) or (
+                nxt.type == TokenType.NUMBER and nxt.value.startswith("-")):
+            raise ParseError(
+                "Two signs in a row: openLCA does not read them.", tok.line,
+                hint="Write -(-x), or leave both out.")
+        operand = self.parse_primary()
+        return UnaryOp("-", operand) if tok.type == TokenType.MINUS \
+            else operand
 
     def parse_primary(self) -> Expr:
         tok = self.peek()
@@ -695,11 +733,9 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         name = self.advance().value
         if name.upper() in maths.RESERVED:
             raise ParseError(
-                f"'{name}' is reserved: openLCA reads it as "
-                + ("pi" if name.upper() == "PI" else
-                   "e, 2.71828..." if name.upper() == "E" else
-                   f"the operator {name.lower()}")
-                + ", so it cannot be a variable or a parameter.", line,
+                f"'{name}' is reserved: openLCA reads it as the operator "
+                f"{name.lower()}, so it cannot be a variable or a "
+                f"parameter.", line,
                 hint=f"For example: LET my_{name.lower()} = ...")
         if self.peek().type != TokenType.EQUALS:
             raise ParseError(f"Expected '=' after '{name}'", line)
@@ -2240,27 +2276,31 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         separated with ;, as in openLCA, so a formula reads the same in
         both: openLCA 2.7 gives min(3,2) as 1, with no error."""
         args = []
-        while self.peek().type != TokenType.RPAREN:
-            args.append(self.parse_expr())
-            tok = self.peek()
-            if tok.type == TokenType.SEMICOLON:
-                self.advance()
-                continue
-            if tok.type == TokenType.COMMA:
-                raise ParseError(
-                    f"The values of {name}( are separated with ;, as in "
-                    f"openLCA, not with a comma.", tok.line,
-                    hint=f"For example: {name}(a; b). openLCA does not "
-                         f"read a comma there: on openLCA 2.7, min(3,2) "
-                         f"gives 1, with no error.")
-            if tok.type != TokenType.RPAREN:
-                if tok.type in (TokenType.NEWLINE, TokenType.EOF,
-                                TokenType.COMMENT):
-                    raise ParseError(f"{name}( is missing its closing ).",
+        self._call_depth += 1
+        try:
+            while self.peek().type != TokenType.RPAREN:
+                args.append(self.parse_expr())
+                tok = self.peek()
+                if tok.type == TokenType.SEMICOLON:
+                    self.advance()
+                    continue
+                if tok.type == TokenType.COMMA:
+                    raise ParseError(
+                        f"The values of {name}( are separated with ;, as in "
+                        f"openLCA, not with a comma.", tok.line,
+                        hint=f"For example: {name}(a; b). openLCA does not "
+                             f"read a comma there: on openLCA 2.7, min(3,2) "
+                             f"gives 1, with no error.")
+                if tok.type != TokenType.RPAREN:
+                    if tok.type in (TokenType.NEWLINE, TokenType.EOF,
+                                    TokenType.COMMENT):
+                        raise ParseError(f"{name}( is missing its closing ).",
+                                         self.current_line())
+                    raise ParseError(f"{name}(...): expected ; or ) "
+                                     f"before '{tok.value}'.",
                                      self.current_line())
-                raise ParseError(f"{name}(...): expected ; or ) "
-                                 f"before '{tok.value}'.",
-                                 self.current_line())
+        finally:
+            self._call_depth -= 1
         self.advance()  # )
         return args
 

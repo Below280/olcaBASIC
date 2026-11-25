@@ -220,8 +220,7 @@ def tokenise_line(text: str, line_number: int = 0) -> List[Token]:
                 continue
             elif two in ("&&", "||") and depth > 0:
                 # openLCA's infix AND and OR, inside brackets
-                tokens.append(Token(TokenType.KEYWORD,
-                                    "AND" if two == "&&" else "OR",
+                tokens.append(Token(TokenType.KEYWORD, two,
                                     line_number, pos))
                 pos += 2
                 continue
@@ -293,9 +292,7 @@ def tokenise_line(text: str, line_number: int = 0) -> List[Token]:
             pos += 1
             continue
         elif ch in "&|" and depth > 0:
-            tokens.append(Token(TokenType.KEYWORD,
-                                "AND" if ch == "&" else "OR",
-                                line_number, pos))
+            tokens.append(Token(TokenType.KEYWORD, ch, line_number, pos))
             pos += 1
             continue
         elif ch == "^":

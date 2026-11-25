@@ -3,11 +3,12 @@ olcaBASIC uses openLCA's maths (decided 25/11/2026, 0.4.1).
 
 Every function and operator means in olcaBASIC what it means in openLCA,
 under the same name, so a formula reads and calculates the same in a
-.baslca file and in openLCA's parameter tab. These tests work each
-expression out twice: in olcaBASIC (_eval), and as the formula olcaBASIC
-writes, in a port of openLCA's formula interpreter (olca_formula.py).
-The two must agree, including for negative numbers, where INT, FLOOR,
-FRAC, DIV and MOD part ways.
+.baslca file and in openLCA's parameter tab, and can be copied either
+way. These tests work each expression out three times: in olcaBASIC
+(_eval); as the formula olcaBASIC writes; and as the text itself, pasted
+into openLCA. The last two use a port of openLCA's formula interpreter
+(olca_formula.py). All three must agree, including for negative numbers,
+where INT, FLOOR, FRAC, DIV and MOD part ways.
 """
 
 import math
@@ -34,6 +35,10 @@ def _both(interp, text):
     mine = interp._eval(expr)
     formula = interp._expr_to_formula(expr)
     theirs = evaluate(formula, lambda n: VALUES.get(n))
+    pasted = evaluate(text, lambda n: VALUES.get(n))
+    assert pasted == pytest.approx(theirs, rel=1e-12, abs=1e-12), \
+        f"{text} pasted into openLCA is {pasted}, written by olcaBASIC " \
+        f"{theirs}"
     return mine, theirs, formula
 
 
@@ -48,7 +53,8 @@ EXPRESSIONS = [
     "IPOWER(x; 2.9)", "IPOWER(x; -1.9)", "SIN(y)", "COS(y)", "TAN(y)",
     "COT(y)", "COTAN(x)", "ASIN(0.5)", "ARCSIN(-0.5)", "ACOS(0.5)",
     "ARCCOS(0)", "ATAN(y)", "ARCTAN(x)", "SINH(y)", "COSH(y)", "TANH(y)",
-    "PI", "PI()", "E", "E()", "PI * x ^ 2",
+    "PI()", "E()", "PI() * x ^ 2", "-x ^ 2", "-2 ^ 2", "2 ^ 3 ^ 2",
+    "x ^ y ^ 2", "+x", "2 ^ -x", "-x * -y",
     # operators
     "x DIV 3", "z DIV 2", "y DIV 2", "-z DIV 2", "z DIV -2", "2.5 DIV 1",
     "x MOD 3", "y MOD 2", "z MOD 2", "-7 MOD 3", "7 MOD -3",
@@ -56,9 +62,11 @@ EXPRESSIONS = [
     "x ^ 0.5 * 2", "-x * 3", "(x ^ 2) ^ 0.5",
     # IF and conditions
     "IF(x > 3; 1; 0)", "IF(x = 4; y; z)", "IF(x <> 4; 1; 2)",
-    "IF(x != 4; 1; 2)", "IF(x == 4; 1; 2)", "IF(x > 3 AND y < 0; 1; 2)",
-    "IF(x > 3 && y > 0; 1; 2)", "IF(x > 5 OR y < 0; 1; 2)",
-    "IF(x > 5 || y > 0; 1; 2)", "IF(NOT x = 4; 1; 2)",
+    "IF(x != 4; 1; 2)", "IF(x == 4; 1; 2)", "IF(x > 3 & y < 0; 1; 2)",
+    "IF(x > 3 && y > 0; 1; 2)", "IF(x > 5 | y < 0; 1; 2)",
+    "IF(x > 5 || y > 0; 1; 2)", "IF(NOT(x = 4); 1; 2)",
+    "IF(x > 5 xor y < 0; 1; 2)", "IF(x > 1 XOR y < 0; 1; 2)",
+    "IF(x > 1 | y > 0 & z > 9; 1; 2)", "IF(X = 4; Y; Z)",
     "IF(AND(x = 4; y < 0; z > 7); 1; 2)", "IF(OR(x = 1; y = 1); 1; 2)",
     "IF(TRUE(); 1; 2)", "IF(FALSE(); 1; 2)",
     "IFF(x < 10; 1; IIF(x < 20; 2; 3))", "IF(x + 1 > y * 2; x; y)",
@@ -73,7 +81,8 @@ def test_olcabasic_and_openlca_give_the_same_number(interp, text):
 
 
 @pytest.mark.parametrize("text, value", [
-    ("SQR(16)", 256), ("SQRT(16)", 4), ("LOG(100)", 2), ("LN(E)", 1),
+    ("SQR(16)", 256), ("SQRT(16)", 4), ("LOG(100)", 2), ("LN(E())", 1),
+    ("-2 ^ 2", 4), ("2 ^ 3 ^ 2", 64),
     ("INT(-2.5)", -2), ("FLOOR(-2.5)", -3), ("FRAC(-2.5)", -0.5),
     ("7.4 DIV 2", 3), ("-7 DIV 2", -3), ("-7 MOD 3", -1), ("7.5 MOD 2", 1.5),
     ("ROUND(-2.5)", -2), ("IPOWER(2; 3.9)", 8), ("AVG(1; 2; 6)", 3),
@@ -99,7 +108,7 @@ def test_openlca_does_not_take_true_or_false_as_a_number(formula):
         evaluate(formula)
 
 
-def test_openlca_reads_a_minus_before_a_power_differently():
+def test_a_sign_binds_tighter_than_a_power_as_in_openlca():
     assert evaluate("-2^2") == 4.0
 
 
@@ -120,14 +129,19 @@ def refused(r, *words):
     ("PRINT LEFT$(\"abc\", 2)", ("separated with ;",)),
     ("FUNCTION F(a, b)\n  F = a\nEND FUNCTION", ("separated with ;",)),
     ("PRINT 1; 2", ("use , to separate PRINT items",)),
-    ("PRINT -2 ^ 2", ("can be read two ways",)),
+    ("PRINT - -2", ("Two signs in a row",)),
+    ("LET a = 1\nPRINT IF(a = 1 AND a < 2; 1; 0)", ("written & or &&",)),
+    ("LET a = 1\nPRINT IF(a = 1 OR a < 2; 1; 0)", ("written | or ||",)),
+    ("LET a = 1\nPRINT IF(NOT a = 1; 1; 0)", ("NOT takes its condition",)),
+    ("LET a = 1\nPRINT MAX(a AND a; 1)", ("written & or &&",)),
+    ("PRINT ROUND(1.25; 1)", ("ROUND takes 1 value",)),
+    ("PRINT PI", ("pi and e are written PI()",)),
     ("PRINT IF(1; 2; 3)", ("The condition of IF( is a comparison",)),
     ("LET a = 1\nPRINT IF(a; 2; 3)", ("The condition of IF( is a comparison",)),
     ("PRINT AND(1; 2)", ("are conditions",)),
     ("PRINT IF(1 = 1; 2)", ("IF( takes 3 values",)),
-    ("LET e = 1", ("'e' is reserved",)),
-    ("LET PI = 3", ("'PI' is reserved",)),
     ("LET mod = 3", ("'mod' is reserved",)),
+    ("LET XOR = 3", ("'XOR' is reserved",)),
     ("FUNCTION Sum(a)\n  Sum = a\nEND FUNCTION", ("one of openLCA's functions",)),
     ("SUB sqrt\nEND SUB", ("one of openLCA's functions",)),
     ('PRINT "a" & "b"', ("use + to join strings",)),
@@ -162,7 +176,37 @@ def test_random_is_a_number_from_0_to_1_and_noted_in_a_formula(s):
     assert r.ok and 0 <= s.interpreter.runtime.get_var("a") < 1
 
 
-def test_pi_and_e_are_constants(s):
-    r = s.run("PRINT PI\nPRINT E()")
+def test_pi_and_e_are_functions_and_names_as_in_openlca(s):
+    r = s.run("PRINT PI()\nPRINT E()\nLET e = 2\nLET pi = 3\nPRINT e * pi")
+    assert r.ok, r.errors
     assert [float(t) for t in r.text.split()] == pytest.approx(
-        [math.pi, math.e])
+        [math.pi, math.e, 6])
+
+
+def test_and_or_not_as_words_still_work_outside_function_brackets(s):
+    r = s.run("LET a = 3\nIF a > 2 AND NOT a = 5 OR a = 9 THEN PRINT 1\n"
+              "WHILE a < 5 AND a > 0\n  LET a = a + 1\nWEND\nPRINT a")
+    assert r.ok and r.text.split() == ["1", "5"]
+
+
+def test_names_ignore_case_as_in_openlca(s):
+    r = s.run("LET Mass = 2\nLET MASS = MASS + 1\nPRINT mass")
+    assert r.ok and r.text.split() == ["3"]
+    assert list(s.interpreter.runtime.get_global_vars()) == ["Mass"]
+
+
+def test_a_dry_run_ignores_case_too(s):
+    r = s.run("LET Mass = 2\nPRINT mass", dry_run=True)
+    assert r.ok, r.errors
+
+
+@pytest.mark.parametrize("formula", [
+    "if(x = 0; 1; 0)", "if(x = 4 & y < 0; sqr(x); log(z))", "-x^2",
+    "x^y^2", "z div 2 + y mod 2", "if(not(x = 1) | x > 0 xor y > 0; 1; 2)",
+    "min(x; y; z) * pi() + e()", "ipower(x; 2.9) + frac(y) - int(y)",
+    "if(and(x = 4; true()); avg(x; y); 0)", "+x * -y", "X * Y",
+])
+def test_an_openlca_formula_pastes_into_olcabasic(interp, formula):
+    expr = parse(f"LET r = {formula}")[0].expr
+    assert interp._eval(expr) == pytest.approx(
+        evaluate(formula, lambda n: VALUES.get(n)), rel=1e-12)

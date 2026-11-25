@@ -690,13 +690,16 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
         if isinstance(expr, Identifier):
             name = expr.name
-            if name.upper() in maths.CONSTANTS:
-                # PI and E are openLCA's pi() and e(), never variables
-                return maths.CONSTANTS[name.upper()]
             if self.runtime.has_var(name):
                 return self.runtime.get_var(name)
             # An undefined name used to evaluate to its own text,
             # which turned typos into strings. Refuse it instead.
+            if name.upper() in ("PI", "E"):
+                raise BasicError(
+                    f"'{name}' is not a defined variable.",
+                    hint=f"pi and e are written {name.upper()}(), as in "
+                         f"openLCA, where a bare {name.lower()} is a "
+                         f"parameter name.")
             raise BasicError(
                 f"'{name}' is not a defined variable. If you meant "
                 f"a name, put it in quotes: \"{name}\"")
@@ -775,6 +778,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 return 1.0 if (left and self._eval(expr.right)) else 0.0
             elif expr.op == "OR":
                 return 1.0 if (left or self._eval(expr.right)) else 0.0
+            elif expr.op == "XOR":
+                return 1.0 if bool(left) != bool(self._eval(expr.right)) \
+                    else 0.0
 
         if isinstance(expr, FuncCall):
             return self._eval_func(expr)
@@ -867,6 +873,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             if isinstance(expr, Comparison):
                 return (f"{self._expr_to_formula(expr.left)} {expr.op} "
                         f"{self._expr_to_formula(expr.right)}")
+            if isinstance(expr, LogicalOp) and expr.op == "XOR":
+                # openLCA has xor only as an operator
+                return (f"({self._expr_to_formula(expr.left, True)} xor "
+                        f"{self._expr_to_formula(expr.right, True)})")
             if isinstance(expr, LogicalOp):
                 return (f"{expr.op.lower()}("
                         f"{self._expr_to_formula(expr.left, True)}; "
@@ -889,12 +899,11 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if isinstance(expr, NumberLiteral):
             return _formula_number(expr.value)
         if isinstance(expr, Identifier):
-            if expr.name.upper() in maths.CONSTANTS:
-                return f"{expr.name.lower()}()"
             # A LET inside the PROCESS block being built is a parameter
             # of that process, so it stays a name
-            if expr.name in getattr(self, "_process_params", ()):
-                return expr.name
+            block = getattr(self, "_process_params", {})
+            if expr.name.lower() in block:
+                return block[expr.name.lower()]
             # A variable of a running SUB is a value, not a parameter:
             # the SUB may run again with another value, and openLCA has
             # no parameter of that name.
@@ -903,7 +912,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 if isinstance(value, (int, float)) \
                         and not isinstance(value, bool):
                     return _formula_number(value)
-            return expr.name
+            return self.runtime.canonical(expr.name)
         if isinstance(expr, BinOp):
             if expr.op not in ("+", "-", "*", "/", "^", "DIV", "MOD"):
                 raise BasicError(
@@ -939,13 +948,6 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     f"is not one of openLCA's functions.", self._line,
                     hint="Work the value out with LET first, or use one of "
                          "openLCA's functions (HELP FUNCTION lists them).")
-            if name == "ROUND" and len(expr.args) != 1:
-                raise BasicError(
-                    "ROUND(x; n) cannot go into an openLCA formula: "
-                    "openLCA's round takes one value and rounds to a whole "
-                    "number.", self._line,
-                    hint="Work the value out with LET first, or scale it: "
-                         "ROUND(x * 100) / 100.")
             if name in ("RANDOM", "RAND"):
                 self.out.write(
                     f"  NOTE: {name}() is a new random number in openLCA "
@@ -962,7 +964,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         (which is, or becomes, an openLCA parameter). The variables of
         a running SUB do not count: they are plain values."""
         if isinstance(expr, Identifier):
-            if expr.name in getattr(self, "_process_params", ()):
+            if expr.name.lower() in getattr(self, "_process_params", {}):
                 return True
             return (self.runtime.has_var(expr.name)
                     and not self.runtime.is_local(expr.name))
@@ -982,7 +984,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
     def _exec_let(self, stmt: LetStmt):
         value = self._eval(stmt.expr)
-        synced = self.runtime.synced_globals.get(stmt.name)
+        # names ignore case, as in openLCA: LET MASS changes mass
+        name = self.runtime.canonical(stmt.name)
+        synced = self.runtime.synced_globals.get(name)
         if (synced is not None and synced[0] == "value"
                 and self.runtime.current_scope is self.runtime.global_scope
                 and isinstance(value, (int, float))
@@ -990,19 +994,19 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 and float(value) != synced[1]
                 and not getattr(self, "_in_update_param", False)):
             self.out.write(
-                f"  NOTE: {stmt.name} is a global parameter in openLCA, "
+                f"  NOTE: {name} is a global parameter in openLCA, "
                 f"where it is {_fmt_num(synced[1])}. This LET changes the "
                 f"program's copy only, until a PROCESS that uses it is "
-                f"built again. UPDATE PARAMETER {stmt.name} = ... writes it "
+                f"built again. UPDATE PARAMETER {name} = ... writes it "
                 f"to openLCA now.")
-        self.runtime.set_var(stmt.name, value)
+        self.runtime.set_var(name, value)
         # Top-level variables defined from other variables keep their
         # expression, so they become formula parameters in openLCA
         if self.runtime.current_scope is self.runtime.global_scope:
             if self._expr_is_variable(stmt.expr):
-                self.runtime.var_exprs[stmt.name] = stmt.expr
+                self.runtime.var_exprs[name] = stmt.expr
             else:
-                self.runtime.var_exprs.pop(stmt.name, None)
+                self.runtime.var_exprs.pop(name, None)
         self._let_uncertainty(stmt)
 
     def _exec_data(self, stmt: DataStmt):
@@ -1485,12 +1489,18 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
     def _exec_process_body(self, stmt, name, folder, description, location,
                            flow_schema, process_schema, ex_list):
         self.runtime.push_scope()
-        outer_params = getattr(self, "_process_params", set())
-        self._process_params = set()
+        outer_params = getattr(self, "_process_params", {})
+        self._process_params = {}    # lower case -> spelling
         local_formulas = {}
         try:
             for let_stmt in stmt.local_params:
                 self._at(let_stmt.line)
+                first = self._process_params.get(let_stmt.name.lower())
+                if first is not None and first != let_stmt.name:
+                    raise BasicError(
+                        f"'{let_stmt.name}' and '{first}' are one parameter "
+                        f"in openLCA, which ignores case.", let_stmt.line,
+                        hint=f"Spell it '{first}' each time.")
                 self.runtime.set_var(let_stmt.name,
                                      self._eval(let_stmt.expr))
                 # A LET that uses another parameter (of this block, or a
@@ -1500,7 +1510,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 if self._expr_is_variable(let_stmt.expr):
                     local_formulas[let_stmt.name] = self._expr_to_formula(
                         let_stmt.expr)
-                self._process_params.add(let_stmt.name)
+                self._process_params[let_stmt.name.lower()] = let_stmt.name
             plan = {}
 
             def before_writing(checked):

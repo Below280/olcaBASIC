@@ -600,12 +600,12 @@ itself without end is an error, not a hang.
 
 An amount that uses a variable is written into openLCA as a formula, so
 that a scenario or a sensitivity run can change it. olcaBASIC uses
-openLCA's maths: every function and operator has the name and the
-meaning it has in openLCA, so a formula reads and calculates the same in
-a `.baslca` file, in openLCA's parameter tab and on the course slides,
-and can be copied either way. Inside brackets the values are separated
-with `;`, as in openLCA (`MIN(a; b)`); a comma there is an error,
-because openLCA reads `min(3,2)` as 1 without saying so.
+openLCA's maths: the same function names, the same meanings and the
+same order of working. A formula can be copied from a `.baslca` file
+into openLCA's parameter tab, or the other way, and gives the same
+number. Inside brackets the values are separated with `;`, as in
+openLCA (`MIN(a; b)`); a comma there is an error, because openLCA reads
+`min(3,2)` as 1 without saying so.
 
 | Kind | Names |
 |---|---|
@@ -614,16 +614,17 @@ because openLCA reads `min(3,2)` as 1 without saying so.
 | Whole numbers | `INT` and `TRUNC` (towards zero), `FRAC`, `FLOOR`, `CEIL`, `ROUND` (halves up), `ABS` |
 | Lists | `MIN`, `MAX`, `SUM`, `AVG`, `MEAN` |
 | Trigonometry | `SIN COS TAN COT COTAN ASIN ACOS ATAN ARCSIN ARCCOS ARCTAN SINH COSH TANH` |
-| Constants and chance | `PI`, `E`, `RANDOM()`, `RAND()` |
-| Conditions | `= == <> != < <= > >=`, `AND` (`&`, `&&`), `OR` (`\|`, `\|\|`), `NOT`, `AND(a; b; …)`, `OR(…)`, `TRUE()`, `FALSE()` |
+| Constants and chance | `PI()`, `E()`, `RANDOM()`, `RAND()` |
+| Conditions | `= == <> != < <= > >=`, `&` `&&` (and), `\|` `\|\|` (or), `XOR`, `NOT(…)`, `AND(a; b; …)`, `OR(…)`, `TRUE()`, `FALSE()` |
 | Switch | `IF(condition; a; b)`, also `IFF`, `IIF` |
 
-`SGN`, the
-text functions and `ROUND(x; n)` are olcaBASIC's own, for the program;
-they are refused in a formula. `E`, `PI`, `MOD` and `DIV` can't be
-variable names. `a ^ b ^ c` and `-a ^ b` need brackets, because openLCA
-reads them left to right with the minus first (`-2^2` is 4 there) and
-maths doesn't.
+The order of working is openLCA's too: a sign binds tighter than `^`, so
+`-2 ^ 2` is 4, and `^` goes left to right, so `2 ^ 3 ^ 2` is 64. Names
+ignore case, as openLCA's parameter names do. Inside a function's
+brackets, `AND`, `OR` and `NOT` are written as openLCA writes them
+(`&`, `|`, `NOT(...)`); the words work in `IF ... THEN` and `WHILE`,
+which never go into openLCA. `SGN` and the text functions are
+olcaBASIC's own, for the program; openLCA has none of them.
 
 `IF(condition; a; b)` is the formula switch: it is written as openLCA's
 `if()`, so openLCA decides, and a parameter set, a scenario or a project

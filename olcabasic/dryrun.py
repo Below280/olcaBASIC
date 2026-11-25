@@ -144,7 +144,7 @@ def _all_statements(statements):
 
 
 def _uses_variables(expr, known) -> bool:
-    return any(isinstance(e, ast.Identifier) and e.name in known
+    return any(isinstance(e, ast.Identifier) and e.name.lower() in known
                for e in _walk_exprs(expr))
 
 
@@ -211,13 +211,16 @@ def check(statements, runtime, connected: bool = True,
             known.update(l.name for l in stmt.add_params)
         elif isinstance(stmt, ast.ScenarioStmt):
             pass
+    # names ignore case, as openLCA's parameter names do
+    known = {k.lower() for k in known}
+    derived = {k.lower() for k in derived}
     # top-level variables defined from other variables are calculated
     for stmt in statements:
         if isinstance(stmt, (ast.LetStmt, ast.UpdateParamStmt)):
             if _uses_variables(stmt.expr, known):
-                derived.add(stmt.name)
+                derived.add(stmt.name.lower())
             else:
-                derived.discard(stmt.name)
+                derived.discard(stmt.name.lower())
 
     confirm = bool(runtime.confirm_delete)
     open_results = set(getattr(runtime, "open_results", {}) or {})
@@ -233,8 +236,8 @@ def check(statements, runtime, connected: bool = True,
 
         # undefined variables and functions
         for expr in _statement_exprs(stmt):
-            if (isinstance(expr, ast.Identifier) and expr.name not in known
-                    and expr.name.upper() not in maths.CONSTANTS):
+            if (isinstance(expr, ast.Identifier)
+                    and expr.name.lower() not in known):
                 report.error(
                     line, f"'{expr.name}' is not a defined variable.",
                     f"If you meant a name, put it in quotes: \"{expr.name}\"")
@@ -316,7 +319,7 @@ def check(statements, runtime, connected: bool = True,
         elif isinstance(stmt, ast.ScenarioStmt):
             scenarios_defined = True
             for let in stmt.overrides:
-                if let.name in derived:
+                if let.name.lower() in derived:
                     report.error(
                         let.line or line,
                         f"'{let.name}' is calculated from other variables, "
@@ -337,7 +340,7 @@ def check(statements, runtime, connected: bool = True,
             report.calculations.append("SENSITIVITY")
             lines = stmt.parameter_lines or []
             for i, name in enumerate(stmt.parameters):
-                if name in derived:
+                if name.lower() in derived:
                     report.error(
                         lines[i] if i < len(lines) else line,
                         f"'{name}' is calculated from other variables, so "
