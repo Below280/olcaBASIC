@@ -11,6 +11,7 @@ import re
 import math
 import time as _time
 from typing import Any, Dict, List, Optional
+import olca_schema as o
 
 from .ast_nodes import *
 from . import maths
@@ -1341,11 +1342,19 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if stmt.provider_flow:
             provider_flow_id = self._eval_str(stmt.provider_flow)
 
+        conversion = self._bridge_conversion(stmt)
+        if conversion and not (provider_id or provider_flow_id):
+            raise BasicError(
+                f"{'OUTPUT' if stmt.is_waste else 'INPUT'} says how much "
+                f"of the provider the bridge takes, and the block names no "
+                f"PROVIDER.", stmt.line,
+                hint='Add PROVIDER "process name or uuid".')
         result = self.bridge.create_bridge(
             name, stmt.unit, folder, provider_id,
             provider_flow_id, stmt.is_waste,
             flow_property=(self._eval_str(stmt.flow_property)
-                           if stmt.flow_property is not None else None))
+                           if stmt.flow_property is not None else None),
+            **conversion)
         self._emit("create_bridge", result)
 
         if "error" in result:
@@ -1357,7 +1366,25 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self._bridge_must_match(result["process_id"], name, provider_id,
                                     second_id, stmt.line)
         status = "exists" if existed else "created"
+        if existed and conversion:
+            # run again with a conversion: the bridge takes the block's
+            done = self.bridge.set_bridge_conversion(
+                result["process_id"], stmt.unit, **conversion)
+            if "error" in done:
+                raise BasicError(done["error"], stmt.line,
+                                 hint=done.get("hint"))
+            if done.get("changed"):
+                status = "exists, its conversion updated"
         self.out.write(f"  Bridge {status}: {name} ({stmt.unit})")
+        if conversion:
+            ours = conversion["own_formula"] or _formula_number(
+                conversion["own_amount"])
+            theirs = conversion["provider_formula"] or _formula_number(
+                conversion["provider_amount"])
+            self.out.write(
+                f"    {ours} {stmt.unit} of the bridge "
+                f"{'sends' if stmt.is_waste else 'takes'} {theirs} "
+                f"{conversion['provider_unit']} of the provider")
         if result.get("note"):
             self.out.write(f"  NOTE: this bridge has no provider yet. Add "
                            f"PROVIDER \"process name or uuid\" to the BRIDGE "
@@ -1399,6 +1426,80 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 self.out.write("  Declarations on the bridge updated.")
         if epd is not None:
             epd._reset_progress()
+
+    def _bridge_conversion(self, stmt: BridgeStmt) -> Dict:
+        """The conversion a BRIDGE block states, as keyword arguments for
+        the engine: the amounts with their formulas, and the block's LETs
+        as process parameters. {} for a 1:1 bridge."""
+        if stmt.provider_amount is None:
+            if stmt.local_params:
+                raise BasicError(
+                    "A LET in a BRIDGE block is a parameter of the "
+                    "conversion, and the block has no "
+                    f"{'OUTPUT' if stmt.is_waste else 'INPUT'} line.",
+                    stmt.local_params[0].line)
+            return {}
+        outer = getattr(self, "_process_params", {})
+        self._process_params = {}
+        self.runtime.push_scope()
+        try:
+            formulas, values = {}, {}
+            for let in stmt.local_params:
+                self._at(let.line)
+                if let.name.lower() in self._process_params:
+                    raise BasicError(f"'{let.name}' is set twice in the "
+                                     f"block.", let.line)
+                value = self._eval(let.expr)
+                if not isinstance(value, (int, float)) \
+                        or isinstance(value, bool):
+                    raise BasicError(f"Parameter '{let.name}' must be a "
+                                     f"number", let.line)
+                self.runtime.set_var(let.name, value)
+                values[let.name] = float(value)
+                if self._expr_is_variable(let.expr):
+                    formulas[let.name] = self._expr_to_formula(let.expr)
+                self._process_params[let.name.lower()] = let.name
+
+            def amount(expr, what):
+                self._at(stmt.line)
+                value = self._eval(expr)
+                if not isinstance(value, (int, float)) \
+                        or isinstance(value, bool):
+                    raise BasicError(f"The {what} amount must be a number.",
+                                     stmt.line)
+                if value <= 0:
+                    raise BasicError(
+                        f"The {what} amount is {value}: a bridge passes on "
+                        f"a positive amount.", stmt.line)
+                formula = (self._expr_to_formula(expr)
+                           if self._expr_is_variable(expr) else None)
+                return float(value), formula
+
+            provider_amount, provider_formula = amount(stmt.provider_amount,
+                                                       "provider's")
+            own_amount, own_formula = (
+                amount(stmt.own_amount, "bridge's")
+                if stmt.own_amount is not None else (1.0, None))
+        finally:
+            self.runtime.pop_scope()
+            self._process_params = outer
+        # globals the formulas use become openLCA global parameters
+        names = {k.lower() for k in values}
+        for formula in [provider_formula, own_formula, *formulas.values()]:
+            for var in self._referenced_globals(formula or ""):
+                if var.lower() not in names:
+                    self._sync_global(var, stmt.line)
+        return {
+            "provider_amount": provider_amount,
+            "provider_unit": stmt.provider_unit,
+            "provider_formula": provider_formula,
+            "own_amount": own_amount,
+            "own_formula": own_formula,
+            "parameters": [dict({"name": n, "value": values[n]},
+                                **({"formula": formulas[n]}
+                                   if n in formulas else {}))
+                           for n in values],
+        }
 
     def _bridge_must_match(self, bridge_id: str, name: str, provider_id,
                            second_id, line: int):
@@ -1693,7 +1794,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self.runtime.var_exprs)
         return [n for n in sorted(names)
                 if re.search(rf"(?<![A-Za-z0-9_]){re.escape(n)}(?![A-Za-z0-9_])",
-                             formula)]
+                             formula, re.IGNORECASE)]
 
     def _sync_global(self, name: str, line: int, _chain=(), force=False):
         """Create or update the openLCA global parameter for a
@@ -3245,7 +3346,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         target = self._eval_str(stmt.target)
         found = self.bridge.find_flow(target, "", "")
         if not found:
-            raise BasicError(f"Flow not found: '{target}'", stmt.line)
+            raise BasicError(self.bridge.not_found("Flow", target, o.Flow),
+                             stmt.line)
         if found.get("ambiguous"):
             raise BasicError(f"'{target}' matches {found['ambiguous']} flows. "
                              f"Give the exact name of the one you mean.",
@@ -3321,9 +3423,26 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         # one may point it at another background process.
         self._editing_bridge = self._is_bridge(
             proc.name, getattr(proc, "category", "") or "")
+        # The process's own parameters can be used in the block's amounts,
+        # as in a PROCESS block: an amount that uses one keeps its formula
+        outer = getattr(self, "_process_params", {})
+        self._process_params = {}
+        self.runtime.push_scope()
+        for q in proc.parameters or []:
+            if q.name and not re.match(r"^p\d{2}_", q.name):
+                self.runtime.set_var(q.name, float(q.value or 0.0))
+                self._process_params[q.name.lower()] = q.name
+        for let in getattr(stmt, "add_params", None) or []:
+            self._process_params[let.name.lower()] = let.name
+            try:
+                self.runtime.set_var(let.name, self._eval(let.expr))
+            except BasicError:
+                pass    # reported where the parameter is added
         try:
             return self._edit_process(stmt, target, proc_id, proc, current)
         finally:
+            self.runtime.pop_scope()
+            self._process_params = outer
             self._editing_bridge = False
 
     def _edit_process(self, stmt, target, proc_id, proc, current):
@@ -3453,8 +3572,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 if self._expr_is_variable(spec["amount"]):
                     formula = self._expr_to_formula(spec["amount"])
                     for var_name in self._referenced_globals(formula):
-                        self._sync_global(var_name, line)
+                        if var_name.lower() not in self._process_params:
+                            self._sync_global(var_name, line)
                     upd["formula"] = formula
+                    upd["amount"] = float(self._eval(spec["amount"]))
                 else:
                     upd["amount"] = float(self._eval(spec["amount"]))
             if "formula" in spec:
@@ -3771,7 +3892,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         elif etype == "FLOW":
             found = self.bridge.find_flow(ref, "", "")
             if not found:
-                raise BasicError(f"Flow not found: {ref}", stmt.line)
+                raise BasicError(self.bridge.not_found("Flow", ref, o.Flow),
+                                 stmt.line)
             if found.get("ambiguous"):
                 raise BasicError(f"'{ref}' matches {found['ambiguous']} flows. "
                                  f"Give the exact name of the one you mean.",

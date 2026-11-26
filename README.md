@@ -828,6 +828,9 @@ MAKE FLOW "name", unit FROM NATURE
 BRIDGE "BRIDGE | name | unit", unit [WASTE]
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
+  [LET name = value]
+  [INPUT amount unit]            (OUTPUT for a WASTE bridge)
+  [OUTPUT amount]                (INPUT for a WASTE bridge)
   [PROPERTY "flow property"]
   [DATA PRIMARY|SECONDARY|PROXY SOURCE "type" PROVIDER "who" YEAR n]
   [ELECTRICITY CONTRACT|RESIDUAL|CONSUMPTION]

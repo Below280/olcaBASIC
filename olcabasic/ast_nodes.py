@@ -190,6 +190,13 @@ class BridgeStmt(Statement):
     ratings: Dict = field(default_factory=dict)   # RATING aspect "level" ...
     provider_location: Expr = None  # PROVIDER "name" LOCATION "code"
     flow_property: Expr = None     # PROPERTY "name", for a unit two have
+    # the conversion: how much of the provider one bridge unit takes
+    # (INPUT for a product bridge, OUTPUT for a waste bridge), in the
+    # provider's unit, and how much of the bridge flow that is for
+    provider_amount: Expr = None
+    provider_unit: str = ""
+    own_amount: Expr = None
+    local_params: List = field(default_factory=list)   # LET in the block
 
 
 # ── Process ──────────────────────────────────────────────

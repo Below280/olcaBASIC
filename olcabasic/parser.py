@@ -914,6 +914,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         provider = None
         provider_flow = None
         extra = {}
+        conversion = {}    # "INPUT"/"OUTPUT" -> (amount, unit)
+        sides = []
 
         # Check for WASTE on same line
         if self.match_keyword("WASTE"):
@@ -927,7 +929,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             # Check for block continuation
             self.skip_newlines()
             if (self.at_keyword("FOLDER", "PROVIDER", "WASTE", "DATA",
-                                "LOCATION", "PROPERTY")
+                                "LOCATION", "PROPERTY", "INPUT", "OUTPUT",
+                                "LET")
                     or self.at_word("ELECTRICITY", "COUNTRY", "REGION",
                                     "ENERGY", "RATING")
                     or self.at_end_of("BRIDGE")):
@@ -951,6 +954,23 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                         is_waste = True
                     elif self.match_keyword("PROPERTY"):
                         extra["flow_property"] = self.parse_string_or_expr()
+                    elif self.at_keyword("LET"):
+                        extra.setdefault("local_params", []).append(
+                            self.parse_let(self.current_line()))
+                        self.skip_newlines()
+                        continue
+                    elif self.at_keyword("INPUT", "OUTPUT"):
+                        side = self.advance().upper()
+                        sides.append((side, self.current_line()))
+                        amount = self.parse_expr()
+                        if self.peek().type == TokenType.COMMA:
+                            self.advance()
+                        amount_unit = ""
+                        if self.peek().type not in (
+                                TokenType.NEWLINE, TokenType.COMMENT,
+                                TokenType.EOF):
+                            amount_unit = self.parse_unit()
+                        conversion[side] = (amount, amount_unit)
                     elif self.at_keyword("DATA"):
                         extra["provenance"] = self.parse_provenance()
                     elif self.match_word("RATING"):
@@ -988,7 +1008,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                         raise ParseError(
                             f"'{self.peek().value}' is not allowed inside "
                             f"BRIDGE (expected FOLDER, PROVIDER, PROPERTY, "
-                            f"WASTE, DATA, "
+                            f"INPUT, OUTPUT, LET, WASTE, DATA, "
                             f"RATING, ELECTRICITY, COUNTRY, REGION, ENERGY "
                             f"SOURCE, LOCATION BASED PROVIDER or END BRIDGE)",
                             self.current_line())
@@ -1002,6 +1022,39 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         else:
             self.expect_newline()
 
+        # The provider's side of the conversion: INPUT for a product
+        # bridge, OUTPUT for a waste bridge (the waste goes out to its
+        # treatment). The other side is the bridge's own flow.
+        for side, side_line in sides:
+            if [s for s, _ in sides].count(side) > 1:
+                raise ParseError(f"BRIDGE has two {side} lines.", side_line)
+        theirs, ours = ("OUTPUT", "INPUT") if is_waste else ("INPUT", "OUTPUT")
+        if theirs in conversion:
+            amount, amount_unit = conversion[theirs]
+            if not amount_unit:
+                raise ParseError(
+                    f"{theirs} needs the unit of the provider's flow: how "
+                    f"much of it one {unit} of the bridge "
+                    f"{'sends' if is_waste else 'takes'}.",
+                    dict(sides)[theirs],
+                    hint=f"For example: {theirs} 6300000 USD")
+            extra["provider_amount"] = amount
+            extra["provider_unit"] = amount_unit
+        if ours in conversion:
+            amount, amount_unit = conversion[ours]
+            if amount_unit and amount_unit != unit:
+                raise ParseError(
+                    f"{ours} is the bridge's own flow, which is in {unit}, "
+                    f"not {amount_unit}.", dict(sides)[ours],
+                    hint=f"For example: {ours} 35.4 (in {unit}), with "
+                         f"{theirs} 1 m3 for the provider.")
+            if theirs not in conversion:
+                raise ParseError(
+                    f"{ours} says how much of the bridge's flow there is "
+                    f"for the provider's {theirs}, and there is no "
+                    f"{theirs} line.", dict(sides)[ours],
+                    hint=f"For example: {ours} 35.4 and {theirs} 1 m3.")
+            extra["own_amount"] = amount
         return BridgeStmt(line=line, name=name, unit=unit,
                            is_waste=is_waste, folder=folder,
                            provider=provider, provider_flow=provider_flow,

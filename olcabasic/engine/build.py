@@ -591,13 +591,28 @@ class BuildMixin:
                       provider_id: Optional[str] = None,
                       provider_flow_id: Optional[str] = None,
                       waste: bool = False,
-                      flow_property: Optional[str] = None) -> Dict:
+                      flow_property: Optional[str] = None,
+                      provider_amount: Optional[float] = None,
+                      provider_unit: Optional[str] = None,
+                      provider_formula: Optional[str] = None,
+                      own_amount: float = 1.0,
+                      own_formula: Optional[str] = None,
+                      parameters: Optional[List[Dict]] = None) -> Dict:
         """
         Create a bridge flow AND bridge process in one call.
 
-        The bridge flow is measured in the provider flow's own flow
-        property that has the unit (USD on a USEEIO flow: 'Producer
-        price, USD 2012'), or in FLOW_PROPERTY if one is named.
+        Without a conversion (PROVIDER_UNIT None), the bridge is 1:1 and
+        its flow is measured in the provider flow's own flow property
+        that has the unit (USD on a USEEIO flow: 'Producer price, USD
+        2012'), or in FLOW_PROPERTY if one is named.
+
+        With one, OWN_AMOUNT of the bridge flow (in UNIT_NAME, measured
+        in that unit's own flow property) takes PROVIDER_AMOUNT of the
+        provider's flow in PROVIDER_UNIT, which must be a unit of that
+        flow: 1 Item(s) of a chemical factory takes 6,300,000 USD of
+        Manufacturing buildings; 35.4 MJ of heat takes 1 m3 of natural
+        gas. The formulas and PARAMETERS (process parameters, as LET in
+        a PROCESS block) go into openLCA with them.
 
         A bridge connects the foreground model to a background
         database process. The bridge process has TWO exchanges:
@@ -682,9 +697,29 @@ class BuildMixin:
                                     ref_type=o.RefType.Flow)
                 bg_flow_name = bg_flow.name
                 factors = bg_flow.flow_properties or []
+                if provider_unit:
+                    # a converting bridge: the provider's side is in a
+                    # unit of the provider's flow, the bridge's own flow
+                    # in its own unit's property
+                    match_fp, _, _ = self._exchange_unit(bg_flow.id,
+                                                         provider_unit)
+                    if match_fp is None:
+                        have = ", ".join(sorted(
+                            f.flow_property.name or "?" for f in factors
+                            if f.flow_property))
+                        return {"error": (
+                            f"The provider's flow '{bg_flow.name}' has no "
+                            f"unit {provider_unit}: it is measured in "
+                            f"{have or 'nothing'}."),
+                            "hint": "The amount of the provider is in one "
+                                    "of its own units: FIND PROCESS shows "
+                                    "its unit."}
+                    bg_fp_ref = match_fp
+                    factors = []    # nothing more to check
                 # the provider flow's own property that has the unit,
                 # or the one named
-                match_fp, _, _ = self._exchange_unit(bg_flow.id, unit_name)
+                match_fp, _, _ = (None, None, None) if provider_unit \
+                    else self._exchange_unit(bg_flow.id, unit_name)
                 if flow_property and match_fp is not None \
                         and match_fp.name.lower() != flow_property.lower():
                     named = next((f for f in factors if f.flow_property
@@ -714,12 +749,12 @@ class BuildMixin:
                         + f". 1 {unit_name} of the bridge would be taken as "
                           f"1 of the provider's unit."),
                         "hint": (
-                            f"Make the bridge in the provider's unit (FIND "
-                            f"PROCESS shows it), and convert in your own "
-                            f"process: for example a density as a "
-                            f"parameter, with the amount written as "
-                            f"kg / density.")}
-                if match_fp is not None:
+                            f"Add a line such as INPUT 1 "
+                            f"{self._ref_unit_name(bg_flow) or 'unit'} to "
+                            f"say how much of the provider one {unit_name} "
+                            f"of the bridge takes (for a waste bridge, "
+                            f"OUTPUT).")}
+                if match_fp is not None and not provider_unit:
                     bg_fp_ref = match_fp
                     # the bridge flow is measured as the provider's is
                     flow_property = match_fp.name
@@ -741,7 +776,9 @@ class BuildMixin:
         # Build the bridge flow exchange (quantitative reference)
         qref_x = o.Exchange()
         qref_x.flow = o.Ref(id=flow_id, name=name, ref_type=o.RefType.Flow)
-        qref_x.amount = 1.0
+        qref_x.amount = float(own_amount)
+        if own_formula:
+            qref_x.amount_formula = own_formula
         qref_x.unit = unit_ref
         if qref_fp is not None:
             qref_x.flow_property = qref_fp
@@ -755,8 +792,12 @@ class BuildMixin:
         if bg_flow_ref:
             bg_x = o.Exchange()
             bg_x.flow = bg_flow_ref
-            bg_x.amount = 1.0
-            _, bg_unit, _ = self._exchange_unit(bg_flow_ref.id, unit_name)
+            bg_x.amount = (float(provider_amount)
+                           if provider_amount is not None else 1.0)
+            if provider_formula:
+                bg_x.amount_formula = provider_formula
+            _, bg_unit, _ = self._exchange_unit(
+                bg_flow_ref.id, provider_unit or unit_name)
             bg_x.unit = bg_unit or unit_ref
             if bg_fp_ref is not None:
                 # 1 unit of the bridge is converted to the provider's
@@ -786,6 +827,8 @@ class BuildMixin:
             p.last_internal_id = len(exchanges)
             p.quantitative_reference = qref_x
             p.exchanges = exchanges
+            if parameters:
+                p.parameters = self._process_parameters(parameters)
 
             proc_ref = self.client.put(p)
 
@@ -820,6 +863,103 @@ class BuildMixin:
             return result
         except Exception as ex:
             return {"error": str(ex)}
+
+    @staticmethod
+    def _process_parameters(parameters: List[Dict]) -> List:
+        """Process parameters from {"name", "value", "formula"} dicts: a
+        formula makes a dependent parameter, which openLCA works out."""
+        out = []
+        for pd in parameters:
+            param = o.Parameter()
+            param.id = str(uuid.uuid4())
+            param.name = pd["name"]
+            param.parameter_scope = o.ParameterScope.PROCESS_SCOPE
+            if pd.get("formula"):
+                param.formula = pd["formula"]
+                param.value = float(pd.get("value", 0.0))
+                param.is_input_parameter = False
+            else:
+                param.value = float(pd.get("value", 0.0))
+                param.is_input_parameter = True
+            param.description = pd.get("description", "")
+            out.append(param)
+        return out
+
+    def _ref_unit_name(self, flow) -> Optional[str]:
+        """The reference unit of a flow's reference flow property."""
+        fp = next((f for f in flow.flow_properties or []
+                   if f.is_ref_flow_property), None)
+        if fp is None or fp.flow_property is None:
+            return None
+        prop = self.client.get(o.FlowProperty, fp.flow_property.id)
+        if prop is None or prop.unit_group is None:
+            return None
+        group = self.client.get(o.UnitGroup, prop.unit_group.id)
+        unit = next((u for u in (group.units if group else []) or []
+                     if u.is_ref_unit), None)
+        return unit.name if unit else None
+
+    def set_bridge_conversion(self, process_id: str, unit_name: str,
+                              provider_amount: float, provider_unit: str,
+                              provider_formula: Optional[str] = None,
+                              own_amount: float = 1.0,
+                              own_formula: Optional[str] = None,
+                              parameters: Optional[List[Dict]] = None
+                              ) -> Dict:
+        """Set the conversion of a bridge that exists: the amounts of its
+        two exchanges and its parameters. {"changed": bool} or an
+        error."""
+        proc = self.client.get(o.Process, process_id)
+        if proc is None:
+            return {"error": f"Process {process_id} not found."}
+        qref = next((x for x in proc.exchanges or []
+                     if x.is_quantitative_reference), None)
+        others = [x for x in proc.exchanges or []
+                  if not x.is_quantitative_reference]
+        if qref is None or len(others) != 1:
+            return {"error": "The bridge does not have one input from one "
+                             "provider, so its conversion cannot be set "
+                             "here.",
+                    "hint": "EDIT PROCESS changes a bridge with several "
+                            "providers."}
+        bg = others[0]
+        bg_fp, bg_unit, _ = self._exchange_unit(bg.flow.id, provider_unit)
+        if bg_unit is None:
+            return {"error": f"The provider's flow '{bg.flow.name}' has no "
+                             f"unit {provider_unit}."}
+        own_fp, own_unit, _ = self._exchange_unit(qref.flow.id, unit_name)
+
+        def same(x, amount, formula, unit):
+            return (abs((x.amount or 0.0) - amount) <= 1e-12 * max(
+                        1.0, abs(amount))
+                    and (x.amount_formula or None) == (formula or None)
+                    and (unit is None or x.unit is None
+                         or x.unit.id == unit.id))
+
+        new_params = self._process_parameters(parameters or [])
+        old_params = {(q.name, q.formula or None, q.value)
+                      for q in proc.parameters or []}
+        if same(qref, own_amount, own_formula, own_unit) \
+                and same(bg, provider_amount, provider_formula, bg_unit) \
+                and old_params == {(q.name, q.formula or None, q.value)
+                                   for q in new_params}:
+            return {"changed": False}
+        qref.amount, qref.amount_formula = float(own_amount), own_formula
+        bg.amount, bg.amount_formula = float(provider_amount), \
+            provider_formula
+        bg.unit = bg_unit
+        if bg_fp is not None:
+            bg.flow_property = bg_fp
+        if own_unit is not None:
+            qref.unit = own_unit
+        keep = {q.name.lower(): q for q in proc.parameters or []}
+        for q in new_params:
+            if q.name.lower() in keep:
+                q.id = keep[q.name.lower()].id
+        proc.parameters = new_params or None
+        self.client.put(proc)
+        self._cache.pop("Process", None)
+        return {"changed": True}
 
     def _find_location(self, location: str):
         """(descriptor, error) for a location given by code, name or
@@ -1103,20 +1243,7 @@ class BuildMixin:
             # auto-generated ones from bare-amount exchanges above.
             param_objects = list(auto_param_objects)
             if parameters:
-                for pd in parameters:
-                    param = o.Parameter()
-                    param.id = str(uuid.uuid4())
-                    param.name = pd["name"]
-                    param.parameter_scope = o.ParameterScope.PROCESS_SCOPE
-                    if pd.get("formula"):
-                        # Dependent parameter: openLCA calculates it
-                        param.formula = pd["formula"]
-                        param.is_input_parameter = False
-                    else:
-                        param.value = float(pd.get("value", 0.0))
-                        param.is_input_parameter = True
-                    param.description = pd.get("description", "")
-                    param_objects.append(param)
+                param_objects += self._process_parameters(parameters)
             if param_objects:
                 p.parameters = param_objects
 
@@ -1332,7 +1459,8 @@ class BuildMixin:
                         if ex.flow and ex.flow.id == target_fid:
                             matched = True
                             if "formula" in upd and upd["formula"]:
-                                ex.amount = 0.0
+                                # the formula, with the value it has now
+                                ex.amount = float(upd.get("amount", 0.0))
                                 ex.amount_formula = upd["formula"]
                                 changes.append(
                                     f"exchange '{ex.flow.name}' formula set to '{upd['formula']}'")

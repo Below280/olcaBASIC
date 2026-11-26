@@ -46,6 +46,24 @@ The tests work about 110 expressions out three times, in olcaBASIC, as the formu
 
 A bridge is now recognised by any of the conventions in use: `BRIDGE | ...`, a name ending `(bridge)`, or a folder with "bridge" or "bridges" in its name (`Bridges`, `bridge processes`, FLCAC's `Bridge Processes`). A correctly bridged course model was refused at `CALCULATE`.
 
+## Bridges that convert
+
+A bridge was always 1 unit in, 1 unit out, in the provider's unit. Real bridges convert: FLCAC's own (`Citric acid Bridge; USLCI to USEEIO`: 1 kg out, 2.24 USD in) and the Day 2 course model's (1 Item(s) of a chemical factory takes 6,300,000 USD of Manufacturing buildings; 35.4 MJ of heat takes 1 m3 of natural gas). The course model could not be built as students build it by hand (bug report, 25/11/2026).
+
+- `INPUT amount unit` in a `BRIDGE` block says how much of the provider, in one of the provider flow's own units, one unit of the bridge takes. `OUTPUT amount` gives the bridge's own side when it is not 1. In a `WASTE` bridge the two are the other way round. Without them the bridge is 1:1, as before.
+- The amounts can be numbers, variables or formulas. A `LET` in the block is a process parameter of the bridge, and an amount that uses it keeps its formula; a top-level variable becomes a global parameter, as in `MAKE PROCESS`.
+- A converting bridge's flow is measured in its own unit's flow property (`Item(s)`: Number of items, `MJ`: Energy). The `INPUT` unit is checked against the provider's flow.
+- A bridge whose unit the provider doesn't have, with no `INPUT`, is refused with the fix in the hint: `Add a line such as INPUT 1 USD`.
+- Run again with another `INPUT`, the bridge's conversion is updated and the output says so; an identical block changes nothing.
+- `SHOW PROCESS` on a bridge adds a line such as `Conversion: 1 Item(s) of the bridge takes 6,300,000 USD of 'Manufacturing buildings'`, and an amount with a formula is shown with its value.
+
+Found the same day:
+
+- `EDIT PROCESS ... ADD INPUT` and `UPDATE INPUT` take amounts that use the process's own parameters (`1 / gas_lhv_mj_per_m3`), as a `PROCESS` block does, and keep the formula. An updated formula stores the value it has, not 0.
+- `SYSTEM` printed a run of `ERROR:root:no ID or name given` lines: olca-ipc logs one each time it is asked to look up an empty reference. olcaBASIC already handles the empty result, so the lookup is no longer made.
+- `Process not found` and `Flow not found` suggest close names: `Did you mean 'Practice part; at plant'?`
+- A variable used in a formula is matched whatever its case, as names now ignore case.
+
 ## USD, and units that more than one flow property has
 
 Every USEEIO v2.0 flow is measured in 'Producer price, USD 2012', and FLCAC holds USD in two unit groups ('Currencies' and 'Units of currency'). olcaBASIC found no flow property for USD, so no bridge to USEEIO could be made (bug report, 25/11/2026): the course's chemical factory (6,300,000 USD of Manufacturing buildings) and its phosphate rock (0.185 USD of nonmetallic minerals per kg).

@@ -45,7 +45,7 @@ class LCABridge:
     def connect(self) -> bool:
         """Connect to openLCA's IPC server."""
         try:
-            from olca_ipc import Client
+            from .engine.ipc_client import Client
             from .engine import Engine
 
             client = Client(self.port)

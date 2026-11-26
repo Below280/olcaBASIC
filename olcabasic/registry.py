@@ -447,6 +447,9 @@ MAKE FLOW "name", unit FROM NATURE''',
         syntax='''BRIDGE "BRIDGE | name | unit", unit [WASTE]
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
+  [LET name = value]
+  [INPUT amount unit]            (OUTPUT for a WASTE bridge)
+  [OUTPUT amount]                (INPUT for a WASTE bridge)
   [PROPERTY "flow property"]
   [DATA PRIMARY|SECONDARY|PROXY SOURCE "type" PROVIDER "who" YEAR n]
   [ELECTRICITY CONTRACT|RESIDUAL|CONSUMPTION]
@@ -456,15 +459,39 @@ END BRIDGE''',
         example='''BRIDGE "BRIDGE | Cement | kg", kg
   FOLDER "00: My model/bridges"
   PROVIDER "0f0f0f0f-0000-0000-0000-000000000000"
+END BRIDGE
+
+BRIDGE "Chemical factory", Item(s)
+  PROVIDER "Manufacturing buildings" LOCATION "US"
+  INPUT 6300000 USD
+END BRIDGE
+
+BRIDGE "Heat", MJ
+  PROVIDER "Natural gas; combusted in industrial boiler" LOCATION "US"
+  LET gas_lhv_mj_per_m3 = 35.4
+  INPUT 1 / gas_lhv_mj_per_m3 m3
 END BRIDGE''',
         notes="A bridge has the bridge flow as its product and one input "
               "from the background process. Your own processes use the "
               "bridge, so the background process can be swapped in one "
               "place.\n"
-              "The bridge flow is measured in the provider flow's own "
-              "flow property that has the bridge's unit: a USD bridge to "
-              "a USEEIO process is in 'Producer price, USD 2012'. PROPERTY "
-              "names it when the provider's flow has the unit in more than "
+              "A bridge can convert: INPUT says how much of the provider, "
+              "in one of the provider flow's own units, one unit of the "
+              "bridge takes (1 Item(s) of a chemical factory takes "
+              "6,300,000 USD of buildings). OUTPUT gives the bridge's "
+              "side when it is not 1 (OUTPUT 35.4 with INPUT 1 m3: 35.4 "
+              "MJ of heat per m3 of gas). For a WASTE bridge the two are "
+              "the other way round: OUTPUT is what goes to the treatment. "
+              "The amounts can be numbers, variables or formulas; a LET "
+              "in the block is a parameter of the bridge, and an amount "
+              "that uses one keeps its formula in openLCA. SHOW PROCESS "
+              "shows the conversion.\n"
+              "A converting bridge's flow is measured in its own unit's "
+              "flow property (Item(s): Number of items). Without INPUT the "
+              "bridge is 1:1 and its flow is measured in the provider "
+              "flow's own property that has the bridge's unit: a USD "
+              "bridge to a USEEIO process is in 'Producer price, USD "
+              "2012'. PROPERTY names it when the unit is in more than "
               "one.\n"
               "Bridges are always named BRIDGE | what | unit. A plain name "
               "(BRIDGE \"Cement\", kg) is given that form. PROVIDER takes "
@@ -477,7 +504,9 @@ END BRIDGE''',
               "bridge with several providers (a mix) is made.\n"
               "Run again for a bridge that exists, the block changes "
               "nothing (its DATA and ELECTRICITY declarations are "
-              "updated). If it names another provider than the bridge "
+              "updated, and so is its conversion, if INPUT gives "
+              "another; a block without INPUT leaves the conversion as it "
+              "is). If it names another provider than the bridge "
               "has, that is an error: change the bridge with EDIT "
               "PROCESS, or DELETE PROCESS and run the block again.\n"
               "While an EPD is active a bridge with no FOLDER line goes "

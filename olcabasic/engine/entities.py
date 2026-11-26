@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Tuple
 
 import olca_schema as o
-from olca_ipc import Client
+from .ipc_client import Client
 
 from .fields import (_Refused, make_uncertainty, parse_date,
                      uncertainty_dict)

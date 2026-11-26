@@ -280,6 +280,10 @@ def exchange_amount(ex: Dict, param_values: Dict) -> str:
             # the amount follows the parameter
             shown = f"{value:.6g}" if isinstance(value, float) else str(value)
             return f"{name} = {shown}"
+        amt = ex.get("amount")
+        if isinstance(amt, (int, float)) and amt:
+            # the formula, and the value openLCA stores with it
+            return f"{formula} = {amt:.6g}"
         return formula
     amt = ex.get("amount", 0)
     return f"{amt:.4e}" if abs(amt) > 1e4 else f"{amt:.6g}"
@@ -334,6 +338,36 @@ def format_flow_details(flow: Dict, units_only: bool = False) -> str:
     return "\n".join(lines)
 
 
+def bridge_conversion(results: Dict) -> str:
+    """What a bridge passes on per unit of its own flow, in words: '1
+    Item(s) takes 6.3e+06 USD of Manufacturing buildings
+    (Manufacturing buildings)'. Empty if it is not a bridge with one
+    provider."""
+    from .background import is_bridge
+    if not is_bridge(results.get("name", ""), results.get("category", "")):
+        return ""
+    exchanges = results.get("exchanges", [])
+    own = [x for x in exchanges if x.get("is_qref")]
+    other = [x for x in exchanges if not x.get("is_qref")]
+    if len(own) != 1 or len(other) != 1:
+        return ""
+    own, other = own[0], other[0]
+
+    def num(x):
+        v = x.get("amount")
+        if not isinstance(v, (int, float)):
+            return "?"
+        if abs(v) >= 1e4 and float(v).is_integer():
+            return f"{v:,.0f}"
+        return f"{v:.6g}"
+
+    verb = "takes" if other.get("is_input") else "sends"
+    provider = other.get("provider") or "no provider"
+    return (f"{num(own)} {own.get('unit', '')} of the bridge {verb} "
+            f"{num(other)} {other.get('unit', '')} of "
+            f"'{other.get('flow', '?')}', from {provider}")
+
+
 def format_process_details(results: Dict) -> str:
     """Format detailed process info."""
     if "error" in results:
@@ -365,7 +399,10 @@ def format_process_details(results: Dict) -> str:
                 qref,
                 ex.get("provider", "") or "",
             ])
-        lines.append(format_table(headers, rows, max_widths=[9, 45, 30, 8, 4, 30]))
+        lines.append(format_table(headers, rows, max_widths=[9, 45, 50, 8, 4, 30]))
+        conversion = bridge_conversion(results)
+        if conversion:
+            lines.append(f"\n  Conversion: {conversion}")
 
     params = results.get("parameters", [])
     if params:

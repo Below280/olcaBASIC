@@ -44,6 +44,8 @@ def bg_id(name: str, location: str = "") -> str:
     return _uid("proc", name, location)
 
 
+NO_ID_CALLS = []    # get() with no id or name: olca-ipc logs an error
+
 FUTURE_VERSION = "9.0.0"  # a server with the unreleased methods
 
 
@@ -1024,6 +1026,12 @@ class FakeClient:
         return None
 
     def get(self, model_type, uid: str = None, name: str = None):
+        if not uid and not name:
+            # olca-ipc logs 'no ID or name given' for this, once per call,
+            # on the user's screen (bug report of 25/11/2026)
+            import traceback
+            NO_ID_CALLS.append("".join(traceback.format_stack(limit=6)))
+            return None
         self._note("get", model_type.__name__, uid or name)
         table = self._table(model_type)
         entity = table.get(uid) if uid else None

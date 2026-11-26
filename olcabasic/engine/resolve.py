@@ -10,9 +10,14 @@ ResolveMixin is mixed into Engine. It uses self.client,
 self.get_descriptors(), self.find_process() and self.create_flow().
 """
 
-from typing import Dict, Optional
+import re
+from typing import Dict, List, Optional
 
 import olca_schema as o
+
+
+def _is_uuid(text: str) -> bool:
+    return bool(re.fullmatch(r"[0-9a-fA-F-]{36}", text or ""))
 
 
 def _plural(word: str) -> str:
@@ -105,9 +110,31 @@ class ResolveMixin:
         return {"error": f"No impact method is called '{ref}'.",
                 "candidates": near[:10]}
 
+    def near_names(self, ref: str, model_type=o.Process) -> List[str]:
+        """Names close to REF, for 'did you mean': a typo ('Pratice part')
+        or a different case or spacing."""
+        import difflib
+        names = sorted({d.name for d in self.get_descriptors(model_type)
+                        if d.name})
+        lower = {n.lower(): n for n in names}
+        near = [lower[n] for n in difflib.get_close_matches(
+            ref.lower(), list(lower), n=3, cutoff=0.85)]
+        return near
+
+    def not_found(self, what: str, ref: str, model_type=o.Process) -> str:
+        """'Process not found: ...', with the names close to it."""
+        near = self.near_names(ref, model_type)
+        text = f"{what} not found: '{ref}'"
+        if near:
+            text += ". Did you mean " + " or ".join(
+                f"'{n}'" for n in near) + "?"
+        return text
+
     def get_process_details_by_ref(self, ref: str) -> Dict:
         """get_process_details for a name or a UUID."""
         proc = self.find_process(ref)
+        if proc is None and not _is_uuid(ref):
+            return {"error": self.not_found("Process", ref)}
         return self.get_process_details(proc.id if proc else ref)
 
     def get_data_quality_by_ref(self, ref: str) -> Dict:
@@ -256,7 +283,7 @@ class ResolveMixin:
         if partial:
             return {"error": f"'{ref}' matches {len(partial)} "
                              f"processes by partial name; be more specific"}
-        return {"error": f"Process not found: '{ref}'"}
+        return {"error": self.not_found("Process", ref)}
 
     def find_process_qref_flow(self, process_name: str,
                                 location: str = "") -> Optional[Dict]:

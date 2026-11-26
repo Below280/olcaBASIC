@@ -6,7 +6,7 @@ share.
 Part of olcabasic.engine.Engine (see engine.py).
 """
 
-from olca_ipc import Client
+from .ipc_client import Client
 import olca_schema as o
 from typing import Dict, List, Optional, Any
 import logging
