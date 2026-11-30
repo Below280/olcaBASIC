@@ -1185,9 +1185,15 @@ class BuildMixin:
                 else:
                     why = "it said no"
                 if done is None:
-                    return {"error": f"openLCA did not delete "
-                                     f"'{d['name']}' ({why}).",
-                            "deleted": deleted}
+                    # gone already (deleted elsewhere meanwhile) is gone
+                    try:
+                        still = self.client.get(cls, d["id"])
+                    except Exception:
+                        still = None
+                    if still is not None:
+                        return {"error": f"openLCA did not delete "
+                                         f"'{d['name']}' ({why}).",
+                                "deleted": deleted}
                 deleted.append((kind, d["name"]))
         for name in ("Process", "Flow", "ProductSystem"):
             self._cache.pop(name, None)

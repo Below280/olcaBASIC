@@ -113,3 +113,22 @@ def test_background_folders_are_refused(s):
               'WITH CONTENTS')
     assert not r.ok
     assert "background data" in r.errors[0]["message"]
+
+
+def test_something_deleted_meanwhile_counts_as_gone(s, c):
+    """Found live: another session cleared the same folder while this
+    one read it, and openLCA said 404 for a process already gone."""
+    real_delete = c.delete
+    gone = next(p for p in c.store["Process"].values()
+                if p.name == "Steel bracket production")
+
+    def delete(entity):
+        if entity.id == gone.id:
+            c.store["Process"].pop(gone.id, None)
+            return None              # what olca-ipc returns on a 404
+        return real_delete(entity)
+    c.delete = delete
+    r = s.run('CONFIRM DELETE ON\n'
+              'DELETE FOLDER "00: olcaBASIC practice" WITH CONTENTS')
+    assert r.ok, r.errors
+    assert not _in_practice(c, "Process")
