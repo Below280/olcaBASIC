@@ -1780,8 +1780,18 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         if self.at_word("FOLDER"):
             self.advance()
             ref = self.parse_string_or_expr()
+            with_contents = False
+            if self.at_keyword("WITH"):
+                self.advance()
+                if not self.match_word("CONTENTS"):
+                    raise ParseError(
+                        "Expected WITH CONTENTS.", line,
+                        hint='DELETE FOLDER "path" WITH CONTENTS deletes '
+                             'the folder and everything in it.')
+                with_contents = True
             self.expect_newline()
-            return DeleteStmt(line=line, entity_type="FOLDER", ref=ref)
+            return DeleteStmt(line=line, entity_type="FOLDER", ref=ref,
+                              with_contents=with_contents)
         etype, _n = self.peek_entity_type()
         if etype is not None and etype not in ("PROCESS", "SYSTEM", "FLOW"):
             return self.parse_entity_delete(line)

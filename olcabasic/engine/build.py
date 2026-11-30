@@ -1030,6 +1030,169 @@ class BuildMixin:
                 continue
         return {"folders": folders, "inside": inside}
 
+    def clear_folder_plan(self, path: str) -> Dict:
+        """What DELETE FOLDER ... WITH CONTENTS would delete, and what
+        stops it, read once:
+
+        {"systems", "processes", "flows": [{"id", "name", "category"}],
+         "blockers": ["process 'x' (in ...) uses flow 'y'", ...],
+         "others": ["source 'z' (in ...)", ...]  (kinds it does not clear),
+         "globals": ["resin_mass", ...]  (global parameters the folder's
+                    processes use, which no other process does),
+         "read": n  (processes outside the folder that were read)}
+
+        Each product system is read once, each process outside the
+        folder (and outside the background folders, which cannot use a
+        flow made later) once, not once per flow."""
+        from ..background import is_background_folder
+        path = path.strip().strip("/")
+        low = path.lower()
+
+        def inside(d):
+            cat = (getattr(d, "category", "") or "").lower()
+            return cat == low or cat.startswith(low + "/")
+
+        def row(d):
+            return {"id": d.id, "name": d.name,
+                    "category": getattr(d, "category", "") or ""}
+
+        self._cache.pop("Process", None)
+        self._cache.pop("Flow", None)
+        procs = self.client.get_descriptors(o.Process)
+        flows = self.client.get_descriptors(o.Flow)
+        mine_p = [row(d) for d in procs if inside(d)]
+        mine_f = [row(d) for d in flows if inside(d)]
+        p_ids = {d["id"] for d in mine_p}
+        f_ids = {d["id"]: d["name"] for d in mine_f}
+        blockers, systems = [], []
+
+        # product systems: those of the folder's processes go; another
+        # that holds one of them stops it
+        for d in self.client.get_descriptors(o.ProductSystem):
+            sysm = self.client.get(o.ProductSystem, d.id)
+            if sysm is None:
+                continue
+            ref = sysm.ref_process.id if sysm.ref_process else None
+            members = {r.id for r in sysm.processes or []}
+            if ref in p_ids or inside(d):
+                systems.append(row(d))
+            elif members & p_ids:
+                used = sorted(m["name"] for m in mine_p
+                              if m["id"] in members)
+                where = getattr(d, "category", "") or "the top folder"
+                blockers.append(f"product system '{d.name}' (in {where}) "
+                                f"holds {', '.join(used[:3])}")
+
+        # every process outside the folder that could use what is in it,
+        # read once
+        read, used_globals, outside_formulas = 0, set(), []
+        mine_full = []
+        for d in procs:
+            if inside(d):
+                full = self.client.get(o.Process, d.id)
+                if full is not None:
+                    mine_full.append(full)
+                continue
+            if is_background_folder(getattr(d, "category", "") or ""):
+                continue
+            full = self.client.get(o.Process, d.id)
+            read += 1
+            if full is None:
+                continue
+            for ex in full.exchanges or []:
+                hit = None
+                if ex.flow is not None and ex.flow.id in f_ids:
+                    hit = f"flow '{f_ids[ex.flow.id]}'"
+                elif ex.default_provider is not None \
+                        and ex.default_provider.id in p_ids:
+                    hit = f"process '{ex.default_provider.name}'"
+                if hit:
+                    blockers.append(
+                        f"process '{d.name}' (in "
+                        f"{getattr(d, 'category', '') or 'the top folder'})"
+                        f" uses {hit}")
+                    break
+                if ex.amount_formula:
+                    outside_formulas.append(ex.amount_formula)
+            outside_formulas += [q.formula for q in full.parameters or []
+                                 if q.formula]
+
+        # flows of the folder used by impact categories (characterisation
+        # factors): only elementary flows can be
+        if any(getattr(d, "flow_type", None) is not None and "ELEMENTARY"
+               in str(getattr(d.flow_type, "value", d.flow_type)).upper()
+               for d in flows if d.id in f_ids):
+            for d in self.client.get_descriptors(o.ImpactCategory):
+                cat = self.client.get(o.ImpactCategory, d.id)
+                for f in (cat.impact_factors or []) if cat else []:
+                    if f.flow is not None and f.flow.id in f_ids:
+                        blockers.append(f"impact category '{d.name}' has a "
+                                        f"factor for '{f_ids[f.flow.id]}'")
+                        break
+
+        # what else is in the folder: not cleared here
+        others = []
+        for cls, _, word in self._FOLDER_TYPES:
+            if cls in ("Process", "Flow", "ProductSystem"):
+                continue
+            model = getattr(o, cls, None)
+            try:
+                for d in self.client.get_descriptors(model) if model else []:
+                    if inside(d):
+                        others.append(f"{word} '{d.name}' (in "
+                                      f"{getattr(d, 'category', '')})")
+            except Exception:
+                continue
+
+        # global parameters the folder's processes use and no other does
+        import re as _re
+        names = {q.name for q in self.client.get_descriptors(o.Parameter)
+                 if getattr(q, "parameter_scope", None) in (
+                     None, o.ParameterScope.GLOBAL_SCOPE)}
+        local = {q.name.lower() for p in mine_full
+                 for q in p.parameters or []}
+        mine_formulas = [x.amount_formula for p in mine_full
+                         for x in p.exchanges or [] if x.amount_formula]
+        mine_formulas += [q.formula for p in mine_full
+                          for q in p.parameters or [] if q.formula]
+
+        def uses(formulas, n):
+            pat = _re.compile(rf"(?<![A-Za-z0-9_]){_re.escape(n)}"
+                              rf"(?![A-Za-z0-9_])", _re.IGNORECASE)
+            return any(pat.search(f) for f in formulas)
+        globals_ = sorted(n for n in names
+                          if n.lower() not in local
+                          and uses(mine_formulas, n)
+                          and not uses(outside_formulas, n))
+        return {"systems": systems, "processes": mine_p, "flows": mine_f,
+                "blockers": blockers, "others": others,
+                "globals": globals_, "read": read}
+
+    def clear_folder(self, plan: Dict) -> Dict:
+        """Delete what clear_folder_plan found: the systems, then the
+        processes, then the flows. The folders go after (delete_folders).
+        """
+        deleted = []
+        for kind, cls in (("systems", o.ProductSystem),
+                          ("processes", o.Process), ("flows", o.Flow)):
+            for d in plan[kind]:
+                ref = o.Ref(id=d["id"], name=d["name"],
+                            ref_type=getattr(o.RefType, cls.__name__))
+                try:
+                    done = self.client.delete(ref)
+                except Exception as ex:
+                    done, why = None, str(ex)
+                else:
+                    why = "it said no"
+                if done is None:
+                    return {"error": f"openLCA did not delete "
+                                     f"'{d['name']}' ({why}).",
+                            "deleted": deleted}
+                deleted.append((kind, d["name"]))
+        for name in ("Process", "Flow", "ProductSystem"):
+            self._cache.pop(name, None)
+        return {"deleted": deleted}
+
     def delete_folders(self, folders: List[Dict]) -> Dict:
         """Delete the folders folder_contents found, deepest first."""
         deleted = []

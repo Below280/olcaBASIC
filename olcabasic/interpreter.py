@@ -3059,6 +3059,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                              hint='DELETE PROCESS "name", DELETE SYSTEM '
                                   '"name" or DELETE FLOW "name"')
         if stmt.entity_type == "FOLDER":
+            if stmt.with_contents:
+                self._clear_folder(ref, stmt.line)
             self._delete_folder(ref, stmt.line)
             return
         etype = stmt.entity_type.lower()
@@ -3154,6 +3156,75 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if etype == "product_system":
             self._forget_validation(target["id"])
             self._system_rebuilt(target["id"])     # gone: no longer stale
+        self.bridge.refresh_caches()
+
+    def _clear_folder(self, path: str, line: int):
+        """DELETE FOLDER "path" WITH CONTENTS, before the folders go: the
+        product systems of its processes, its processes and its flows,
+        in that order, once nothing outside the folder uses them."""
+        if is_background_folder(path):
+            raise BasicError(
+                f"'{path}' is a folder of background data, and olcaBASIC "
+                f"does not change background data.", line,
+                hint=BACKGROUND_HINT)
+        self.out.write(f"  Reading what is in '{path}' and what uses it "
+                       f"(each process outside it once)...")
+        start = _time.time()
+        plan = self.bridge.clear_folder_plan(path)
+        if "error" in plan:
+            raise BasicError(plan["error"], line)
+        if plan["others"]:
+            shown = plan["others"][:8]
+            raise BasicError(
+                f"'{path}' holds more than systems, processes and flows: "
+                + "; ".join(shown)
+                + (f"; and {len(plan['others']) - 8} more"
+                   if len(plan["others"]) > 8 else "")
+                + ". WITH CONTENTS clears only those three, so nothing was "
+                  "deleted.", line,
+                hint="Delete the others first (HELP DELETE lists the "
+                     "types), then run this again.")
+        if plan["blockers"]:
+            shown = plan["blockers"][:8]
+            raise BasicError(
+                f"Something outside '{path}' uses what is in it, so nothing "
+                f"was deleted: " + "; ".join(shown)
+                + (f"; and {len(plan['blockers']) - 8} more"
+                   if len(plan["blockers"]) > 8 else "") + ".", line,
+                hint="Take it out of there first, or delete it too.")
+        counts = [(len(plan["systems"]), "product system"),
+                  (len(plan["processes"]), "process"),
+                  (len(plan["flows"]), "flow")]
+        listed = ", ".join(f"{n} {w}{'es' if w == 'process' and n != 1 else 's' if n != 1 else ''}"
+                           for n, w in counts if n)
+        if not listed:
+            return      # only empty folders: DELETE FOLDER does the rest
+        if not self.runtime.confirm_delete:
+            for kind in ("systems", "processes", "flows"):
+                for d in plan[kind]:
+                    self.out.write(f"    {kind[:-1] if kind != 'processes' else 'process'}: "
+                                   f"{d['name']}")
+            confirm = self._ask(
+                f"  Delete {listed} from '{path}'? (yes/no) ", line,
+                'Put CONFIRM DELETE ON before the DELETE line.')
+            if confirm.lower() not in ("yes", "y"):
+                raise BasicError("Cancelled: nothing was deleted.", line)
+        result = self.bridge.clear_folder(plan)
+        self._emit("clear_folder", result)
+        if "error" in result:
+            raise BasicError(result["error"], line)
+        self.out.write(f"  Deleted {listed} "
+                       f"({_time.time() - start:.0f} s; read "
+                       f"{plan['read']} processes outside the folder).")
+        for d in plan["systems"]:
+            self._forget_validation(d["id"])
+            self._system_rebuilt(d["id"])
+        if plan["globals"]:
+            self.out.write(
+                "  Global parameters are not in a folder, so these, which "
+                "only the deleted processes used, are still there:")
+            for n in plan["globals"]:
+                self.out.write(f"    DELETE PARAMETER \"{n}\"")
         self.bridge.refresh_caches()
 
     def _delete_folder(self, path: str, line: int):

@@ -436,8 +436,9 @@ class AuditStmt(Statement):
 @dataclass
 class DeleteStmt(Statement):
     """DELETE PROCESS/SYSTEM "ref" (flows are deleted in openLCA)"""
-    entity_type: str = ""  # PROCESS, FLOW, SYSTEM
+    entity_type: str = ""  # PROCESS, FLOW, SYSTEM, FOLDER
     ref: Expr = None
+    with_contents: bool = False   # DELETE FOLDER "x" WITH CONTENTS
 
 
 # ── Output ───────────────────────────────────────────────

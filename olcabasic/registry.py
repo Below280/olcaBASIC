@@ -596,8 +596,19 @@ END SYSTEM''',
         name="DELETE", topic="BUILD",
         usage='DELETE <type> "name or uuid" [CONFIRM]',
         summary="Delete an entity of any type that nothing else uses, or an empty folder",
-        example='CONFIRM DELETE ON\nDELETE SYSTEM "Concrete block"\nDELETE PROCESS "Concrete block"\nDELETE FLOW "Concrete block"\nDELETE FOLDER "00: olcaBASIC practice"',
-        notes="DELETE FOLDER \"path\" deletes the folder and the empty "
+        example='CONFIRM DELETE ON\nDELETE SYSTEM "Concrete block"\nDELETE PROCESS "Concrete block"\nDELETE FLOW "Concrete block"\nDELETE FOLDER "00: olcaBASIC practice" WITH CONTENTS',
+        notes="DELETE FOLDER \"path\" WITH CONTENTS clears a folder you "
+              "made in one go: the product systems of its processes, its "
+              "processes and its flows, in that order, then the folders. "
+              "It reads each product system and each process outside the "
+              "folder once (not once per flow), and if anything there uses "
+              "what is in the folder, nothing is deleted and it is named. "
+              "It lists what it will delete and asks first in the "
+              "terminal; a program needs CONFIRM DELETE ON. Global "
+              "parameters are not in a folder: the ones only the folder's "
+              "processes used are listed at the end, with the DELETE "
+              "PARAMETER lines to remove them.\n"
+              "DELETE FOLDER \"path\" deletes the folder and the empty "
               "folders inside it, in every tree that has a folder with that "
               "path (processes, flows, systems, ...). Anything still in "
               "them stops it, named. Background folders are refused.\n"
