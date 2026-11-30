@@ -986,14 +986,17 @@ class BuildMixin:
             root = key_of(f"{kind}/{path.lower()}")
             if root not in names:
                 continue
-            found, todo = [], [(root, path)]
+            found, todo, seen = [], [(root, path)], {root}
             while todo:
                 fid, fpath = todo.pop()
                 found.append({"id": fid, "type": word, "path": fpath})
                 for n in child_names:
                     cid = key_of(f"{kind}/{fpath.lower()}/{n.lower()}")
-                    if cid in names:
-                        todo.append((cid, f"{fpath}/{n}"))
+                    # 'Bridges' and 'bridges' are one folder: the id is
+                    # of the lower-case path
+                    if cid in names and cid not in seen:
+                        seen.add(cid)
+                        todo.append((cid, f"{fpath}/{names[cid]}"))
             folders += sorted(found, key=lambda f: -f["path"].count("/"))
             model = getattr(o, cls, None)
             if model is None:

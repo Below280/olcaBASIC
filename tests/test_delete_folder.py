@@ -81,3 +81,19 @@ def test_background_folders_are_refused(s):
     r = s.run('CONFIRM DELETE ON\nDELETE FOLDER "C:Manufacturing"')
     assert not r.ok
     assert "background data" in r.errors[0]["message"]
+
+
+def test_a_folder_name_spelt_two_ways_is_one_folder(s, c):
+    """openLCA lists folders by name, and 'Bridges' (in one tree) and
+    'bridges' (in another) have one id under a path: it was deleted twice
+    and the second time openLCA said 404 (found live, 30/11/2026)."""
+    s.run('SET PROCESS FOLDER "00: Other/Bridges"\nMAKE PROCESS "x"\n'
+          '  OUTPUT MAKE FLOW "x", 1, kg, PRODUCT\nEND PROCESS\n'
+          'SET PROCESS FOLDER "00: olcaBASIC practice/bridges"\n'
+          'MAKE PROCESS "y"\n  OUTPUT MAKE FLOW "y", 1, kg, PRODUCT\n'
+          'END PROCESS\nCONFIRM DELETE ON\nDELETE PROCESS "y"\n'
+          'DELETE FLOW "y"')
+    r = s.run('CONFIRM DELETE ON\nDELETE FOLDER "00: olcaBASIC practice"')
+    assert r.ok, r.errors
+    assert r.text.count("Deleted process folder: 00: olcaBASIC practice/") \
+        == 1
