@@ -708,6 +708,24 @@ class BuildMixin:
                     "already_existed": True,
                 }
 
+        # A bridge of this name in another folder (another model's): two
+        # processes with one name can't be told apart by the lines that
+        # use them, so the bridge there is used if it is the same bridge,
+        # and the block is refused if it is not
+        elsewhere = [p for p in existing if p.name == name]
+        if elsewhere:
+            return self._same_bridge_elsewhere(
+                name, elsewhere, provider_id,
+                1.0 if provider_amount is None else float(provider_amount),
+                float(own_amount), flow_name)
+
+        # Without FLOW, a bridge makes a flow of its own: one that other
+        # processes make already is shared only on purpose, with FLOW
+        if not flow_name:
+            taken = self._flow_made_by_others(name)
+            if taken:
+                return taken
+
         # The background flow, found before anything is written, so that
         # a unit the provider cannot be measured in stops the bridge
         # before its flow exists
@@ -1025,6 +1043,83 @@ class BuildMixin:
             deleted.append(f)
         self.refresh_caches() if hasattr(self, "refresh_caches") else None
         return {"deleted": deleted}
+
+    def _same_bridge_elsewhere(self, name: str, found: List, provider_id,
+                               provider_amount: float, own_amount: float,
+                               flow_name: Optional[str]) -> Dict:
+        """The bridge NAME in another folder: used if it takes the same
+        provider with the same conversion (and, with FLOW, makes that
+        flow); otherwise an error saying how to fix it."""
+        def close(a, b):
+            return abs((a or 0.0) - b) <= 1e-9 * max(1.0, abs(b))
+
+        reasons = []
+        for d in found:
+            proc = self.client.get(o.Process, d.id)
+            if proc is None:
+                continue
+            own = next((x for x in proc.exchanges or []
+                        if x.is_quantitative_reference), None)
+            others = [x for x in proc.exchanges or []
+                      if not x.is_quantitative_reference]
+            linked = (others[0].default_provider
+                      if len(others) == 1 else None)
+            where = getattr(d, "category", "") or "the top folder"
+            if len(others) != 1:
+                reasons.append(f"in {where}, with {len(others)} inputs")
+                continue
+            if provider_id and (linked is None or linked.id != provider_id):
+                reasons.append(f"in {where}, linked to "
+                               f"'{linked.name if linked else 'nothing'}'")
+                continue
+            if not (close(others[0].amount, provider_amount)
+                    and close(own.amount if own else 1.0, own_amount)):
+                reasons.append(
+                    f"in {where}, with another conversion "
+                    f"({own.amount if own else 1:g} of the bridge per "
+                    f"{others[0].amount:g} of the provider)")
+                continue
+            if flow_name and own is not None and own.flow is not None \
+                    and own.flow.name != flow_name:
+                reasons.append(f"in {where}, making the flow "
+                               f"'{own.flow.name}'")
+                continue
+            return {
+                "flow_id": own.flow.id if own and own.flow else None,
+                "flow_name": own.flow.name if own and own.flow else name,
+                "process_id": d.id, "process_name": d.name,
+                "category": getattr(d, "category", "") or "",
+                "already_existed": True, "elsewhere": True,
+            }
+        short = name.split("|")[1].strip() if name.count("|") >= 2 else name
+        return {"error": (
+            f"There is already a {name} "
+            + "; and one ".join(reasons) + ". Two bridges with one name "
+            f"can't be told apart where they are used."),
+            "hint": f'Give this bridge another name, such as BRIDGE '
+                    f'"My {short.lower()}", unit.'}
+
+    def _flow_made_by_others(self, name: str) -> Dict:
+        """An error if processes already make a flow called NAME, which a
+        new bridge of that name would otherwise share without saying so;
+        {} if none do."""
+        flows = [f for f in self._get_descriptors(o.Flow) if f.name == name]
+        makers = []
+        for f in flows:
+            makers += self.providers_of(f.id)
+        if not makers:
+            return {}
+        folders = sorted({getattr(d, "category", "") or ""
+                          for d in self._get_descriptors(o.Process)
+                          if d.name in makers})
+        listed = (", ".join(makers[:-1]) + " and " + makers[-1]
+                  if len(makers) > 1 else makers[0])
+        return {"error": (
+            f"The flow {name} is already made by {listed}"
+            + (f" ({'; '.join(f for f in folders if f)})"
+               if any(folders) else "") + "."),
+            "hint": f'Give this bridge another name, or add FLOW "{name}" '
+                    f'to the block to share the flow on purpose.'}
 
     def _shared_bridge_flow(self, flow_name: str, unit_name: str,
                             category: str, flow_type: str) -> Dict:

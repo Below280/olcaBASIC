@@ -1364,6 +1364,15 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                              hint=result.get("hint"))
 
         existed = result.get("already_existed", False)
+        if result.get("elsewhere"):
+            # the same bridge, in another model's folder: used, and left
+            # as it is
+            self.out.write(
+                f"  {name} already exists in {result['category']}, with the "
+                f"same provider. Using it.")
+            if epd is not None:
+                epd._reset_progress()
+            return
         if existed:
             self._bridge_must_match(result["process_id"], name, provider_id,
                                     second_id, stmt.line)
