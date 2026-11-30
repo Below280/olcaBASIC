@@ -1091,13 +1091,15 @@ class BuildMixin:
                 "category": getattr(d, "category", "") or "",
                 "already_existed": True, "elsewhere": True,
             }
-        short = name.split("|")[1].strip() if name.count("|") >= 2 else name
+        parts = [x.strip() for x in name.split("|")]
+        short, unit = ((parts[1], parts[2]) if len(parts) >= 3
+                       else (name, "unit"))
         return {"error": (
             f"There is already a {name} "
             + "; and one ".join(reasons) + ". Two bridges with one name "
             f"can't be told apart where they are used."),
             "hint": f'Give this bridge another name, such as BRIDGE '
-                    f'"My {short.lower()}", unit.'}
+                    f'"My {short.lower()}", {unit}.'}
 
     def _flow_made_by_others(self, name: str) -> Dict:
         """An error if processes already make a flow called NAME, which a

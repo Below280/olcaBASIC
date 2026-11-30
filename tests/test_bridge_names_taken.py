@@ -88,7 +88,8 @@ END BRIDGE''')
     assert ("There is already a BRIDGE | Steel | kg in 00: Training/"
             "microalgae example/bridges/materials, linked to 'hot rolled "
             "steel'") in said
-    assert 'Give this bridge another name, such as BRIDGE "My steel"' in said
+    assert 'Give this bridge another name, such as BRIDGE "My steel", kg.' \
+        in said
     assert len(_named(c, "BRIDGE | Steel | kg")) == 1
 
 
