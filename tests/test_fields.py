@@ -767,7 +767,7 @@ END EDIT''')
     assert "TYPE LCI RESULT" in r.text
     assert "UNCERTAINTY LOGNORMAL 0.5, 1.3" in r.text
     assert 'SITE "Germany"' in r.text
-    assert 'COST 10.000000 CURRENCY "Euro"' in r.text
+    assert 'COST 10 CURRENCY "Euro"' in r.text
     data = r.data[-1]["result"]
     steel = next(e for e in data["exchanges"] if "steel" in e["flow"])
     assert steel["uncertainty"] == {"kind": "LOGNORMAL", "values": [0.5, 1.3],

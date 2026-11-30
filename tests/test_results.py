@@ -913,7 +913,7 @@ def test_text_output_is_a_table(calc):
     text = calc.run("RESULT IMPACTS").text
     assert "Impact totals" in text and "System: Widget" in text
     assert f"Method: {EF}" in text and "Impact category" in text
-    assert "2.725000" in text
+    assert "2.7250" in text
 
 
 # ── the grammar refuses what makes no sense ──────────────────

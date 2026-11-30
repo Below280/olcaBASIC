@@ -142,3 +142,27 @@ def test_parse_category_on_each_command():
     sens = parse('SENSITIVITY ON "s" USING "m" BY 20% CATEGORY "a"\n'
                  '  VARY x\nEND SENSITIVITY')[0]
     assert [c.value for c in sens.categories] == ["a"]
+
+
+def test_a_heading_is_never_cut_so_its_underline_matches():
+    from olcabasic.formatting import format_table
+    out = format_table(["Impact Category", "End of life included"],
+                       [["AR6-100", "163.27"]], max_widths=[40, 18])
+    heading, rule = out.splitlines()[:2]
+    assert rule.split("  ")[-1] == "-" * len("End of life included")
+
+
+def test_stored_parameter_sets_run_baseline_first(run, interp, client):
+    import olca_schema as o
+    run(WIDGET + '\nSYSTEM "Widget"')
+    system = next(iter(client.store["ProductSystem"].values()))
+    system.parameter_sets = [
+        o.ParameterRedefSet(name="Solar", is_baseline=False,
+                            parameters=[]),
+        o.ParameterRedefSet(name="Baseline", is_baseline=True,
+                            parameters=[])]
+    client.put(system)
+    out = run('RUN SCENARIOS ON "Widget" USING "IPCC 2021" FROM SYSTEM')
+    heading = next(ln for ln in out.splitlines()
+                   if ln.strip().startswith("Impact Category"))
+    assert heading.index("Baseline") < heading.index("Solar")

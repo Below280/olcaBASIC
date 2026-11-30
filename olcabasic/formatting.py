@@ -38,7 +38,8 @@ def format_table(headers: List[str], rows: List[List[str]],
     if max_widths:
         for i, mw in enumerate(max_widths):
             if mw and i < len(widths):
-                widths[i] = min(widths[i], mw)
+                # a heading is never cut, so its underline matches it
+                widths[i] = min(widths[i], max(mw, len(headers[i])))
 
     # Build format string
     fmt = "  ".join(f"{{:<{w}}}" for w in widths)
@@ -721,16 +722,9 @@ _QUERY_WIDTHS = {"category": 50, "process": 60, "flow": 40,
 
 
 def format_number(value) -> str:
-    """A number the way impact tables show it."""
-    if value is None:
-        return ""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return str(value)
-    if value == 0:
-        return "0"
-    if abs(value) > 1e6 or abs(value) < 0.01:
-        return f"{value:.4e}"
-    return f"{value:.6f}"
+    """A number the way impact tables show it: plain decimals, as
+    CALCULATE prints them (RESULT and the rest read the same)."""
+    return plain_number(value)
 
 
 def _query_cell(column: str, row: Dict) -> str:
@@ -925,7 +919,7 @@ def format_process_fields(fields: Dict, part: str = "FIELDS") -> str:
             if e.get("cost"):
                 c = e["cost"]
                 shown = (f"FORMULA \"{c['formula']}\"" if c.get("formula")
-                         else format_number(c.get("value") or 0.0))
+                         else f"{float(c.get('value') or 0.0):.10g}")
                 notes.append(f"COST {shown} CURRENCY \"{c['currency']}\"")
             if e.get("site"):
                 notes.append(f"SITE \"{e['site']}\"")

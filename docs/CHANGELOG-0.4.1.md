@@ -49,7 +49,8 @@ A bridge is now recognised by any of the conventions in use: `BRIDGE | ...`, a n
 ## Results students can read (report of 30/11/2026, before Day 4)
 
 - `CATEGORY "name"` (or `CATEGORIES "a", "b"`) on `CALCULATE`, `RUN SCENARIOS` and `SENSITIVITY` prints only those impact categories, in that order: `CALCULATE "Production of composite part" USING "IPCC" CATEGORY "AR6-100"` prints one row. The result keeps every category, so `RESULT` and `SAVE` work as before. A name the method does not have is refused before anything is calculated, with 'Did you mean' and the method's categories.
-- Results are printed as plain decimals, five significant figures with at least two decimals (`159.02`, `4.9665`); scientific notation only below 0.001 or from 1,000,000 up. This is on `CALCULATE`, `RUN SCENARIOS` and `SENSITIVITY`; `SAVE` keeps full precision.
+- Results are printed as plain decimals, five significant figures with at least two decimals (`159.02`, `4.9665`); scientific notation only below 0.001 or from 1,000,000 up. This is on `CALCULATE`, `RUN SCENARIOS`, `SENSITIVITY` and `RESULT`; `SAVE` keeps full precision. A table's heading is never cut, so its underline matches it.
+- `RUN SCENARIOS ... FROM SYSTEM` runs the baseline parameter set first, then the others as stored.
 - `SENSITIVITY` with `CATEGORY` prints one table per category with one row per parameter (the result at -n% and +n% and the change), largest effect first, so it stays narrow however many parameters are varied and the top row answers 'which input matters most?'. Without `CATEGORY` it is the table it was, in plain decimals.
 
 ## Bridges that share a flow, and deleting folders

@@ -170,6 +170,8 @@ class AnalysisMixin:
             return {"error": f"Impact method not found: {method_ref}"}
         full = self.client.get(o.ProductSystem, system.id)
         sets = list(getattr(full, "parameter_sets", None) or [])
+        # the baseline first, then the others as stored
+        sets.sort(key=lambda s: not getattr(s, "is_baseline", False))
         if not sets:
             return {"error": f"'{system.name}' has no parameter sets stored "
                              f"on it. Add them with EDIT SYSTEM ... "
