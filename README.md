@@ -179,7 +179,11 @@ that turns this off.
 
 Bridges made elsewhere count too: a process named `... (bridge)`, or
 kept in a folder with "bridge" or "bridges" in its name (`Bridges`,
-`bridge processes`, FLCAC's `Bridge Processes`).
+`bridge processes`). On an FLCAC database its library folders
+(`Bridge Processes`, `Equipment`, `Proxy Processes`, `Other Activities`,
+`demands`) are background data like the NAICS folders: a bridge's
+`PROVIDER` can name one of their processes (`Citric acid Bridge; USLCI
+to USEEIO`), and your own processes reach it through that bridge.
 
 ## Building processes
 
@@ -1136,7 +1140,7 @@ SCENARIO "name"
 END SCENARIO
 RUN SCENARIOS ON "system" USING "method" [ALLOCATE method]
     [CATEGORY "name" | CATEGORIES "name", "name"]
-  [FROM CSV "scenarios.csv"]
+  [FROM CSV "scenarios.csv" | FROM SYSTEM]
   [SAVE "results.csv"]
 END RUN
 RUN SCENARIOS ON "system" USING "method" FROM SYSTEM

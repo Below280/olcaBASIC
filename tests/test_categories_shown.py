@@ -166,3 +166,17 @@ def test_stored_parameter_sets_run_baseline_first(run, interp, client):
     heading = next(ln for ln in out.splitlines()
                    if ln.strip().startswith("Impact Category"))
     assert heading.index("Baseline") < heading.index("Solar")
+
+
+def test_from_system_inside_the_block(run, interp, client):
+    """Day 4 slide 77 writes FROM SYSTEM inside the block; it was read as
+    a variable called SYSTEM (found 30/11/2026)."""
+    import olca_schema as o
+    run(WIDGET + '\nSYSTEM "Widget"')
+    system = next(iter(client.store["ProductSystem"].values()))
+    system.parameter_sets = [o.ParameterRedefSet(
+        name="Baseline", is_baseline=True, parameters=[])]
+    client.put(system)
+    out = run('RUN SCENARIOS ON "Widget" USING "IPCC 2021"\n'
+              '  FROM SYSTEM\nEND RUN')
+    assert "Running the parameter sets stored on the system" in out

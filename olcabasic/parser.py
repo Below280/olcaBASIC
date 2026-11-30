@@ -1667,8 +1667,14 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                     if self.peek().type == TokenType.EOF:
                         break
                     if self.match_keyword("FROM"):
-                        self.match_keyword("CSV")
-                        from_csv = self.parse_string_or_expr()
+                        if self.at_word("SYSTEM"):
+                            # FROM SYSTEM inside the block, as on the
+                            # first line: the stored parameter sets
+                            self.advance()
+                            from_system = True
+                        else:
+                            self.match_keyword("CSV")
+                            from_csv = self.parse_string_or_expr()
                     elif self.match_keyword("SAVE"):
                         save_to = self.parse_string_or_expr()
                     else:
@@ -1683,9 +1689,13 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                 self.expect_keyword("RUN")
                 self.expect_newline()
 
+            if from_system and from_csv is not None:
+                raise ParseError(
+                    "RUN SCENARIOS takes its scenarios FROM SYSTEM or FROM "
+                    "CSV, not both.", line)
             return RunScenariosStmt(
                 line=line, system=system, method=method,
-                from_csv=from_csv, save_to=save_to,
+                from_csv=from_csv, save_to=save_to, from_system=from_system,
                 allocation=allocation, categories=categories,
                 defaulted=self._defaulted(ALLOCATE=allocation))
 

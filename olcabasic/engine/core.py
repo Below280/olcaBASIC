@@ -7,6 +7,7 @@ Part of olcabasic.engine.Engine (see engine.py).
 """
 
 from .ipc_client import Client
+from ..background import set_database_family as set_background_family
 import olca_schema as o
 from typing import Dict, List, Optional, Any
 import logging
@@ -279,6 +280,7 @@ class CoreMixin:
         if isic or naics:
             self._db_family = "ecoinvent" if isic >= naics else "flcac"
             logger.info(f"Detected database family: {self._db_family}")
+            set_background_family(self._db_family)
             return self._db_family
 
         # ecoinvent has "Time"; FLCAC has "Duration"
@@ -300,6 +302,7 @@ class CoreMixin:
             self._db_family = "unknown"
 
         logger.info(f"Detected database family: {self._db_family}")
+        set_background_family(self._db_family)
         return self._db_family
 
     def set_database_family(self, family: str) -> Dict:
@@ -328,12 +331,14 @@ class CoreMixin:
         elif family in ("flcac", "lca commons", "uslci", "useeio"):
             self._db_family = "flcac"
         else:
+            set_background_family(prev_family or "")
             return {
                 "error": f"Unknown family '{family}'. Use 'ecoinvent' or 'flcac'.",
                 "ecoinvent_includes": "ecoinvent, EN15804GD, HiQLCD, BAFU",
                 "flcac_includes": "LCA Commons, US LCI, USEEIO",
             }
 
+        set_background_family(self._db_family)
         # W02: Warn if overriding a different auto-detected family
         warning = None
         if detected != "unknown" and detected != self._db_family:

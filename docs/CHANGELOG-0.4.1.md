@@ -44,13 +44,15 @@ The tests work about 110 expressions out three times, in olcaBASIC, as the formu
 
 ## Bridges named the other ways
 
-A bridge is now recognised by any of the conventions in use: `BRIDGE | ...`, a name ending `(bridge)`, or a folder with "bridge" or "bridges" in its name (`Bridges`, `bridge processes`, FLCAC's `Bridge Processes`). A correctly bridged course model was refused at `CALCULATE`.
+A bridge is now recognised by any of the conventions in use: `BRIDGE | ...`, a name ending `(bridge)`, or a folder with "bridge" or "bridges" in its name (`Bridges`, `bridge processes`). A correctly bridged course model was refused at `CALCULATE`.
+
+On an FLCAC database, FLCAC's library folders (`Bridge Processes`, `Equipment`, `Proxy Processes`, `Other Activities`, `demands`) are background data, like its NAICS folders (decided 30/11/2026). Their top folders carry no classification code, so olcaBASIC had taken their 300 or so processes for a model's own: `DELETE FLOW`, `DELETE PARAMETER` and `DELETE FOLDER ... WITH CONTENTS` read every one. A bridge's `PROVIDER` can name one of them (the microalgae model's citric acid bridge takes `Citric acid Bridge; USLCI to USEEIO`); a model's own process reaches it through a bridge of its own, as with any other background process. On other databases, folders with those names are a model's.
 
 ## Results students can read (report of 30/11/2026, before Day 4)
 
 - `CATEGORY "name"` (or `CATEGORIES "a", "b"`) on `CALCULATE`, `RUN SCENARIOS` and `SENSITIVITY` prints only those impact categories, in that order: `CALCULATE "Production of composite part" USING "IPCC" CATEGORY "AR6-100"` prints one row. The result keeps every category, so `RESULT` and `SAVE` work as before. A name the method does not have is refused before anything is calculated, with 'Did you mean' and the method's categories.
 - Results are printed as plain decimals, five significant figures with at least two decimals (`159.02`, `4.9665`); scientific notation only below 0.001 or from 1,000,000 up. This is on `CALCULATE`, `RUN SCENARIOS`, `SENSITIVITY` and `RESULT`; `SAVE` keeps full precision. A table's heading is never cut, so its underline matches it.
-- `RUN SCENARIOS ... FROM SYSTEM` runs the baseline parameter set first, then the others as stored.
+- `RUN SCENARIOS ... FROM SYSTEM` runs the baseline parameter set first, then the others as stored. `FROM SYSTEM` also works inside a `RUN SCENARIOS ... END RUN` block, as on the first line (it was read as a variable called SYSTEM).
 - `SENSITIVITY` with `CATEGORY` prints one table per category with one row per parameter (the result at -n% and +n% and the change), largest effect first, so it stays narrow however many parameters are varied and the top row answers 'which input matters most?'. Without `CATEGORY` it is the table it was, in plain decimals.
 
 ## Running a program file

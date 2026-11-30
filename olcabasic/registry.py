@@ -1399,7 +1399,7 @@ END SCENARIO''',
         summary="Calculate every scenario defined so far",
         syntax='''RUN SCENARIOS ON "system" USING "method" [ALLOCATE method]
     [CATEGORY "name" | CATEGORIES "name", "name"]
-  [FROM CSV "scenarios.csv"]
+  [FROM CSV "scenarios.csv" | FROM SYSTEM]
   [SAVE "results.csv"]
 END RUN
 RUN SCENARIOS ON "system" USING "method" FROM SYSTEM''',

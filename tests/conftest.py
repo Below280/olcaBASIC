@@ -92,3 +92,13 @@ def run(interp, capsys):
 def offline_interp():
     from olcabasic.interpreter import Interpreter
     return Interpreter(None)
+
+
+@pytest.fixture(autouse=True)
+def _background_family_reset():
+    """FLCAC's library folders are background only on an FLCAC database:
+    the setting lives with the module, so each test starts without it."""
+    from olcabasic import background
+    background.set_database_family("")
+    yield
+    background.set_database_family("")

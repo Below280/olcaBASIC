@@ -25,6 +25,21 @@ _ISIC = re.compile(r"^[A-U]\s*:", re.IGNORECASE)
 # Top folders of background databases that carry no classification code
 # (ecoinvent files its cut-off dummies for recycled content here).
 _NAMED = {"recycled content cut-off"}
+
+# FLCAC's library folders, which carry no classification code either
+# (decided 30/11/2026): background on an FLCAC database only, so a model
+# folder with one of these names elsewhere is the model's
+_FLCAC_LIBRARY = {"bridge processes", "equipment", "proxy processes",
+                  "other activities", "demands"}
+_library = set()     # the library folders of the database in use
+
+
+def set_database_family(family: str) -> None:
+    """The database family the engine detected (or was told): on FLCAC
+    its library folders are background."""
+    _library.clear()
+    if (family or "").lower() == "flcac":
+        _library.update(_FLCAC_LIBRARY)
 _NAICS = re.compile(r"^(1[1-9]|[2-9]\d)(\s*-\s*\d{2})?\s*:")
 
 
@@ -37,7 +52,8 @@ def is_background_folder(category: str) -> bool:
     of a background database."""
     top = top_folder(category)
     return bool(top) and bool(_ISIC.match(top) or _NAICS.match(top)
-                              or top.lower() in _NAMED)
+                              or top.lower() in _NAMED
+                              or top.lower() in _library)
 
 
 REFUSAL_HINT = ("Background data is filed under classification codes "
@@ -55,6 +71,10 @@ def is_bridge(name: str, category: str = "") -> bool:
     (olcaBASIC's own), named "... (bridge)", or kept in a folder with
     "bridge" or "bridges" in its name ("Bridges", "bridge processes",
     FLCAC's "Bridge Processes/USLCI to USEEIO")."""
+    # a bridge in the background data (FLCAC's 'Bridge Processes') is
+    # background: a model reaches it through a bridge of its own
+    if is_background_folder(category or ""):
+        return False
     plain = (name or "").strip()
     if plain.upper().replace(" ", "").startswith("BRIDGE|"):
         return True
