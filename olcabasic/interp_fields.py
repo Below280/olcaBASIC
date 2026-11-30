@@ -357,7 +357,8 @@ class FieldsInterpMixin:
         self.out.write(f"  Edited system: {target}")
         self._write_system_fields(target, stmt.line, **kwargs)
 
-    def _run_stored_scenarios(self, stmt, system: str, method: str):
+    def _run_stored_scenarios(self, stmt, system: str, method: str,
+                              shown=None):
         self.out.write("  Running the parameter sets stored on the "
                        "system...")
         result = self.bridge.run_parameter_sets(
@@ -366,7 +367,7 @@ class FieldsInterpMixin:
         if "error" in result:
             raise BasicError(result["error"], stmt.line)
         self.runtime.store_results(result, "scenarios")
-        self.out.write(format_scenarios(result))
+        self.out.write(format_scenarios(result, shown))
 
     # ── SHOW ─────────────────────────────────────────────────
 

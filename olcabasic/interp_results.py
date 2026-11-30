@@ -119,6 +119,7 @@ class ResultsInterpMixin:
                     if stmt.nw_set is not None else None),
             parameter_set=(self._eval_str(stmt.parameter_set)
                            if stmt.parameter_set is not None else None))
+        shown = self._shown_categories(stmt.categories, method, stmt.line)
         self._before_calculate(stmt, system, method)
 
         # The result this one replaces goes first, so it does not count
@@ -145,7 +146,7 @@ class ResultsInterpMixin:
         result["open_as"] = name or "(current)"
         self._emit("calculate", result)
         self.runtime.store_results(result, "calculate")
-        self.out.write(format_impacts(result))
+        self.out.write(format_impacts(result, shown))
         if name:
             self.out.write(f"  Result kept open as: {name}")
         elif "RESULT OPEN" not in self.runtime.defaults_shown:
@@ -154,6 +155,37 @@ class ResultsInterpMixin:
                 "  NOTE: the result stays open until the next CALCULATE or "
                 "CLOSE RESULT. RESULT reads more from it without "
                 "calculating again (HELP RESULT).")
+
+    def _shown_categories(self, names, method: str, line: int):
+        """The impact categories CATEGORY names, as the method spells
+        them, or None to show them all. A name the method does not have
+        is refused before anything is calculated, with the names close to
+        it and the method's categories."""
+        if not names:
+            return None
+        import difflib
+        wanted = [self._eval_str(n) for n in names]
+        cats = self.bridge.get_method_categories(method)
+        if "error" in cats:
+            raise BasicError(cats["error"], line)
+        have = [c["name"] for c in cats.get("categories", [])]
+        by_lower = {h.lower(): h for h in have}
+        out = []
+        for w in wanted:
+            hit = by_lower.get(w.strip().lower())
+            if hit is None:
+                near = difflib.get_close_matches(w.lower(), list(by_lower),
+                                                 n=3, cutoff=0.6)
+                said = (" Did you mean " + " or ".join(
+                    f"'{by_lower[n]}'" for n in near) + "?") if near else ""
+                listed = ", ".join(have[:20]) + (
+                    f" and {len(have) - 20} more" if len(have) > 20 else "")
+                raise BasicError(
+                    f"'{method}' has no impact category '{w}'.{said}", line,
+                    hint=f"Its categories: {listed}.")
+            if hit not in out:
+                out.append(hit)
+        return out
 
     def _before_calculate(self, stmt, system: str, method: str):
         """Checks that need the model, before openLCA calculates.

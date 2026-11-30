@@ -429,6 +429,7 @@ class ExploreMixin:
                 for ex in process.exchanges:
                     exchanges.append({
                         "flow": ex.flow.name if ex.flow else "Unknown",
+                        "flow_id": ex.flow.id if ex.flow else None,
                         "amount": ex.amount,
                         "formula": getattr(ex, "amount_formula", None),
                         "unit": ex.unit.name if ex.unit else "",

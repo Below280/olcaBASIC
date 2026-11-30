@@ -100,6 +100,8 @@ class ResultsParserMixin:
                 while self.peek().type == TokenType.COMMA:
                     self.advance()
                     stmt.ignore_factors.append(self.parse_string_or_expr())
+            elif self.at_word("CATEGORY", "CATEGORIES"):
+                stmt.categories += self.parse_category_list()
             elif self.match_keyword("AS"):
                 tok = self.peek()
                 if tok.type != TokenType.IDENTIFIER:

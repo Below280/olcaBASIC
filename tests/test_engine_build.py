@@ -442,7 +442,7 @@ def test_process_details_shape(engine, widget):
     d = engine.get_process_details(widget["process_id"])
     assert set(d) == {"id", "name", "category", "location", "description",
                       "exchanges", "parameters"}
-    assert set(d["exchanges"][0]) == {"flow", "amount", "formula", "unit",
+    assert set(d["exchanges"][0]) == {"flow", "flow_id", "amount", "formula", "unit",
                                       "is_input", "is_qref", "provider"}
 
 

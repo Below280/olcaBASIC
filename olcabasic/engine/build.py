@@ -538,6 +538,23 @@ class BuildMixin:
                     "already_existed": True,
                 }
 
+        # A bridge's flow ("BRIDGE | what | unit") is one flow wherever it
+        # is asked for: a switch process that makes the flow its bridges
+        # share, from another folder, takes that flow, not a copy of it
+        if name.replace(" ", "").upper().startswith("BRIDGE|"):
+            same = [f for f in existing if f.name == name]
+            if len(same) == 1:
+                have = getattr(same[0], "flow_type", None)
+                have = str(getattr(have, "value", have) or "").upper()
+                want = {"product": "PRODUCT_FLOW",
+                        "waste": "WASTE_FLOW"}.get((flow_type or "").lower())
+                if not have or have == want:
+                    return {"flow_id": same[0].id, "flow_name": name,
+                            "unit": unit_name, "flow_type": flow_type,
+                            "category": getattr(same[0], "category", "")
+                            or "",
+                            "already_existed": True}
+
         fp_ref = self._get_fp_ref(unit_name, prefer=flow_property)
         if not fp_ref:
             if flow_property:
@@ -597,9 +614,15 @@ class BuildMixin:
                       provider_formula: Optional[str] = None,
                       own_amount: float = 1.0,
                       own_formula: Optional[str] = None,
-                      parameters: Optional[List[Dict]] = None) -> Dict:
+                      parameters: Optional[List[Dict]] = None,
+                      flow_name: Optional[str] = None) -> Dict:
         """
         Create a bridge flow AND bridge process in one call.
+
+        FLOW_NAME names the bridge's own flow, when it is not the
+        bridge's name: several bridges (and a switch process) can make
+        one flow, so a process can take it from any of them. A flow of
+        that name is used if there is one, and made if not.
 
         Without a conversion (PROVIDER_UNIT None), the bridge is 1:1 and
         its flow is measured in the provider flow's own flow property
@@ -664,10 +687,21 @@ class BuildMixin:
                     for ex in proc.exchanges:
                         if getattr(ex, "is_quantitative_reference", False) and ex.flow:
                             bridge_flow_id = ex.flow.id
+                            bridge_flow_name = ex.flow.name
                             break
+                if flow_name and bridge_flow_id and \
+                        bridge_flow_name != flow_name:
+                    return {"error": (
+                        f"The bridge '{name}' exists already, and its flow "
+                        f"is '{bridge_flow_name}', not '{flow_name}'. A "
+                        f"bridge keeps the flow it was made with, because "
+                        f"the processes that use it are linked to that "
+                        f"flow."),
+                        "hint": f'DELETE PROCESS "{name}" and run the block '
+                                f'again to make it with the new FLOW.'}
                 return {
                     "flow_id": bridge_flow_id,
-                    "flow_name": name,
+                    "flow_name": flow_name or name,
                     "process_id": p.id,
                     "process_name": p.name,
                     "category": p_cat,
@@ -759,10 +793,20 @@ class BuildMixin:
                     # the bridge flow is measured as the provider's is
                     flow_property = match_fp.name
 
-        # Create the bridge flow
+        # Create the bridge flow, or take the shared one FLOW names
         flow_type = "waste" if waste else "product"
-        flow_result = self.create_flow(name, unit_name, category, flow_type,
-                                       flow_property=flow_property)
+        shared = None
+        if flow_name:
+            shared = self._shared_bridge_flow(flow_name, unit_name,
+                                              category, flow_type)
+            if "error" in shared:
+                return shared
+        if shared and shared.get("flow_id"):
+            flow_result = shared
+        else:
+            flow_result = self.create_flow(flow_name or name, unit_name,
+                                           category, flow_type,
+                                           flow_property=flow_property)
         if "error" in flow_result:
             return flow_result
 
@@ -775,7 +819,8 @@ class BuildMixin:
 
         # Build the bridge flow exchange (quantitative reference)
         qref_x = o.Exchange()
-        qref_x.flow = o.Ref(id=flow_id, name=name, ref_type=o.RefType.Flow)
+        qref_x.flow = o.Ref(id=flow_id, name=flow_name or name,
+                            ref_type=o.RefType.Flow)
         qref_x.amount = float(own_amount)
         if own_formula:
             qref_x.amount_formula = own_formula
@@ -838,7 +883,7 @@ class BuildMixin:
 
             result = {
                 "flow_id": flow_id,
-                "flow_name": name,
+                "flow_name": flow_name or name,
                 "process_id": proc_ref.id,
                 "process_name": proc_ref.name,
                 "unit": unit_name,
@@ -898,6 +943,143 @@ class BuildMixin:
         unit = next((u for u in (group.units if group else []) or []
                      if u.is_ref_unit), None)
         return unit.name if unit else None
+
+    # openLCA's model types: the class, its key in a folder's id, and
+    # the word for it
+    _FOLDER_TYPES = (
+        ("Process", "process", "process"), ("Flow", "flow", "flow"),
+        ("ProductSystem", "product_system", "product system"),
+        ("ImpactMethod", "impact_method", "impact method"),
+        ("ImpactCategory", "impact_category", "impact category"),
+        ("Parameter", "parameter", "parameter"),
+        ("Actor", "actor", "actor"), ("Source", "source", "source"),
+        ("UnitGroup", "unit_group", "unit group"),
+        ("FlowProperty", "flow_property", "flow property"),
+        ("Currency", "currency", "currency"),
+        ("Location", "location", "location"),
+        ("SocialIndicator", "social_indicator", "social indicator"),
+        ("DQSystem", "dq_system", "data quality system"),
+        ("Project", "project", "project"), ("Result", "result", "result"),
+        ("Epd", "epd", "EPD"))
+
+    def folder_contents(self, path: str) -> Dict:
+        """The folders called PATH, in every tree that has one, with the
+        folders inside them, and what is still in them.
+
+        {"folders": [{"id", "type", "path"}], deepest first,
+         "inside": ["process 'x' (in path)", ...]}. openLCA keys a
+        folder by KeyGen of 'type/path' in lower case, and lists folders
+        by name only, so the tree is found by trying each folder name
+        under each folder found."""
+        from .locations import key_of
+        path = path.strip().strip("/")
+        known, err = self.client.rpc_call("data/get/descriptors",
+                                          {"@type": "Category"})
+        if err:
+            return {"error": f"openLCA did not list its folders: {err}"}
+        names = {}
+        for d in known or []:
+            names[d.get("@id")] = d.get("name") or ""
+        child_names = sorted(set(names.values()))
+        folders, inside = [], []
+        for cls, kind, word in self._FOLDER_TYPES:
+            root = key_of(f"{kind}/{path.lower()}")
+            if root not in names:
+                continue
+            found, todo = [], [(root, path)]
+            while todo:
+                fid, fpath = todo.pop()
+                found.append({"id": fid, "type": word, "path": fpath})
+                for n in child_names:
+                    cid = key_of(f"{kind}/{fpath.lower()}/{n.lower()}")
+                    if cid in names:
+                        todo.append((cid, f"{fpath}/{n}"))
+            folders += sorted(found, key=lambda f: -f["path"].count("/"))
+            model = getattr(o, cls, None)
+            if model is None:
+                continue
+            low = path.lower()
+            try:
+                for d in self.client.get_descriptors(model):
+                    cat = (getattr(d, "category", "") or "").lower()
+                    if cat == low or cat.startswith(low + "/"):
+                        inside.append(f"{word} '{d.name}' (in "
+                                      f"{getattr(d, 'category', '')})")
+            except Exception:
+                continue
+        return {"folders": folders, "inside": inside}
+
+    def delete_folders(self, folders: List[Dict]) -> Dict:
+        """Delete the folders folder_contents found, deepest first."""
+        deleted = []
+        for f in folders:
+            _, err = self.client.rpc_call(
+                "data/delete", {"@type": "Category", "@id": f["id"]})
+            if err:
+                return {"error": f"openLCA did not delete the {f['type']} "
+                                 f"folder '{f['path']}': {err}",
+                        "deleted": deleted}
+            deleted.append(f)
+        self.refresh_caches() if hasattr(self, "refresh_caches") else None
+        return {"deleted": deleted}
+
+    def _shared_bridge_flow(self, flow_name: str, unit_name: str,
+                            category: str, flow_type: str) -> Dict:
+        """The flow FLOW "name" names in a BRIDGE block, if one has that
+        name: {"flow_id"}; {} if there is none, so it is made; or an
+        error when the flow cannot be measured in the bridge's unit, or
+        is of another kind, or more than one has the name."""
+        want = {"product": "PRODUCT_FLOW", "waste": "WASTE_FLOW"}[flow_type]
+        same = [f for f in self._get_descriptors(o.Flow)
+                if f.name == flow_name]
+        if not same:
+            return {}
+        if len(same) > 1:
+            here = [f for f in same if category and category.lower()
+                    in (getattr(f, "category", "") or "").lower()]
+            if len(here) != 1:
+                return {"error": f"{len(same)} flows are called "
+                                 f"'{flow_name}', so FLOW cannot tell which "
+                                 f"one the bridges share.",
+                        "hint": "Give the shared flow a name of its own."}
+            same = here
+        flow = same[0]
+        have = getattr(flow, "flow_type", None)
+        have = str(getattr(have, "value", have) or "").upper()
+        if have and have != want:
+            return {"error": f"'{flow_name}' is a "
+                             f"{have.replace('_FLOW', '').lower()} flow, and "
+                             f"this bridge makes a "
+                             f"{want.replace('_FLOW', '').lower()} flow."}
+        _, unit, _ = self._exchange_unit(flow.id, unit_name)
+        if unit is None:
+            full = self.client.get(o.Flow, flow.id)
+            units = []
+            for fp in (full.flow_properties or []) if full else []:
+                prop = (self.client.get(o.FlowProperty, fp.flow_property.id)
+                        if fp.flow_property else None)
+                group = (self.client.get(o.UnitGroup, prop.unit_group.id)
+                         if prop and prop.unit_group else None)
+                units += [u.name for u in (group.units or [])] \
+                    if group else []
+            return {"error": (
+                f"The flow '{flow_name}' has no unit {unit_name}: its units "
+                f"are {', '.join(units[:12]) or 'none'}"
+                + (", ..." if len(units) > 12 else "") + "."),
+                "hint": "Make the bridge in one of the flow's units, or "
+                        "name another FLOW."}
+        return {"flow_id": flow.id, "flow_name": flow.name,
+                "already_existed": True}
+
+    def providers_of(self, flow_id: str) -> List[str]:
+        """The names of the processes that make a flow."""
+        try:
+            return sorted({tf.provider.name for tf in
+                           self.client.get_providers(
+                               o.Ref(id=flow_id, ref_type=o.RefType.Flow))
+                           if tf.provider is not None and tf.provider.name})
+        except Exception:
+            return []
 
     def set_bridge_conversion(self, process_id: str, unit_name: str,
                               provider_amount: float, provider_unit: str,

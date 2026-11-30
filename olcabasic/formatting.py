@@ -5,6 +5,7 @@ Handles result tables, search results, and general terminal output.
 Uses only built-in Python — no external dependencies.
 """
 
+import math
 import re
 from typing import Dict, List, Any, Optional
 import csv
@@ -62,23 +63,42 @@ def format_table(headers: List[str], rows: List[List[str]],
     return "\n".join(lines)
 
 
-def format_impacts(results: Dict) -> str:
-    """Format impact calculation results."""
-    impacts = results.get("impacts", [])
+def plain_number(value) -> str:
+    """A result as people read it: 159.02, 4.9665, 0.069876. Five
+    significant figures, and at least two decimals; scientific notation
+    only below 0.001 or from 1,000,000 up."""
+    if value is None:
+        return ""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return str(value)
+    if value == 0:
+        return "0"
+    size = abs(value)
+    if size < 0.001 or size >= 1e6:
+        return f"{value:.4e}"
+    decimals = max(2, 4 - math.floor(math.log10(size)))
+    return f"{value:.{decimals}f}"
+
+
+def _only(impacts: List[Dict], shown) -> List[Dict]:
+    """The impact rows CATEGORY asked for, in its order; all of them
+    without CATEGORY."""
+    if not shown:
+        return impacts
+    by_name = {i.get("category"): i for i in impacts}
+    return [by_name[n] for n in shown if n in by_name]
+
+
+def format_impacts(results: Dict, shown=None) -> str:
+    """Format impact calculation results. SHOWN, the categories CATEGORY
+    names, limits the rows; the result keeps every category."""
+    impacts = _only(results.get("impacts", []), shown)
     if not impacts:
         return "  No impact results."
 
     headers = ["Impact Category", "Amount", "Unit"]
-    rows = []
-    for imp in impacts:
-        amt = imp.get("amount", 0)
-        amt_str = f"{amt:.4e}" if abs(amt) > 1e6 or (
-            abs(amt) < 0.01 and amt != 0) else f"{amt:.6f}"
-        rows.append([
-            imp.get("category", "?"),
-            amt_str,
-            imp.get("unit", ""),
-        ])
+    rows = [[imp.get("category", "?"), plain_number(imp.get("amount", 0)),
+             imp.get("unit", "")] for imp in impacts]
 
     lines = [
         f"  System: {results.get('system', '?')}",
@@ -89,14 +109,15 @@ def format_impacts(results: Dict) -> str:
     return "\n".join(lines)
 
 
-def format_scenarios(results: Dict) -> str:
-    """Format scenario comparison results."""
+def format_scenarios(results: Dict, shown=None) -> str:
+    """Format scenario comparison results, one column per scenario.
+    SHOWN limits the rows to the categories CATEGORY names."""
     scenario_results = results.get("results", {})
     if not scenario_results:
         return "  No scenario results."
 
     scenario_names = list(scenario_results.keys())
-    first = scenario_results[scenario_names[0]]
+    first = _only(scenario_results[scenario_names[0]], shown)
 
     headers = ["Impact Category"] + scenario_names
     rows = []
@@ -105,16 +126,9 @@ def format_scenarios(results: Dict) -> str:
         cat_id = imp.get("category_id", "")
         row = [cat_name]
         for sname in scenario_names:
-            s_impacts = scenario_results[sname]
-            val = None
-            for si in s_impacts:
-                if si.get("category_id") == cat_id:
-                    val = si.get("amount", 0)
-                    break
-            if val is not None:
-                row.append(f"{val:.4e}" if abs(val) > 1e6 else f"{val:.6f}")
-            else:
-                row.append("N/A")
+            val = next((si.get("amount", 0) for si in scenario_results[sname]
+                        if si.get("category_id") == cat_id), None)
+            row.append("N/A" if val is None else plain_number(val))
         rows.append(row)
 
     lines = [
@@ -122,7 +136,8 @@ def format_scenarios(results: Dict) -> str:
         f"  Method: {results.get('method', '?')}",
         f"  Scenarios: {len(scenario_names)}",
         "",
-        format_table(headers, rows, max_widths=[40] + [18] * len(scenario_names)),
+        format_table(headers, rows,
+                     max_widths=[40] + [18] * len(scenario_names)),
     ]
 
     if results.get("warning"):
@@ -131,49 +146,83 @@ def format_scenarios(results: Dict) -> str:
     return "\n".join(lines)
 
 
-def format_sensitivity(results: Dict) -> str:
-    """Format sensitivity analysis results."""
+def _change(value: float, base: float) -> str:
+    if abs(base) <= 1e-30:
+        return ""
+    return _pct((value - base) / base * 100)
+
+
+def format_sensitivity(results: Dict, shown=None) -> str:
+    """Format sensitivity analysis results.
+
+    With CATEGORY (SHOWN), one table per category with one row per
+    parameter, largest effect first, so the table stays narrow however
+    many parameters are varied. Without it, every category, one column
+    pair per parameter. Numbers are plain decimals; SAVE keeps full
+    precision."""
     baseline = results.get("baseline", {})
     sensitivity = results.get("sensitivity", {})
     variation = results.get("variation_pct", 20)
-
     if not baseline or not sensitivity:
         return "  No sensitivity results."
-
     param_names = results.get("tested", [])
-    headers = ["Impact Category", "Baseline"]
-    for p in param_names:
-        headers.append(f"{p} -{variation}%")
-        headers.append(f"{p} +{variation}%")
-
-    rows = []
-    for cat_name, cat_data in baseline.items():
-        base_amt = cat_data.get("amount", 0)
-        row = [cat_name, f"{base_amt:.4e}"]
-        for p in param_names:
-            p_data = sensitivity.get(p, {})
-            minus_val = p_data.get("minus", {}).get(cat_name, 0)
-            plus_val = p_data.get("plus", {}).get(cat_name, 0)
-
-            # Calculate percentage change
-            if abs(base_amt) > 1e-30:
-                minus_pct = ((minus_val - base_amt) / base_amt) * 100
-                plus_pct = ((plus_val - base_amt) / base_amt) * 100
-                row.append(f"{minus_val:.4e} ({_pct(minus_pct)})")
-                row.append(f"{plus_val:.4e} ({_pct(plus_pct)})")
-            else:
-                row.append(f"{minus_val:.4e}")
-                row.append(f"{plus_val:.4e}")
-        rows.append(row)
+    var = f"{variation:g}%"
 
     lines = [
         f"  System: {results.get('system', '?')}",
         f"  Method: {results.get('method', '?')}",
-        f"  Variation: +/-{variation}%",
-        f"  Parameters tested: {', '.join(param_names)}",
-        "",
-        format_table(headers, rows),
     ]
+    if shown:
+        for cat_name in shown:
+            cat = baseline.get(cat_name)
+            if cat is None:
+                continue
+            base = cat.get("amount", 0)
+            unit = cat.get("unit", "") or ""
+            rows = []
+            for p in param_names:
+                p_data = sensitivity.get(p, {})
+                minus = p_data.get("minus", {}).get(cat_name, base)
+                plus = p_data.get("plus", {}).get(cat_name, base)
+                effect = max(abs(minus - base), abs(plus - base))
+                rows.append((effect, [p, plain_number(minus),
+                                      _change(minus, base),
+                                      plain_number(plus),
+                                      _change(plus, base)]))
+            rows.sort(key=lambda r: -r[0])
+            lines += [
+                "",
+                f"  Sensitivity +/-{var} of {cat_name}"
+                + (f" ({unit})" if unit else "")
+                + f". Baseline {plain_number(base)}",
+                "",
+                format_table(["Parameter", f"-{var}", "Change",
+                              f"+{var}", "Change"],
+                             [r for _, r in rows],
+                             max_widths=[40, 14, 9, 14, 9]),
+            ]
+    else:
+        headers = ["Impact Category", "Baseline"]
+        for p in param_names:
+            headers += [f"{p} -{var}", f"{p} +{var}"]
+        rows = []
+        for cat_name, cat_data in baseline.items():
+            base = cat_data.get("amount", 0)
+            row = [cat_name, plain_number(base)]
+            for p in param_names:
+                p_data = sensitivity.get(p, {})
+                for side in ("minus", "plus"):
+                    v = p_data.get(side, {}).get(cat_name, 0)
+                    change = _change(v, base)
+                    row.append(f"{plain_number(v)} ({change})" if change
+                               else plain_number(v))
+            rows.append(row)
+        lines += [
+            f"  Variation: +/-{var}",
+            f"  Parameters tested: {', '.join(param_names)}",
+            "",
+            format_table(headers, rows),
+        ]
 
     if results.get("missing"):
         lines.append(

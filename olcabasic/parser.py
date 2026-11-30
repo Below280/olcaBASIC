@@ -930,7 +930,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             self.skip_newlines()
             if (self.at_keyword("FOLDER", "PROVIDER", "WASTE", "DATA",
                                 "LOCATION", "PROPERTY", "INPUT", "OUTPUT",
-                                "LET")
+                                "LET", "FLOW")
                     or self.at_word("ELECTRICITY", "COUNTRY", "REGION",
                                     "ENERGY", "RATING")
                     or self.at_end_of("BRIDGE")):
@@ -954,6 +954,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                         is_waste = True
                     elif self.match_keyword("PROPERTY"):
                         extra["flow_property"] = self.parse_string_or_expr()
+                    elif self.match_keyword("FLOW"):
+                        extra["bridge_flow"] = self.parse_string_or_expr()
                     elif self.at_keyword("LET"):
                         extra.setdefault("local_params", []).append(
                             self.parse_let(self.current_line()))
@@ -1007,8 +1009,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                     else:
                         raise ParseError(
                             f"'{self.peek().value}' is not allowed inside "
-                            f"BRIDGE (expected FOLDER, PROVIDER, PROPERTY, "
-                            f"INPUT, OUTPUT, LET, WASTE, DATA, "
+                            f"BRIDGE (expected FOLDER, PROVIDER, FLOW, "
+                            f"PROPERTY, INPUT, OUTPUT, LET, WASTE, DATA, "
                             f"RATING, ELECTRICITY, COUNTRY, REGION, ENERGY "
                             f"SOURCE, LOCATION BASED PROVIDER or END BRIDGE)",
                             self.current_line())
@@ -1407,6 +1409,16 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             defaulted=self._defaulted(LINKING=linking_given,
                                       TARGET=target_amount is not None))
 
+    def parse_category_list(self) -> List[Expr]:
+        """CATEGORY "a" or CATEGORIES "a", "b": the impact categories a
+        command prints. Either word takes one name or several."""
+        self.advance()   # CATEGORY or CATEGORIES
+        names = [self.parse_string_or_expr()]
+        while self.peek().type == TokenType.COMMA:
+            self.advance()
+            names.append(self.parse_string_or_expr())
+        return names
+
     def parse_contribution(self, line: int) -> ContributionStmt:
         self.advance()  # consume CONTRIBUTION
         system = self.parse_string_or_expr()
@@ -1533,8 +1545,12 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         if self.peek().type == TokenType.PERCENT:
             self.advance()
 
-        if self.match_keyword("ALLOCATE"):
-            allocation = self.parse_allocation()
+        categories = []
+        while self.at_word("ALLOCATE", "CATEGORY", "CATEGORIES"):
+            if self.match_keyword("ALLOCATE"):
+                allocation = self.parse_allocation()
+            else:
+                categories += self.parse_category_list()
 
         self.expect_newline()
         self.skip_newlines()
@@ -1572,13 +1588,15 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             elif kw == "SAVE":
                 self.advance()
                 save_to = self.parse_string_or_expr()
+            elif self.at_word("CATEGORY", "CATEGORIES"):
+                categories += self.parse_category_list()
             elif self.peek().type in (TokenType.COMMENT, TokenType.NEWLINE):
                 self.advance()
                 continue
             else:
                 raise ParseError(
                     f"'{self.peek().value}' is not allowed inside "
-                    f"SENSITIVITY (expected VARY, FROM, SAVE or "
+                    f"SENSITIVITY (expected VARY, FROM, SAVE, CATEGORY or "
                     f"END SENSITIVITY)", self.current_line())
             self.expect_newline()
             self.skip_newlines()
@@ -1597,7 +1615,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             line=line, system=system, method=method,
             variation_pct=variation, parameters=parameters,
             from_csv=from_csv, save_to=save_to, allocation=allocation,
-            parameter_lines=parameter_lines,
+            parameter_lines=parameter_lines, categories=categories,
             defaulted=self._defaulted(ALLOCATE=allocation))
 
     def parse_run(self, line: int) -> Statement:
@@ -1614,10 +1632,13 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             from_csv = None
             save_to = None
             from_system = False
+            categories = []
 
             while True:
                 if self.match_keyword("ALLOCATE"):
                     allocation = self.parse_allocation()
+                elif self.at_word("CATEGORY", "CATEGORIES"):
+                    categories += self.parse_category_list()
                 elif (self.at_keyword("FROM")
                       and self.peek_at(1).upper() == "SYSTEM"):
                     self.advance()
@@ -1631,6 +1652,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                 return RunScenariosStmt(
                     line=line, system=system, method=method,
                     allocation=allocation, from_system=True,
+                    categories=categories,
                     defaulted=self._defaulted(ALLOCATE=allocation))
             self.skip_newlines()
 
@@ -1664,7 +1686,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             return RunScenariosStmt(
                 line=line, system=system, method=method,
                 from_csv=from_csv, save_to=save_to,
-                allocation=allocation,
+                allocation=allocation, categories=categories,
                 defaulted=self._defaulted(ALLOCATE=allocation))
 
         # RUN on its own: the program in memory (LOAD puts one there)
@@ -1755,6 +1777,11 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
     def parse_delete(self, line: int) -> DeleteStmt:
         self.advance()  # consume DELETE
         entity_type = ""
+        if self.at_word("FOLDER"):
+            self.advance()
+            ref = self.parse_string_or_expr()
+            self.expect_newline()
+            return DeleteStmt(line=line, entity_type="FOLDER", ref=ref)
         etype, _n = self.peek_entity_type()
         if etype is not None and etype not in ("PROCESS", "SYSTEM", "FLOW"):
             return self.parse_entity_delete(line)

@@ -1354,6 +1354,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             provider_flow_id, stmt.is_waste,
             flow_property=(self._eval_str(stmt.flow_property)
                            if stmt.flow_property is not None else None),
+            flow_name=(self._eval_str(stmt.bridge_flow)
+                       if stmt.bridge_flow is not None else None),
             **conversion)
         self._emit("create_bridge", result)
 
@@ -1376,6 +1378,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             if done.get("changed"):
                 status = "exists, its conversion updated"
         self.out.write(f"  Bridge {status}: {name} ({stmt.unit})")
+        if stmt.bridge_flow is not None:
+            self.out.write(f"    Its flow: {result.get('flow_name')}, which "
+                           f"other bridges and processes can make too")
         if conversion:
             ours = conversion["own_formula"] or _formula_number(
                 conversion["own_amount"])
@@ -1426,6 +1431,24 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 self.out.write("  Declarations on the bridge updated.")
         if epd is not None:
             epd._reset_progress()
+
+    def _shared_flow_note(self, details: Dict) -> str:
+        """For a bridge whose flow other processes make too: 'Its flow is
+        shared with: ...'."""
+        from .background import is_bridge
+        if not is_bridge(details.get("name", ""),
+                         details.get("category", "") or ""):
+            return ""
+        own = next((x for x in details.get("exchanges", [])
+                    if x.get("is_qref") and x.get("flow_id")), None)
+        if own is None:
+            return ""
+        others = [n for n in self.bridge.providers_of(own["flow_id"])
+                  if n != details.get("name")]
+        if not others:
+            return ""
+        return (f"  Its flow, {own['flow']}, is shared with: "
+                f"{', '.join(others)}")
 
     def _bridge_conversion(self, stmt: BridgeStmt) -> Dict:
         """The conversion a BRIDGE block states, as keyword arguments for
@@ -2828,8 +2851,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                             method=method, allocation=stmt.allocation)
         self._defaults(stmt)
 
+        shown = self._shown_categories(stmt.categories, method, stmt.line)
         if stmt.from_system:
-            self._run_stored_scenarios(stmt, system, method)
+            self._run_stored_scenarios(stmt, system, method, shown)
             return
 
         if stmt.from_csv:
@@ -2856,7 +2880,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             raise BasicError(result["error"], stmt.line)
 
         self.runtime.store_results(result, "scenarios")
-        self.out.write(format_scenarios(result))
+        self.out.write(format_scenarios(result, shown))
 
         # Clear accumulated scenarios after running
         self.runtime.scenarios.clear()
@@ -2868,6 +2892,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self._require_valid(system, stmt.line, "SENSITIVITY",
                             method=method, allocation=stmt.allocation)
         self._defaults(stmt)
+        shown = self._shown_categories(stmt.categories, method, stmt.line)
 
         if stmt.from_csv:
             csv_path = self._eval_str(stmt.from_csv)
@@ -2895,7 +2920,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             raise BasicError(result["error"], stmt.line)
 
         self.runtime.store_results(result, "sensitivity")
-        self.out.write(format_sensitivity(result))
+        self.out.write(format_sensitivity(result, shown))
 
     def _exec_validate(self, stmt: ValidateStmt):
         self._require_bridge(stmt.line)
@@ -3024,6 +3049,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             raise BasicError("Say what to delete.", stmt.line,
                              hint='DELETE PROCESS "name", DELETE SYSTEM '
                                   '"name" or DELETE FLOW "name"')
+        if stmt.entity_type == "FOLDER":
+            self._delete_folder(ref, stmt.line)
+            return
         etype = stmt.entity_type.lower()
         if etype == "system":
             etype = "product_system"
@@ -3117,6 +3145,50 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if etype == "product_system":
             self._forget_validation(target["id"])
             self._system_rebuilt(target["id"])     # gone: no longer stale
+        self.bridge.refresh_caches()
+
+    def _delete_folder(self, path: str, line: int):
+        """DELETE FOLDER "path": the folder and the empty folders inside
+        it, in every tree that has one (processes, flows, ...), when
+        nothing is left in them."""
+        if is_background_folder(path):
+            raise BasicError(
+                f"'{path}' is a folder of background data, and olcaBASIC "
+                f"does not change background data.", line,
+                hint=BACKGROUND_HINT)
+        found = self.bridge.folder_contents(path)
+        if "error" in found:
+            raise BasicError(found["error"], line)
+        if not found["folders"]:
+            self.out.write(f"  Not found: folder {path} (nothing to delete)")
+            return
+        if found["inside"]:
+            shown = found["inside"][:8]
+            more = len(found["inside"]) - len(shown)
+            raise BasicError(
+                f"The folder '{path}' still holds "
+                f"{len(found['inside'])} thing"
+                f"{'s' if len(found['inside']) != 1 else ''}, so it was not "
+                f"deleted: " + "; ".join(shown)
+                + (f"; and {more} more" if more > 0 else "") + ".", line,
+                hint="Delete or move them first (CAT shows a folder).")
+        trees = sorted({f["type"] for f in found["folders"]})
+        if not self.runtime.confirm_delete:
+            confirm = self._ask(
+                f"  Delete folder '{path}' ({len(found['folders'])} empty "
+                f"folder{'s' if len(found['folders']) != 1 else ''}, in the "
+                f"{', '.join(trees)} tree{'s' if len(trees) != 1 else ''})? "
+                f"(yes/no) ", line,
+                'Put CONFIRM DELETE ON before the DELETE line.')
+            if confirm.lower() not in ("yes", "y"):
+                self.out.write("  Cancelled.")
+                return
+        result = self.bridge.delete_folders(found["folders"])
+        self._emit("delete_folders", result)
+        if "error" in result:
+            raise BasicError(result["error"], line)
+        for f in result["deleted"]:
+            self.out.write(f"  Deleted {f['type']} folder: {f['path']}")
         self.bridge.refresh_caches()
 
     def _exec_find(self, stmt: FindStmt):
@@ -3825,6 +3897,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 self._show_process_fields(proc["process_id"], sub, stmt.line)
             elif not sub:
                 self.out.write(format_process_details(result))
+                shared = self._shared_flow_note(result)
+                if shared:
+                    self.out.write(shared)
                 extra = self.bridge.get_process_fields(proc["process_id"])
                 summary = ("" if "error" in extra
                            else process_extras_summary(extra))

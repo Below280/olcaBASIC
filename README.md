@@ -778,7 +778,7 @@ PRINT DQ SYSTEMS
 | `SYSTEM` / `MAKE SYSTEM` | olcaBASIC | Create the product system for a process |
 | `LINK` | olcaBASIC | Add the source's product as an input of the target |
 | `MOVE` | olcaBASIC | Move an entity of any type to another folder |
-| `DELETE` | olcaBASIC | Delete an entity of any type that nothing else uses |
+| `DELETE` | olcaBASIC | Delete an entity of any type that nothing else uses, or an empty folder |
 | `CONFIRM DELETE` | olcaBASIC | Let a program delete without being asked each time |
 
 ```basic
@@ -828,6 +828,7 @@ MAKE FLOW "name", unit FROM NATURE
 BRIDGE "BRIDGE | name | unit", unit [WASTE]
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
+  [FLOW "name of the bridge flow"]
   [LET name = value]
   [INPUT amount unit]            (OUTPUT for a WASTE bridge)
   [OUTPUT amount]                (INPUT for a WASTE bridge)
@@ -1051,6 +1052,7 @@ CALCULATE "system" USING "method"
   [WITH COSTS] [WITH REGIONALISATION]
   [NW SET "name"] [PARAMETER SET "name"]
   [IGNORE FACTORS "flow"]
+  [CATEGORY "name" | CATEGORIES "name", "name"]
   [AS name]
 CONTRIBUTION "system" USING "method" [TOP n] [ALLOCATE method]
   [CATEGORIES "category", "category"]
@@ -1133,6 +1135,7 @@ SCENARIO "name"
   LET parameter = value
 END SCENARIO
 RUN SCENARIOS ON "system" USING "method" [ALLOCATE method]
+    [CATEGORY "name" | CATEGORIES "name", "name"]
   [FROM CSV "scenarios.csv"]
   [SAVE "results.csv"]
 END RUN
@@ -1151,6 +1154,7 @@ MAKE PROJECT "name" [FOLDER "path"]
 END PROJECT
 CALCULATE PROJECT "name"
 SENSITIVITY ON "system" USING "method" BY n% [ALLOCATE method]
+    [CATEGORY "name" | CATEGORIES "name", "name"]
   VARY parameter [, parameter]
   [FROM "parameters.csv"]
   [SAVE "results.csv"]

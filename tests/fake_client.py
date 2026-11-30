@@ -916,6 +916,7 @@ class FakeClient:
 
     def __init__(self):
         self.store: Dict[str, Dict[str, object]] = {t: {} for t in self.TYPES}
+        self.folders: Dict[str, str] = {}   # Category id -> folder name
         self.direct_impacts: Dict[str, Dict[str, float]] = {}
         self.unit_by_id: Dict[str, o.Unit] = {}
         self.calls: List[tuple] = []          # every client call, for tests
@@ -1061,6 +1062,7 @@ class FakeClient:
             return None               # what openLCA does: the save is refused
         stored = copy.deepcopy(entity)
         self._settle_category(stored)
+        self._add_folders(stored)
         if isinstance(stored, o.ImpactMethod) and self.drops_method_source:
             stored.source = None      # what openLCA 2.6 does
         if isinstance(stored, o.SocialIndicator) and not stored.activity_quantity:
@@ -1070,6 +1072,32 @@ class FakeClient:
                 self.unit_by_id[u.id] = u
         self.store.setdefault(type(stored).__name__, {})[stored.id] = stored
         return self._descriptor(stored)
+
+    # openLCA's model types, as its folders (Category) are keyed
+    MODEL_TYPES = {
+        "Process": "process", "Flow": "flow",
+        "ProductSystem": "product_system", "ImpactMethod": "impact_method",
+        "ImpactCategory": "impact_category", "Parameter": "parameter",
+        "Actor": "actor", "Source": "source", "UnitGroup": "unit_group",
+        "FlowProperty": "flow_property", "Currency": "currency",
+        "Location": "location", "SocialIndicator": "social_indicator",
+        "DQSystem": "dq_system", "Project": "project", "Result": "result",
+        "Epd": "epd"}
+
+    def _add_folders(self, stored):
+        """openLCA keeps a folder (a Category) for each level of an
+        entity's category, and keeps it when the entity is deleted. Its
+        id is KeyGen of 'type/path' in lower case."""
+        from olcabasic.engine.locations import key_of
+        kind = self.MODEL_TYPES.get(type(stored).__name__)
+        category = getattr(stored, "category", None)
+        if not kind or not category:
+            return
+        parts = category.split("/")
+        for n in range(1, len(parts) + 1):
+            path = "/".join(parts[:n])
+            self.folders.setdefault(key_of(f"{kind}/{path.lower()}"),
+                                    parts[n - 1])
 
     def _settle_category(self, stored):
         """openLCA matches folder names whatever their case, and keeps
@@ -1296,6 +1324,17 @@ class FakeClient:
                 return None, "400: No `path` given"
             self.exports.append(params)
             return "ok", None
+        if (method == "data/get/descriptors" and params
+                and params.get("@type") == "Category"):
+            return [{"@type": "Category", "@id": i, "name": n}
+                    for i, n in self.folders.items()], None
+        if (method == "data/delete" and params
+                and params.get("@type") == "Category"):
+            name = self.folders.pop(params.get("@id"), None)
+            if name is None:
+                return None, "404: not found"
+            return {"@type": "Category", "@id": params["@id"],
+                    "name": name}, None
         if method == "data/get/usage":
             if not params:
                 return None, "-32602: Invalid parameters"

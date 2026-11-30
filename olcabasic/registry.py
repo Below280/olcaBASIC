@@ -447,6 +447,7 @@ MAKE FLOW "name", unit FROM NATURE''',
         syntax='''BRIDGE "BRIDGE | name | unit", unit [WASTE]
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
+  [FLOW "name of the bridge flow"]
   [LET name = value]
   [INPUT amount unit]            (OUTPUT for a WASTE bridge)
   [OUTPUT amount]                (INPUT for a WASTE bridge)
@@ -486,6 +487,17 @@ END BRIDGE''',
               "in the block is a parameter of the bridge, and an amount "
               "that uses one keeps its formula in openLCA. SHOW PROCESS "
               "shows the conversion.\n"
+              "FLOW names the bridge's own flow, so several bridges make one "
+              "flow and a process can take it from any of them: the grid "
+              "and solar bridges and the switch that chooses between them "
+              "all make 'BRIDGE | Electricity | MJ'. A flow of that name "
+              "is used if there is one (it must have the bridge's unit) "
+              "and made if not; the bridge process keeps its own name. A "
+              "switch process makes the same flow with OUTPUT MAKE FLOW "
+              "\"BRIDGE | Electricity | MJ\", 1, MJ, PRODUCT, from any "
+              "folder: a flow named BRIDGE | ... is one flow wherever it is "
+              "asked for. SHOW PROCESS on a bridge names the others that "
+              "make its flow. A bridge keeps the flow it was made with.\n"
               "A converting bridge's flow is measured in its own unit's "
               "flow property (Item(s): Number of items). Without INPUT the "
               "bridge is 1:1 and its flow is measured in the provider "
@@ -576,9 +588,13 @@ END SYSTEM''',
     Command(
         name="DELETE", topic="BUILD",
         usage='DELETE <type> "name or uuid" [CONFIRM]',
-        summary="Delete an entity of any type that nothing else uses",
-        example='CONFIRM DELETE ON\nDELETE SYSTEM "Concrete block"\nDELETE PROCESS "Concrete block"\nDELETE FLOW "Concrete block"',
-        notes="Deleting cannot be undone. In the terminal olcaBASIC asks "
+        summary="Delete an entity of any type that nothing else uses, or an empty folder",
+        example='CONFIRM DELETE ON\nDELETE SYSTEM "Concrete block"\nDELETE PROCESS "Concrete block"\nDELETE FLOW "Concrete block"\nDELETE FOLDER "00: olcaBASIC practice"',
+        notes="DELETE FOLDER \"path\" deletes the folder and the empty "
+              "folders inside it, in every tree that has a folder with that "
+              "path (processes, flows, systems, ...). Anything still in "
+              "them stops it, named. Background folders are refused.\n"
+              "Deleting cannot be undone. In the terminal olcaBASIC asks "
               "first; a program must say CONFIRM DELETE ON. A name that "
               "matches several entries is refused: use the UUID.\n"
               "DELETE FLOW first reads every process to check that nothing "
@@ -1056,11 +1072,19 @@ END EDIT''',
   [WITH COSTS] [WITH REGIONALISATION]
   [NW SET "name"] [PARAMETER SET "name"]
   [IGNORE FACTORS "flow"]
+  [CATEGORY "name" | CATEGORIES "name", "name"]
   [AS name]''',
         example='CALCULATE "Concrete block" USING "EF v3.1"\n'
                 'CALCULATE "Concrete block" USING "EF v3.1" AMOUNT 2 m3 '
-                'WITH COSTS AS doubled',
-        notes="USING is required: there is no default method. ALLOCATE "
+                'WITH COSTS AS doubled\n'
+                'CALCULATE "Concrete block" USING "IPCC" CATEGORY "AR6-100"',
+        notes="CATEGORY (or CATEGORIES, with several names) prints only "
+              "those impact categories, in that order; the open result "
+              "keeps every one, so RESULT and SAVE work as without it. A "
+              "name the method does not have is refused before anything "
+              "is calculated, with the names close to it. The same "
+              "CATEGORY works on RUN SCENARIOS and SENSITIVITY.\n"
+              "USING is required: there is no default method. ALLOCATE "
               "takes AS_DEFINED (the default), PHYSICAL, ECONOMIC, CAUSAL "
               "or NONE.\n"
               "The result stays open in openLCA as the current result, so "
@@ -1356,12 +1380,15 @@ END SCENARIO''',
         usage='RUN SCENARIOS ON "system" USING "method"',
         summary="Calculate every scenario defined so far",
         syntax='''RUN SCENARIOS ON "system" USING "method" [ALLOCATE method]
+    [CATEGORY "name" | CATEGORIES "name", "name"]
   [FROM CSV "scenarios.csv"]
   [SAVE "results.csv"]
 END RUN
 RUN SCENARIOS ON "system" USING "method" FROM SYSTEM''',
         example='RUN SCENARIOS ON "Concrete block" USING "EF v3.1"',
-        notes="FROM SYSTEM runs the parameter sets stored on the product "
+        notes="CATEGORY prints only the categories it names (the stored "
+              "results keep them all), as on CALCULATE.\n"
+              "FROM SYSTEM runs the parameter sets stored on the product "
               "system (SYSTEM ... PARAMETER SET, EDIT SYSTEM).\n"
               "With FROM CSV the scenarios come from a file whose first "
               "column is Parameter and whose other columns are scenarios. "
@@ -1417,15 +1444,28 @@ END PROJECT''',
         usage='SENSITIVITY ON "system" USING "method" BY n% ... END SENSITIVITY',
         summary="Vary parameters up and down by a percentage, one at a time",
         syntax='''SENSITIVITY ON "system" USING "method" BY n% [ALLOCATE method]
+    [CATEGORY "name" | CATEGORIES "name", "name"]
   VARY parameter [, parameter]
   [FROM "parameters.csv"]
   [SAVE "results.csv"]
 END SENSITIVITY''',
         example='''SENSITIVITY ON "Concrete block" USING "EF v3.1" BY 10%
   VARY cement_mass
+END SENSITIVITY
+
+SENSITIVITY ON "Production of composite part" USING "IPCC" BY 20% CATEGORY "AR6-100"
+  VARY composite_part_electricity, composite_part_carbon_fibre
 END SENSITIVITY''',
         notes="BY is required: there is no default range. So is at least "
-              "one VARY line or a FROM file.",
+              "one VARY line or a FROM file.\n"
+              "With CATEGORY, each category it names gets a table with one "
+              "row per parameter: the result at -n% and +n%, and the "
+              "change from the baseline, largest effect first, so the "
+              "top row is the parameter that matters most. Without it, "
+              "every category, with a pair of columns per parameter. "
+              "Numbers are plain decimals (scientific notation only below "
+              "0.001 or from 1,000,000 up); SAVE keeps full precision and "
+              "every category.",
         statements=("SensitivityStmt",)),
 
     # ── CHECK ────────────────────────────────────────────────

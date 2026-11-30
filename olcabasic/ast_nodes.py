@@ -197,6 +197,7 @@ class BridgeStmt(Statement):
     provider_unit: str = ""
     own_amount: Expr = None
     local_params: List = field(default_factory=list)   # LET in the block
+    bridge_flow: Expr = None   # FLOW "name": a flow several bridges share
 
 
 # ── Process ──────────────────────────────────────────────
@@ -307,6 +308,7 @@ class CalculateStmt(Statement):
     parameter_set: Expr = None
     ignore_factors: List[Expr] = field(default_factory=list)
     result_name: str = ""     # AS name: keep open under this name
+    categories: List[Expr] = field(default_factory=list)  # CATEGORY: shown
 
 
 @dataclass
@@ -381,6 +383,7 @@ class RunScenariosStmt(Statement):
     save_to: Expr = None
     allocation: str = ""
     from_system: bool = False   # FROM SYSTEM: the stored parameter sets
+    categories: List[Expr] = field(default_factory=list)  # CATEGORY: shown
 
 
 # ── Sensitivity ──────────────────────────────────────────
@@ -396,6 +399,7 @@ class SensitivityStmt(Statement):
     save_to: Expr = None
     allocation: str = ""
     parameter_lines: List[int] = field(default_factory=list)  # one per VARY name
+    categories: List[Expr] = field(default_factory=list)  # CATEGORY: shown
 
 
 # ── Audit / validation ──────────────────────────────────
