@@ -53,6 +53,11 @@ A bridge is now recognised by any of the conventions in use: `BRIDGE | ...`, a n
 - `RUN SCENARIOS ... FROM SYSTEM` runs the baseline parameter set first, then the others as stored.
 - `SENSITIVITY` with `CATEGORY` prints one table per category with one row per parameter (the result at -n% and +n% and the change), largest effect first, so it stays narrow however many parameters are varied and the top row answers 'which input matters most?'. Without `CATEGORY` it is the table it was, in plain decimals.
 
+## Running a program file
+
+- `python -m olcabasic run file.baslca` prints an error with its line and its hint ('what to type'), as the terminal and the MCP do. It printed the message alone, so a refused `BRIDGE` showed what was wrong and not how to fix it.
+- A program file with a parse error exits with code 1, as one with any other error does. It exited with 0.
+
 ## Bridges that share a flow, and deleting folders
 
 - `FLOW "name"` in a `BRIDGE` block names the bridge's own flow, so several bridges make one flow and a process can take it from any of them, as in the Day 2 course model: the grid bridge, the solar bridge and `electricity_switch` all make one electricity flow, and the main process's provider can be changed to the switch. A flow of that name is used if there is one (it must have the bridge's unit, or the error lists its units) and made if not. The bridge process keeps its own name, so each says which provider it links to. Without `FLOW` nothing changes. A bridge keeps the flow it was made with; asking for another is refused.

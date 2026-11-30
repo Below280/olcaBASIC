@@ -101,9 +101,11 @@ def main():
             print(e.message)
             sys.exit(1)
         try:
-            interpreter.run_program(source, filename=args.file)
+            if interpreter.run_program(source, filename=args.file) is False:
+                sys.exit(1)
         except BasicError as e:
-            print(f"Error: {e.message}")
+            # the line and the hint as well: the hint says what to type
+            print(f"Error: {e}")
             sys.exit(1)
         except Exception as e:
             print(f"Error: {e}")

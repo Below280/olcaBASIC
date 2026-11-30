@@ -284,7 +284,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             statements = parse(source)
         except ParseError as e:
             self.out.write(f"Parse error: {e}")
-            return
+            return False     # so a program run from a file exits with 1
 
         self._stop_requested = False
         try:
