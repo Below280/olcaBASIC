@@ -1,6 +1,6 @@
 # olcaBASIC 0.4.1
 
-Fixes from the first days of 0.4.0 in use: a bug report from rebuilding the Below280 course models on the new FLCAC (25/11/2026), and an assistant working on an ecoinvent 3.9.1 database (24/11/2026).
+Released 01/12/2026. Fixes from the first week of 0.4.0 in use: bug reports from rebuilding the Below280 course models on the new FLCAC and from testing the Day 4 course on it (25 to 30/11/2026), and from an assistant working on an ecoinvent 3.9.1 database (24/11/2026).
 
 ## olcaBASIC uses openLCA's maths (changes programs)
 
