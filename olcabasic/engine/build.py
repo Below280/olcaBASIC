@@ -1067,8 +1067,17 @@ class BuildMixin:
         blockers, systems = [], []
 
         # product systems: those of the folder's processes go; another
-        # that holds one of them stops it
+        # that holds one of them stops it. Only systems in the folder, or
+        # named after one of its processes (as SYSTEM names them), are
+        # read: a system elsewhere can hold one of the folder's processes
+        # only through a process outside the folder that links to it,
+        # and the processes outside are all read below. (The course's
+        # composite system holds 1,426 processes, and reading it was
+        # most of the time this took.)
+        p_names = {d["name"] for d in mine_p}
         for d in self.client.get_descriptors(o.ProductSystem):
+            if not inside(d) and d.name not in p_names:
+                continue
             sysm = self.client.get(o.ProductSystem, d.id)
             if sysm is None:
                 continue
