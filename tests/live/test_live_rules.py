@@ -42,7 +42,7 @@ END PROCESS
 
 
 REBUILD = (f'CLOSE RESULT ALL\nCONFIRM DELETE ON\nDELETE SYSTEM "{NAME}"\n'
-           f'SYSTEM "{NAME}"\n')
+           f'MAKE SYSTEM "{NAME}"\n')
 
 
 @pytest.fixture(scope="module")
@@ -60,11 +60,11 @@ def model(runner, baseline):
         runner.run('DATABASE FAMILY "ecoinvent"')
     head = f'''SET PROCESS FOLDER "{FOLDER}"
 SET FLOW FOLDER "{FOLDER}"
-BRIDGE "{BRIDGE_SHORT}", kWh
+MAKE BRIDGE "{BRIDGE_SHORT}", kWh
   PROVIDER "{name}" LOCATION "{location}"
 END BRIDGE
 '''
-    r = runner.session.run(head + block() + f'SYSTEM "{NAME}"\n'
+    r = runner.session.run(head + block() + f'MAKE SYSTEM "{NAME}"\n'
                            f'VALIDATE "{NAME}"\n')
     assert r.ok, f"{r.errors}\n{r.text}"
     yield {"method": method, "head": head}

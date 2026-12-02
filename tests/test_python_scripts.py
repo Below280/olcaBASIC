@@ -27,7 +27,7 @@ MAKE PROCESS "Part"
   INPUT USE PROCESS "{B_ELEC}", part_elec + part_end_of_life, kWh
   INPUT USE PROCESS "{B_STEEL}", part_steel * parts_per_year / 10000, kg
 END PROCESS
-SYSTEM "Part"
+MAKE SYSTEM "Part"
 '''
 
 
@@ -150,7 +150,7 @@ def test_unattended_input_without_a_default_stops(s):
 def test_from_list_picks_by_number_and_the_system_builds(s, client):
     r = s.run(WIDGET + 'DELETE SYSTEM "Widget"\nFIND PROCESS "Widget" TOP 5\n'
               'INPUT "Pick a process (number)", choice FROM LIST DEFAULT 1\n'
-              'SYSTEM choice\nPRINT choice')
+              'MAKE SYSTEM choice\nPRINT choice')
     assert r.ok, r.errors
     assert "so choice is the DEFAULT, 1 (Widget)." in r.text
     assert r.text.strip().endswith("Widget")

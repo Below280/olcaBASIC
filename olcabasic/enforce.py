@@ -167,7 +167,7 @@ class EnforcementMixin:
             f"{command} refused: '{desc.name}' failed VALIDATE {when} "
             f"({problems}).", line,
             hint=f"Fix the links, or DELETE SYSTEM \"{desc.name}\" and "
-                 f"SYSTEM \"{desc.name}\" again. Then VALIDATE "
+                 f"MAKE SYSTEM \"{desc.name}\" again. Then VALIDATE "
                  f"\"{desc.name}\" before calculating.")
 
     # ── defaults are stated, once ────────────────────────────

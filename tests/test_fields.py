@@ -201,7 +201,7 @@ MAKE PROCESS "Gadget"
   OUTPUT MAKE FLOW "Gadget", 1, kg, PRODUCT
   INPUT USE PROCESS "{B_STEEL}", 0.5, kg UNCERTAINTY UNIFORM 0.4, 0.6
 END PROCESS
-SYSTEM "Gadget"''')
+MAKE SYSTEM "Gadget"''')
     r = ok(session, f'MONTECARLO "Gadget" USING "{EF}" RUNS 200')
     stats = r.data[-1]["result"]["statistics"][FOSSIL]
     # 0.4 to 0.6 kg of steel at 2.0 per kg
@@ -218,7 +218,7 @@ MAKE PROCESS "Heat plant"
   OUTPUT USE PROCESS "{B_ELEC}", 0.1, kWh AVOIDED
   INPUT USE PROCESS "{B_STEEL}", 0.5, kg
 END PROCESS
-SYSTEM "Heat plant"
+MAKE SYSTEM "Heat plant"
 '''
 
 
@@ -267,7 +267,7 @@ MAKE PROCESS "Gadget"
   INPUT USE PROCESS "{B_ELEC}", 2, kWh COST 0.4 CURRENCY "GBP"
   INPUT USE PROCESS "{B_STEEL}", 0.5, kg COST 1.5 CURRENCY "Euro"
 END PROCESS
-SYSTEM "Gadget"
+MAKE SYSTEM "Gadget"
 '''
 
 
@@ -371,7 +371,7 @@ MAKE PROCESS "Sawmill"
     "Test chips", 0.1
   END ALLOCATION
 END PROCESS
-SYSTEM "Sawmill"
+MAKE SYSTEM "Sawmill"
 '''
 
 
@@ -757,7 +757,7 @@ END PROCESS''')["message"]
 # ── SHOW reads it all back ───────────────────────────────────
 
 def test_show_process_fields(session):
-    ok(session, COSTED.replace("SYSTEM \"Gadget\"", ""))
+    ok(session, COSTED.replace("MAKE SYSTEM \"Gadget\"", ""))
     ok(session, f'''
 EDIT PROCESS "Gadget"
   UPDATE INPUT "{B_STEEL}" UNCERTAINTY LOGNORMAL 0.5, 1.3 SITE "DE"
@@ -991,7 +991,7 @@ END EDIT''')
 
 def test_linking_options(session, client):
     ok(session, PLAIN + '''
-SYSTEM "Gadget"
+MAKE SYSTEM "Gadget"
   LINKING IGNORE_DEFAULTS
   PREFER SYSTEM PROCESSES
   CUTOFF 0.001
@@ -1004,14 +1004,14 @@ END SYSTEM''')
 
 
 def test_only_link_providers_is_only_defaults(session, client):
-    ok(session, PLAIN + 'SYSTEM "Gadget"\n  LINKING ONLY_LINK_PROVIDERS\nEND SYSTEM')
+    ok(session, PLAIN + 'MAKE SYSTEM "Gadget"\n  LINKING ONLY_LINK_PROVIDERS\nEND SYSTEM')
     assert client.linking_configs[-1].provider_linking == \
         o.ProviderLinking.ONLY_DEFAULTS
     assert client.linking_configs[-1].prefer_unit_processes is True
 
 
 def test_cutoff_is_a_fraction(session):
-    e = err(session, PLAIN + 'SYSTEM "Gadget"\n  CUTOFF 5\nEND SYSTEM')
+    e = err(session, PLAIN + 'MAKE SYSTEM "Gadget"\n  CUTOFF 5\nEND SYSTEM')
     assert "fraction from 0 to below 1" in e["message"]
 
 
@@ -1022,7 +1022,7 @@ MAKE PROCESS "Gadget"
   INPUT USE PROCESS "{B_ELEC}", 2, kWh
   INPUT USE PROCESS "{B_STEEL}", steel_kg, kg
 END PROCESS
-SYSTEM "Gadget"
+MAKE SYSTEM "Gadget"
   PARAMETER SET "Light" BASELINE
     steel_kg = 0.4
   END PARAMETER SET
@@ -1082,7 +1082,7 @@ def test_run_scenarios_from_system(session):
 
 
 def test_run_scenarios_from_system_needs_sets(session):
-    ok(session, PLAIN + 'SYSTEM "Gadget"')
+    ok(session, PLAIN + 'MAKE SYSTEM "Gadget"')
     e = err(session, f'RUN SCENARIOS ON "Gadget" USING "{EF}" FROM SYSTEM')
     assert "has no parameter sets stored on it" in e["message"]
 
@@ -1162,7 +1162,7 @@ MAKE PROCESS "Two grids"
   INPUT USE PROCESS "{B_ELEC}", 1, kWh
   INPUT USE PROCESS "{B_ELEC_DE}", 1, kWh
 END PROCESS
-SYSTEM "Two grids"''')
+MAKE SYSTEM "Two grids"''')
     e = err(session, f'''
 EDIT SYSTEM "Two grids"
   ANALYSIS GROUP "Power"
@@ -1173,7 +1173,7 @@ END EDIT''')
 
 
 def test_a_parameter_of_one_process_only(session, client):
-    ok(session, PLAIN + 'SYSTEM "Gadget"')
+    ok(session, PLAIN + 'MAKE SYSTEM "Gadget"')
     name = next(p.name for p in process(client, "Gadget").parameters
                 if "stee" in p.name)
     ok(session, f'''

@@ -71,10 +71,10 @@ SET FLOW FOLDER "00: Test/Flows"
 PWD
 
 REM Every background input goes through a bridge (0.4.0)
-BRIDGE "Cement", kg
+MAKE BRIDGE "Cement", kg
   PROVIDER "Portland cement; at plant"
 END BRIDGE
-BRIDGE "Sand", kg
+MAKE BRIDGE "Sand", kg
   PROVIDER "Construction sand and gravel; at mine"
 END BRIDGE
 
@@ -120,7 +120,7 @@ SHOW PROCESS "Test wall; at site"
 SHOW PARAMETER "sand_mass"
 
 PRINT "=== SYSTEM AND CALCULATE ==="
-SYSTEM "Test wall; at site"
+MAKE SYSTEM "Test wall; at site"
 CALCULATE "Test wall; at site" USING "IPCC"
 SAVE RESULTS "test_baseline.csv"
 
@@ -193,7 +193,7 @@ MAKE PROCESS "Test pedigree check"
   INPUT USE PROCESS "BRIDGE | Cement | kg", 10, kg PEDIGREE (1,2,4,1,3) COMMENT "olcaBASIC test comment"
 END PROCESS
 SHOW PROCESS "Test pedigree check" INPUTS
-SYSTEM "Test pedigree check"
+MAKE SYSTEM "Test pedigree check"
 CALCULATE "Test pedigree check" USING "IPCC"
 RESULT TREE CATEGORY "AR6-100" LEVELS 2 TOP 3
 DELETE SYSTEM "Test pedigree check"

@@ -486,6 +486,8 @@ def check(statements, runtime, connected: bool = True,
                 if isinstance(value, ast.Expr):
                     target = _literal(value)
                     break
+            if word in ("FLOW", "BRIDGE", "PROCESS", "SYSTEM"):
+                word = "MAKE " + word
             report.writes.append(f"{word} \"{target}\"" if target else word)
 
         elif isinstance(stmt, ast.ResultQueryStmt):

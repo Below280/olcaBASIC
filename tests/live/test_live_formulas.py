@@ -59,7 +59,7 @@ def test_formulas_come_out_in_openlca_as_in_olcabasic(runner):
         r = s.run(f'SET PROCESS FOLDER "{FOLDER}"\nSET FLOW FOLDER '
                   f'"{FOLDER}"\nLET {X} = 4\nLET {Y} = -2.5\n'
                   f'MAKE PROCESS "{NAME}"\n  OUTPUT MAKE FLOW "{NAME}", 1, '
-                  f'kg, PRODUCT\n{lines}\nEND PROCESS\nSYSTEM "{NAME}"\n'
+                  f'kg, PRODUCT\n{lines}\nEND PROCESS\nMAKE SYSTEM "{NAME}"\n'
                   + "\n".join(f"PRINT {v}" for v in CASES.values()))
         assert r.ok, r.errors
         printed = [float(t) for t in r.text.splitlines()[-len(CASES):]]
@@ -108,7 +108,7 @@ def test_an_if_switch_is_decided_by_openlca(runner):
             f'  OUTPUT MAKE FLOW "{SWITCH}", 1, kg, PRODUCT\n'
             f'  OUTPUT MAKE FLOW "{names["grid"]}", grid, kg TO AIR\n'
             f'  OUTPUT MAKE FLOW "{names["solar"]}", solar, kg TO AIR\n'
-            f'END PROCESS\nSYSTEM "{SWITCH}"')
+            f'END PROCESS\nMAKE SYSTEM "{SWITCH}"')
         assert r.ok, r.errors
         client = s.client
         system = next(d for d in client.get_descriptors(o.ProductSystem)
@@ -163,7 +163,7 @@ def test_openlca_does_not_take_a_comparison_as_a_number(runner):
         r = s.run(f'SET PROCESS FOLDER "{FOLDER}"\nSET FLOW FOLDER '
                   f'"{FOLDER}"\nMAKE PROCESS "{BARE}"\n  OUTPUT MAKE FLOW '
                   f'"{BARE}", 1, kg, PRODUCT\n{lines}\nEND PROCESS\n'
-                  f'SYSTEM "{BARE}"')
+                  f'MAKE SYSTEM "{BARE}"')
         assert r.ok, r.errors
         client = s.client
         system = next(d for d in client.get_descriptors(o.ProductSystem)

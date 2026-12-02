@@ -93,12 +93,12 @@ def block(name="Test timber", folder=FOLDER, biogenic=True, content=None,
 def bridges(client, ratings=RATINGS):
     gb = uid(client, ELECTRICITY, "GB")
     return f'''
-BRIDGE "Steel", kg
+MAKE BRIDGE "Steel", kg
   PROVIDER "{STEEL}"
   {SECONDARY}
   {ratings}
 END BRIDGE
-BRIDGE "Electricity", kWh
+MAKE BRIDGE "Electricity", kWh
   PROVIDER "{gb}"
   ELECTRICITY RESIDUAL
   COUNTRY "GB"
@@ -106,12 +106,12 @@ BRIDGE "Electricity", kWh
   DATA PRIMARY SOURCE "Database" PROVIDER "synthetic 1" YEAR 2024
   {ratings}
 END BRIDGE
-BRIDGE "Lorry", t*km
+MAKE BRIDGE "Lorry", t*km
   PROVIDER "{TRANSPORT}"
   DATA PRIMARY SOURCE "Database" PROVIDER "synthetic 1" YEAR 2024
   {ratings}
 END BRIDGE
-BRIDGE "Landfill", kg WASTE
+MAKE BRIDGE "Landfill", kg WASTE
   PROVIDER "{LANDFILL}"
   {SECONDARY}
   {ratings}
@@ -324,12 +324,12 @@ def test_a_resource_indicator_does_not_count_towards_the_proxy_limit(
         client.add_background_process(name, flow, "kg", "GLO",
                                       "C:Test manufacturing", gives)
     extra_bridges = f'''
-BRIDGE "Resource proxy", kg
+MAKE BRIDGE "Resource proxy", kg
   PROVIDER "Proxy resource only"
   DATA PROXY SOURCE "Database" PROVIDER "synthetic 1" YEAR 2024 REASON "Test"
   {RATINGS}
 END BRIDGE
-BRIDGE "Impact proxy", kg
+MAKE BRIDGE "Impact proxy", kg
   PROVIDER "Proxy impact too"
   DATA PROXY SOURCE "Database" PROVIDER "synthetic 1" YEAR 2024 REASON "Test"
   {RATINGS}
@@ -352,7 +352,7 @@ def test_proxy_data_in_an_impact_indicator_is_over_the_limit(session,
     client.add_background_process("Proxy impact", flow, "kg", "GLO",
                                   "C:Test manufacturing", {impact: 50.0})
     extra = f'''
-BRIDGE "Impact proxy", kg
+MAKE BRIDGE "Impact proxy", kg
   PROVIDER "Proxy impact"
   DATA PROXY SOURCE "Database" PROVIDER "synthetic 1" YEAR 2024 REASON "Test"
   {RATINGS}
@@ -522,7 +522,7 @@ def test_reasons_round_trip():
 
 def test_the_level_is_matched_whatever_its_case(session, client):
     r = session.run(block() + f'''
-BRIDGE "Steel", kg
+MAKE BRIDGE "Steel", kg
   PROVIDER "{STEEL}"
   {SECONDARY}
   RATING GEOGRAPHY "very GOOD" REASON "x"
@@ -535,7 +535,7 @@ END BRIDGE''')
 
 def test_a_level_that_is_not_on_the_scale_is_refused(session, client):
     r = session.run(block() + f'''
-BRIDGE "Steel", kg
+MAKE BRIDGE "Steel", kg
   PROVIDER "{STEEL}"
   {SECONDARY}
   RATING GEOGRAPHY "Excellent" REASON "x"
@@ -556,12 +556,12 @@ END BRIDGE''')
 ])
 def test_rating_parse_errors(line, message):
     with pytest.raises(ParseError, match=message):
-        parse(f'BRIDGE "Steel", kg\n  PROVIDER "p"\n  {line}\nEND BRIDGE')
+        parse(f'MAKE BRIDGE "Steel", kg\n  PROVIDER "p"\n  {line}\nEND BRIDGE')
 
 
 def test_an_empty_reason_is_refused(session, client):
     r = session.run(block() + f'''
-BRIDGE "Steel", kg
+MAKE BRIDGE "Steel", kg
   PROVIDER "{STEEL}"
   {SECONDARY}
   RATING TIME "Good" REASON "  "
@@ -1351,10 +1351,10 @@ CONFIRM DELETE ON
 SET PROCESS FOLDER "00: Test"
 SET FLOW FOLDER "00: Test"
 PARAMETER shared = 3
-BRIDGE "electricity", kWh
+MAKE BRIDGE "electricity", kWh
   PROVIDER "{ELECTRICITY}" LOCATION "GB"
 END BRIDGE
-BRIDGE "steel", kg
+MAKE BRIDGE "steel", kg
   PROVIDER "{STEEL}"
 END BRIDGE
 SUB build_one(pname; kwh)
@@ -1392,7 +1392,7 @@ def test_a_system_is_found_by_its_process_not_its_name(session, client):
     r = session.run(f'''
 SET FLOW FOLDER "00: Test"
 SET PROCESS FOLDER "00: Test/one"
-BRIDGE "steel", kg
+MAKE BRIDGE "steel", kg
   PROVIDER "{STEEL}"
 END BRIDGE
 MAKE PROCESS "Same name"
@@ -1424,7 +1424,7 @@ def test_a_same_named_system_of_another_process_is_not_reused(session,
     r = session.run(f'''
 SET FLOW FOLDER "00: Test"
 SET PROCESS FOLDER "00: Test/one"
-BRIDGE "steel", kg
+MAKE BRIDGE "steel", kg
   PROVIDER "{STEEL}"
 END BRIDGE
 MAKE PROCESS "Same name"

@@ -154,7 +154,7 @@ def test_a_heading_is_never_cut_so_its_underline_matches():
 
 def test_stored_parameter_sets_run_baseline_first(run, interp, client):
     import olca_schema as o
-    run(WIDGET + '\nSYSTEM "Widget"')
+    run(WIDGET + '\nMAKE SYSTEM "Widget"')
     system = next(iter(client.store["ProductSystem"].values()))
     system.parameter_sets = [
         o.ParameterRedefSet(name="Solar", is_baseline=False,
@@ -172,7 +172,7 @@ def test_from_system_inside_the_block(run, interp, client):
     """Day 4 slide 77 writes FROM SYSTEM inside the block; it was read as
     a variable called SYSTEM (found 30/11/2026)."""
     import olca_schema as o
-    run(WIDGET + '\nSYSTEM "Widget"')
+    run(WIDGET + '\nMAKE SYSTEM "Widget"')
     system = next(iter(client.store["ProductSystem"].values()))
     system.parameter_sets = [o.ParameterRedefSet(
         name="Baseline", is_baseline=True, parameters=[])]

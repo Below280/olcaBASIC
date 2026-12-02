@@ -124,7 +124,7 @@ NEXT''')
 @pytest.mark.parametrize("block, where", [
     ('MAKE PROCESS "P"\n  LET a = 1\n  OUTPUT MAKE FLOW "P", 1, kg, PRODUCT'
      '\nEND PROCESS', "Inside a process"),
-    ('BRIDGE "Heat", MJ\n  PROVIDER "x"\n  LET lhv = 35.4\n  INPUT 1 m3\n'
+    ('MAKE BRIDGE "Heat", MJ\n  PROVIDER "x"\n  LET lhv = 35.4\n  INPUT 1 m3\n'
      'END BRIDGE', "Inside a BRIDGE block"),
     ('SCENARIO "S"\n  LET a = 1\nEND SCENARIO', "Inside a SCENARIO"),
 ])

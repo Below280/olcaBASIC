@@ -139,7 +139,7 @@ class InputStmt(Statement):
 
 @dataclass
 class FlowStmt(Statement):
-    """FLOW "name", unit, type [, FOLDER "path"]"""
+    """MAKE FLOW "name", unit, type [, FOLDER "path"]"""
     name: Expr = None
     unit: str = ""
     flow_type: str = "PRODUCT"

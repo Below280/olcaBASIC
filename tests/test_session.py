@@ -92,7 +92,7 @@ def test_warnings_and_notes_are_structured(session):
     # (an identical PROCESS block no longer warns; the reused product
     # system still does)
     assert "product system 'Widget' already exists" in warning["message"]
-    assert warning["line"] == line_of(WIDGET, 'SYSTEM "Widget"')
+    assert warning["line"] == line_of(WIDGET, 'MAKE SYSTEM "Widget"')
     assert any(w["level"] == "note" for w in r.warnings)
     assert "WARNING: product system 'Widget' already exists" in r.text
 
@@ -386,7 +386,7 @@ def test_dry_run_summary(session):
     assert r.data[0]["command"] == "DRY RUN"
     assert summary["statements"] == 12      # five of them are bridges
     assert summary["would_write"][-2:] == ['MAKE PROCESS "Widget"',
-                                           'SYSTEM "Widget"']
+                                           'MAKE SYSTEM "Widget"']
     assert len(summary["would_write"]) == 7
     assert summary["would_calculate"] == ["CALCULATE"]
     assert "Nothing was sent to openLCA" in r.text
@@ -412,8 +412,8 @@ def test_dry_run_reports_parse_errors(session):
     ('PARAMETER a = 1\nPARAMETER b = a * 2\nSENSITIVITY ON "W" USING "M" BY 5\n  VARY a\n'
      '  VARY b\nEND SENSITIVITY', 5, "can't be varied"),
     ('CALCULATE "W" USING "M" ALLOCATE MAGIC', 1, "Unknown allocation method"),
-    ('PROCESS "P"\n  INPUT "a", 1, kg\nEND PROCESS', 1, "has no reference product"),
-    ('PROCESS "P"\n  OUTPUT MAKE FLOW "a", 1, kg, PRODUCT\n'
+    ('MAKE PROCESS "P"\n  INPUT "a", 1, kg\nEND PROCESS', 1, "has no reference product"),
+    ('MAKE PROCESS "P"\n  OUTPUT MAKE FLOW "a", 1, kg, PRODUCT\n'
      '  OUTPUT MAKE FLOW "b", 1, kg, PRODUCT\nEND PROCESS', 3,
      "2 exchanges marked PRODUCT"),
     ('SENSITIVITY ON "W" USING "M" BY 5\nEND SENSITIVITY', 1, "nothing to vary"),

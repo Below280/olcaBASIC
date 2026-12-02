@@ -27,7 +27,7 @@
 ' ------------------------------------------------------------
 FIND PROCESS "electricity" AT "GB"
 
-' BRIDGE "Electricity", kWh
+' MAKE BRIDGE "Electricity", kWh
 '   PROVIDER "uuid of the residual mix or the contracted supply"
 '   ELECTRICITY RESIDUAL
 '   COUNTRY "GB"
@@ -44,7 +44,7 @@ FIND PROCESS "electricity" AT "GB"
 ' ------------------------------------------------------------
 FIND PROCESS "transport, freight, lorry"
 
-' BRIDGE "Road transport", t*km
+' MAKE BRIDGE "Road transport", t*km
 '   PROVIDER "uuid of the lorry size and emission class used"
 '   DATA SECONDARY SOURCE "Database" PROVIDER "ecoinvent 3.11" YEAR 2024
 '   RATING GEOGRAPHY "Good" REASON "why this dataset fits the place"
@@ -57,7 +57,7 @@ FIND PROCESS "transport, freight, lorry"
 ' ------------------------------------------------------------
 FIND PROCESS "tap water"
 
-' BRIDGE "Tap water", kg
+' MAKE BRIDGE "Tap water", kg
 '   PROVIDER "uuid of the water supply for the region"
 '   DATA SECONDARY SOURCE "Database" PROVIDER "ecoinvent 3.11" YEAR 2024
 '   RATING GEOGRAPHY "Good" REASON "why this dataset fits the place"
@@ -70,7 +70,7 @@ FIND PROCESS "tap water"
 ' ------------------------------------------------------------
 FIND PROCESS "sanitary landfill"
 
-' BRIDGE "Landfill", kg WASTE
+' MAKE BRIDGE "Landfill", kg WASTE
 '   PROVIDER "uuid of the treatment for this waste"
 '   DATA SECONDARY SOURCE "Database" PROVIDER "ecoinvent 3.11" YEAR 2024
 '   RATING GEOGRAPHY "Good" REASON "why this dataset fits the place"
@@ -83,7 +83,7 @@ FIND PROCESS "sanitary landfill"
 ' ------------------------------------------------------------
 FIND PROCESS "municipal incineration"
 
-' BRIDGE "Incineration", kg WASTE
+' MAKE BRIDGE "Incineration", kg WASTE
 '   PROVIDER "uuid of the treatment for this waste"
 '   DATA SECONDARY SOURCE "Database" PROVIDER "ecoinvent 3.11" YEAR 2024
 '   RATING GEOGRAPHY "Good" REASON "why this dataset fits the place"

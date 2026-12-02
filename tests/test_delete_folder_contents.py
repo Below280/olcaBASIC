@@ -14,7 +14,7 @@ PRACTICE = '''CONFIRM DELETE ON
 SET PROCESS FOLDER "00: olcaBASIC practice"
 SET FLOW FOLDER "00: olcaBASIC practice/flows"
 PARAMETER resin_mass = 2
-BRIDGE "Bracket steel", kg
+MAKE BRIDGE "Bracket steel", kg
   FOLDER "00: olcaBASIC practice/bridges"
   PROVIDER "hot rolled steel"
 END BRIDGE
@@ -22,7 +22,7 @@ MAKE PROCESS "Steel bracket production"
   OUTPUT MAKE FLOW "steel bracket", 1, Item(s), PRODUCT
   INPUT USE PROCESS "BRIDGE | Bracket steel | kg", resin_mass, kg
 END PROCESS
-SYSTEM "Steel bracket production"
+MAKE SYSTEM "Steel bracket production"
 '''
 
 

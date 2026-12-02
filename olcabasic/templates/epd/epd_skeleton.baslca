@@ -67,7 +67,7 @@ END EPD
 '    one place. NEW FROM TEMPLATE "bridges_common" has the patterns.
 '    DECIDE: the provider of each (FIND PROCESS gives the UUID).
 ' ------------------------------------------------------------
-' BRIDGE "Raw material", kg
+' MAKE BRIDGE "Raw material", kg
 '   PROVIDER "uuid of the background process"
 '   DATA SECONDARY SOURCE "Database" PROVIDER "ecoinvent 3.11" YEAR 2024
 '   ' DECIDE: how well the dataset stands for what is modelled. The

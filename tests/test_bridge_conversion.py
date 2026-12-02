@@ -45,7 +45,7 @@ def _gwp(s, product, bridge, amount, unit):
   OUTPUT MAKE FLOW "{product}", 1, Item(s), PRODUCT
   INPUT USE PROCESS "{bridge}", {amount}, {unit}
 END PROCESS
-SYSTEM "{product}"
+MAKE SYSTEM "{product}"
 CALCULATE "{product}" USING "EF v3.1"''')
     assert r.ok, r.errors
     row = next(line for line in r.text.splitlines()
@@ -53,7 +53,7 @@ CALCULATE "{product}" USING "EF v3.1"''')
     return float(row.split()[2])
 
 
-FACTORY = f'''BRIDGE "Chemical factory", Item(s)
+FACTORY = f'''MAKE BRIDGE "Chemical factory", Item(s)
   PROVIDER "{BUILDINGS}"
   INPUT 6300000 USD
 END BRIDGE
@@ -76,7 +76,7 @@ def test_money_in_items_out(s, c):
 
 
 def test_heat_from_gas_with_the_output_amount(s, c):
-    r = s.run(SETUP + f'''BRIDGE "Heat", MJ
+    r = s.run(SETUP + f'''MAKE BRIDGE "Heat", MJ
   PROVIDER "{GAS}"
   OUTPUT 35.4
   INPUT 1 m3
@@ -92,7 +92,7 @@ END BRIDGE''')
 
 
 def test_a_let_in_the_block_is_a_parameter_with_its_formula(s, c):
-    r = s.run(SETUP + f'''BRIDGE "Heat", MJ
+    r = s.run(SETUP + f'''MAKE BRIDGE "Heat", MJ
   PROVIDER "{GAS}"
   PARAMETER gas_lhv_mj_per_m3 = 35.4
   INPUT 1 / gas_lhv_mj_per_m3 m3
@@ -109,7 +109,7 @@ END BRIDGE''')
 
 def test_a_global_variable_in_the_conversion_is_a_global_parameter(s, c):
     r = s.run(SETUP + f'''PARAMETER usd_per_factory = 6300000
-BRIDGE "Chemical factory", Item(s)
+MAKE BRIDGE "Chemical factory", Item(s)
   PROVIDER "{BUILDINGS}"
   INPUT usd_per_factory, USD
 END BRIDGE''')
@@ -135,7 +135,7 @@ def test_running_again_changes_nothing_or_updates_the_conversion(s, c):
 
 
 def test_units_that_differ_without_input_say_how_to_fix_it(s):
-    r = s.run(SETUP + f'BRIDGE "Factory", Item(s)\n  PROVIDER "{BUILDINGS}"\n'
+    r = s.run(SETUP + f'MAKE BRIDGE "Factory", Item(s)\n  PROVIDER "{BUILDINGS}"\n'
                       'END BRIDGE')
     assert not r.ok
     assert "The bridge is in Item(s)" in r.errors[0]["message"]
@@ -149,7 +149,7 @@ def test_the_input_unit_must_be_the_providers(s):
 
 
 def test_a_waste_bridge_sends_its_output(s, c):
-    r = s.run(SETUP + f'''BRIDGE "Scrap", Item(s) WASTE
+    r = s.run(SETUP + f'''MAKE BRIDGE "Scrap", Item(s) WASTE
   PROVIDER "{WASTE}"
   OUTPUT 12.5 kg
 END BRIDGE''')
@@ -169,25 +169,25 @@ END BRIDGE''')
 ])
 def test_conversion_lines_are_checked(block, words):
     with pytest.raises(ParseError) as e:
-        parse(f'BRIDGE "x", MJ\n  PROVIDER "p"\n{block}END BRIDGE')
+        parse(f'MAKE BRIDGE "x", MJ\n  PROVIDER "p"\n{block}END BRIDGE')
     assert words in str(e.value)
 
 
 def test_a_let_needs_an_input_line(s):
-    r = s.run(SETUP + f'BRIDGE "Heat", MJ\n  PROVIDER "{GAS}"\n'
+    r = s.run(SETUP + f'MAKE BRIDGE "Heat", MJ\n  PROVIDER "{GAS}"\n'
                       '  PARAMETER lhv = 35.4\nEND BRIDGE')
     assert not r.ok
     assert "has no INPUT line" in r.errors[0]["message"]
 
 
 def test_a_conversion_needs_a_provider(s):
-    r = s.run(SETUP + 'BRIDGE "Heat", MJ\n  INPUT 1 m3\nEND BRIDGE')
+    r = s.run(SETUP + 'MAKE BRIDGE "Heat", MJ\n  INPUT 1 m3\nEND BRIDGE')
     assert not r.ok
     assert "names no PROVIDER" in r.errors[0]["message"]
 
 
 def test_one_to_one_bridges_are_as_before(s, c):
-    r = s.run(SETUP + f'BRIDGE "Gas", m3\n  PROVIDER "{GAS}"\nEND BRIDGE')
+    r = s.run(SETUP + f'MAKE BRIDGE "Gas", m3\n  PROVIDER "{GAS}"\nEND BRIDGE')
     assert r.ok, r.errors
     x, p = _exchanges(c, "BRIDGE | Gas | m3")
     assert (x["out"].amount, x["in"].amount) == (1.0, 1.0)
@@ -203,7 +203,7 @@ def test_show_process_shows_the_conversion(s):
 
 
 def test_edit_process_amounts_can_use_the_processs_parameters(s, c):
-    r = s.run(SETUP + f'''BRIDGE "Gas", m3
+    r = s.run(SETUP + f'''MAKE BRIDGE "Gas", m3
   PROVIDER "{GAS}"
 END BRIDGE
 MAKE PROCESS "Heat from gas"
@@ -242,7 +242,7 @@ def test_a_mistyped_name_gets_a_suggestion(s):
 def test_a_dry_run_knows_the_parameters_of_a_bridge_block():
     """Found running the course's rebuild scripts dry (02/12/2026)."""
     from olcabasic import Session
-    r = Session(offline=True).run(f'''BRIDGE "Heat", MJ
+    r = Session(offline=True).run(f'''MAKE BRIDGE "Heat", MJ
   PROVIDER "{GAS}"
   PARAMETER gas_lhv_mj_per_m3 = 35.4
   INPUT 1 / gas_lhv_mj_per_m3 m3

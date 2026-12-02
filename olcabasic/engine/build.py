@@ -2650,8 +2650,9 @@ class BuildMixin:
                         + ". A system takes the name of its process, so "
                           "the two cannot be told apart by name."),
                     "hint": "Rename one of the two processes, or give the "
-                            "new system its own folder: SYSTEM \"process\" "
-                            "... FOLDER \"path\" ... END SYSTEM.",
+                            "new system its own folder: MAKE SYSTEM "
+                            "\"process\" ... FOLDER \"path\" ... END "
+                            "SYSTEM.",
                 }
             return {
                 "system_id": ps.id,

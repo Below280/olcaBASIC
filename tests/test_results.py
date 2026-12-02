@@ -409,7 +409,7 @@ MAKE PROCESS "Two grids"
   INPUT USE PROCESS "{B_ELEC}", 1, kWh
   INPUT USE PROCESS "{B_ELEC_DE}", 1, kWh
 END PROCESS
-SYSTEM "Two grids"
+MAKE SYSTEM "Two grids"
 CALCULATE "Two grids" USING "{EF}"''').ok
     e = err(session.run(f'RESULT REQUIREMENTS OF PROCESS "{ELECTRICITY}"'))
     assert "matches 2 processes" in e["message"]

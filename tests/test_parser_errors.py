@@ -46,7 +46,7 @@ def test_tokeniser_errors_become_parse_errors():
 
 
 @pytest.mark.parametrize("source,needle", [
-    ('PROCESS "P"\n INPUT "a", 1, kg', "PROCESS block missing END PROCESS"),
+    ('MAKE PROCESS "P"\n INPUT "a", 1, kg', "PROCESS block missing END PROCESS"),
     ('SCENARIO "S"\n PARAMETER a = 1', "SCENARIO block missing END SCENARIO"),
     ('SENSITIVITY ON "W" USING "M" BY 5\n VARY a', "missing END SENSITIVITY"),
     ('IF x = 1 THEN\n PRINT 1', "IF block missing END IF"),
@@ -63,15 +63,15 @@ def test_unclosed_blocks(source, needle):
 
 
 @pytest.mark.parametrize("source,needle", [
-    ('PROCESS "P"\n PRINT 1\nEND PROCESS', "is not allowed inside PROCESS"),
+    ('MAKE PROCESS "P"\n PRINT 1\nEND PROCESS', "is not allowed inside PROCESS"),
     ('SCENARIO "S"\n PRINT 1\nEND SCENARIO', "is not allowed inside SCENARIO"),
     ('SENSITIVITY ON "W" USING "M" BY 5\n PRINT 1\nEND SENSITIVITY',
      "is not allowed inside SENSITIVITY"),
     ('EDIT PROCESS "P"\n PRINT 1\nEND EDIT', "is not allowed inside EDIT"),
     ('EDIT FLOW "F"\n PRINT 1\nEND EDIT', "is not allowed inside EDIT FLOW"),
-    ('SYSTEM "P"\n LINKING ONLY_DEFAULTS\n PRINT 1\nEND SYSTEM',
+    ('MAKE SYSTEM "P"\n LINKING ONLY_DEFAULTS\n PRINT 1\nEND SYSTEM',
      "is not allowed inside SYSTEM"),
-    ('BRIDGE "B", kg\n FOLDER "x"\n PRINT 1\nEND BRIDGE',
+    ('MAKE BRIDGE "B", kg\n FOLDER "x"\n PRINT 1\nEND BRIDGE',
      "is not allowed inside BRIDGE"),
 ])
 def test_wrong_statement_inside_a_block(source, needle):
@@ -79,7 +79,7 @@ def test_wrong_statement_inside_a_block(source, needle):
 
 
 def test_error_inside_process_block_reports_its_own_line():
-    e = error('PROCESS "P"\n INPUT "a", 1, kg\n PRINT 1\nEND PROCESS')
+    e = error('MAKE PROCESS "P"\n INPUT "a", 1, kg\n PRINT 1\nEND PROCESS')
     assert e.line == 3
 
 
@@ -113,17 +113,17 @@ def test_find_needs_a_type():
 
 
 def test_pedigree_scores_out_of_range():
-    e = error('PROCESS "P"\n INPUT "a", 1, kg PEDIGREE (1,2,6,1,1)\nEND PROCESS')
+    e = error('MAKE PROCESS "P"\n INPUT "a", 1, kg PEDIGREE (1,2,6,1,1)\nEND PROCESS')
     assert "Pedigree scores run from 1 to 5" in str(e)
 
 
 def test_compartment_must_be_known():
-    e = error('PROCESS "P"\n OUTPUT "a", 1, kg TO SPACE\nEND PROCESS')
+    e = error('MAKE PROCESS "P"\n OUTPUT "a", 1, kg TO SPACE\nEND PROCESS')
     assert "Expected AIR, WATER or SOIL after TO" in str(e)
 
 
 def test_linking_must_be_known():
-    e = error('SYSTEM "P"\n LINKING SOMETHING\nEND SYSTEM')
+    e = error('MAKE SYSTEM "P"\n LINKING SOMETHING\nEND SYSTEM')
     # IGNORE_DEFAULTS and ONLY_LINK_PROVIDERS were added in the second
     # rebuild, so the message lists four words now
     assert "LINKING must be PREFER_DEFAULTS, ONLY_DEFAULTS" in str(e)

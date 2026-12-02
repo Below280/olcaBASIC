@@ -57,7 +57,7 @@ def c():
 
 
 def _bridge(prop_line=""):
-    return (SETUP + f'BRIDGE "{BUILDINGS}", USD\n  PROVIDER "{BUILDINGS}"\n'
+    return (SETUP + f'MAKE BRIDGE "{BUILDINGS}", USD\n  PROVIDER "{BUILDINGS}"\n'
             f'{prop_line}END BRIDGE\n')
 
 
@@ -82,7 +82,7 @@ def test_a_bridge_to_a_useeio_process_builds_and_calculates(c):
   OUTPUT MAKE FLOW "Chemical factory", 1, Item(s), PRODUCT
   INPUT USE PROCESS "BRIDGE | {BUILDINGS} | USD", 6300000, USD
 END PROCESS
-SYSTEM "Chemical factory"
+MAKE SYSTEM "Chemical factory"
 CALCULATE "Chemical factory" USING "EF v3.1"''')
     assert r.ok, r.errors
     assert _property_of(c, f"BRIDGE | {BUILDINGS} | USD") == \
@@ -111,7 +111,7 @@ def test_property_in_a_bridge_names_the_flow_property(c):
     s = Session(client=c)
     r = s.run(_bridge('  PROPERTY "Producer price, USD 2012"\n'))
     assert r.ok, r.errors
-    r = s.run(SETUP + f'BRIDGE "Buildings again", USD\n  PROVIDER '
+    r = s.run(SETUP + f'MAKE BRIDGE "Buildings again", USD\n  PROVIDER '
                       f'"{BUILDINGS}"\n  PROPERTY "Market value"\nEND BRIDGE')
     assert not r.ok
     assert "none of them is 'Market value'" in r.errors[0]["message"]
@@ -153,7 +153,7 @@ def test_a_property_without_the_unit_is_refused(c):
 
 def test_bridge_with_property_parses():
     from olcabasic.parser import parse
-    stmt = parse('BRIDGE "x", USD\n  PROPERTY "Producer price, USD 2012"\n'
+    stmt = parse('MAKE BRIDGE "x", USD\n  PROPERTY "Producer price, USD 2012"\n'
                  'END BRIDGE')[0]
     assert stmt.flow_property.value == "Producer price, USD 2012"
 
@@ -165,7 +165,7 @@ def test_a_system_keeps_its_processs_name_whatever_its_location(c):
     s = Session(client=c)
     r = s.run(SETUP + 'MAKE PROCESS "Boiler"\n  LOCATION "US"\n'
                       '  OUTPUT MAKE FLOW "Heat", 1, MJ, PRODUCT\n'
-                      'END PROCESS\nSYSTEM "Boiler"\nVALIDATE "Boiler"')
+                      'END PROCESS\nMAKE SYSTEM "Boiler"\nVALIDATE "Boiler"')
     assert r.ok, r.errors
     assert [p.name for p in c.store["ProductSystem"].values()] == ["Boiler"]
     assert "openLCA named the system" not in r.text

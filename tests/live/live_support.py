@@ -110,7 +110,7 @@ def bridged(program):
         target = options.get("PROVIDER", provider)
         where = (f' LOCATION "{options["LOCATION"]}"'
                  if "LOCATION" in options and "PROVIDER" not in options else "")
-        bridges += [f'BRIDGE "{short}", {unit}',
+        bridges += [f'MAKE BRIDGE "{short}", {unit}',
                     f'  PROVIDER "{target}"{where}', "END BRIDGE"]
         lines.append(f'{indent}INPUT USE PROCESS "{name}", {tail}')
     at = next((i for i, l in enumerate(lines)

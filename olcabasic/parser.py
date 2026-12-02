@@ -43,6 +43,9 @@ class ParseError(Exception):
 # Removed in 0.5.1, each for a command that does the same job: the parser
 # refuses them with what to type instead
 REMOVED_COMMANDS = {"CONTRIBUTION", "TREE", "INVENTORY", "CHECK"}
+# Written with MAKE from 0.5.1, as everything that creates something in
+# openLCA is
+NEEDS_MAKE = {"FLOW", "BRIDGE", "PROCESS", "SYSTEM"}
 
 class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
              ToolkitParserMixin):
@@ -515,14 +518,10 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             return self.parse_function_def(line)
 
         # ── LCA entities ─────────────────────────────
-        if kw == "FLOW":
-            return self.parse_flow(line)
-
-        if kw == "BRIDGE":
-            return self.parse_bridge(line)
-
-        if kw == "PROCESS":
-            return self.parse_process(line)
+        # Everything that creates something in openLCA starts with MAKE
+        # (0.5.1): the bare forms say what to type
+        if kw in NEEDS_MAKE:
+            self._needs_make(kw, line)
 
         if kw == "MAKE":
             return self.parse_make(line)
@@ -559,9 +558,6 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
 
         if kw == "UPDATE":
             return self.parse_update_param(line)
-
-        if kw == "SYSTEM":
-            return self.parse_system(line)
 
         # Commands removed in 0.5.1: the error says what to type instead
         if kw in REMOVED_COMMANDS:
@@ -727,6 +723,16 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
     _inside_process = False
 
     # ── Individual statement parsers ─────────────────────
+
+    def _needs_make(self, kw: str, line: int):
+        """PROCESS, FLOW, BRIDGE and SYSTEM without MAKE (before 0.5.1)."""
+        nxt = self.peek_at(1)
+        name = f' "{nxt.value}"' if nxt.type == TokenType.STRING else ""
+        raise ParseError(
+            f"{kw} on its own was removed in 0.5.1: every command that "
+            f"creates something in openLCA starts with MAKE.", line,
+            hint=f"Type: MAKE {kw}{name} ... (the rest of the line as "
+                 f"before).")
 
     def _removed_command(self, line: int):
         """CONTRIBUTION, TREE, INVENTORY and CHECK were removed in 0.5.1:

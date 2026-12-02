@@ -37,7 +37,7 @@ END PROCESS'''))
 def test_location_resolves_the_ambiguity(session, client):
     # 0.4.0: a background process is named in a bridge, so that is where
     # the ambiguity is resolved.
-    r = session.run(SETUP + f'''BRIDGE "power", kWh
+    r = session.run(SETUP + f'''MAKE BRIDGE "power", kWh
   PROVIDER "{ELECTRICITY}" LOCATION "DE"
 END BRIDGE''')
     assert r.ok and not any(w["level"] == "warning" for w in r.warnings)
@@ -48,7 +48,7 @@ END BRIDGE''')
 
 
 def test_an_ambiguous_bridge_provider_is_refused(session):
-    e = err(session.run(SETUP + f'''BRIDGE "power", kWh
+    e = err(session.run(SETUP + f'''MAKE BRIDGE "power", kWh
   PROVIDER "{ELECTRICITY}"
 END BRIDGE'''))
     assert "matches 3 processes" in e["message"]
@@ -57,7 +57,7 @@ END BRIDGE'''))
 
 def test_provider_resolves_the_ambiguity(session, client):
     row = client.by_name(o.Process, ELECTRICITY)[1]
-    r = session.run(SETUP + f'''BRIDGE "power", kWh
+    r = session.run(SETUP + f'''MAKE BRIDGE "power", kWh
   PROVIDER "{row.id}"
 END BRIDGE''')
     assert r.ok, r.errors
@@ -89,7 +89,7 @@ END EDIT'''))
 
 
 def test_plain_input_name_is_strict_as_well(session):
-    e = err(session.run(SETUP + f'''PROCESS "A"
+    e = err(session.run(SETUP + f'''MAKE PROCESS "A"
   OUTPUT MAKE FLOW "A", 1, kg, PRODUCT
   INPUT "{PLASTIC}", 1, kg
 END PROCESS'''))
@@ -123,7 +123,7 @@ def unknown_family():
 
 @pytest.mark.parametrize("code,what", [
     ('MAKE FLOW "X", kg, PRODUCT', "MAKE FLOW"),
-    ('BRIDGE "X", kg', "BRIDGE"),
+    ('MAKE BRIDGE "X", kg', "BRIDGE"),
     ('MAKE PROCESS "P"\n  OUTPUT MAKE FLOW "P", 1, kg, PRODUCT\nEND PROCESS',
      "MAKE FLOW"),
 ])
@@ -200,7 +200,7 @@ def test_rebuilding_the_system_clears_the_failed_validation(session, client):
     session.run('VALIDATE "Widget"')
     proc = client.by_name(o.Process, "Widget")[0]
     proc.exchanges[0].is_quantitative_reference = True
-    r = session.run('DELETE SYSTEM "Widget"\nSYSTEM "Widget"\n'
+    r = session.run('DELETE SYSTEM "Widget"\nMAKE SYSTEM "Widget"\n'
                     'CALCULATE "Widget" USING "EF v3.1"')
     assert r.ok, r.errors
 
@@ -343,7 +343,7 @@ def test_no_default_note_when_the_argument_is_given(session):
 # ── product system messages ──────────────────────────────────
 
 def test_partial_system_creation_names_the_next_command(session, client):
-    session.run(WIDGET.replace('SYSTEM "Widget"', ""))
+    session.run(WIDGET.replace('MAKE SYSTEM "Widget"', ""))
     original = client.put
 
     def failing_put(entity):
@@ -352,14 +352,14 @@ def test_partial_system_creation_names_the_next_command(session, client):
         return original(entity)
 
     client.put = failing_put
-    e = err(session.run('SYSTEM "Widget"'))
+    e = err(session.run('MAKE SYSTEM "Widget"'))
     assert "was created, but setting it up did not finish" in e["message"]
     assert 'VALIDATE "Widget"' in e["hint"] and 'DELETE SYSTEM "Widget"' in e["hint"]
 
 
 def test_existing_system_message_names_the_next_command(session):
     session.run(WIDGET)
-    r = session.run('SYSTEM "Widget"')
+    r = session.run('MAKE SYSTEM "Widget"')
     msg = next(w["message"] for w in r.warnings if w["level"] == "warning")
     assert 'DELETE SYSTEM "Widget"' in msg and 'VALIDATE "Widget"' in msg
 
@@ -367,8 +367,8 @@ def test_existing_system_message_names_the_next_command(session):
 def test_session_lock_serialises_system_creation(client):
     import threading
     session = Session(client=client)
-    session.run(WIDGET.replace('SYSTEM "Widget"', "")
-                + WIDGET.replace("Widget", "Gadget").replace('SYSTEM "Gadget"', ""))
+    session.run(WIDGET.replace('MAKE SYSTEM "Widget"', "")
+                + WIDGET.replace("Widget", "Gadget").replace('MAKE SYSTEM "Gadget"', ""))
     original, active, peak = client.create_product_system, [0], [0]
 
     def slow(process, config=None):
@@ -382,7 +382,7 @@ def test_session_lock_serialises_system_creation(client):
             active[0] -= 1
 
     client.create_product_system = slow
-    threads = [threading.Thread(target=session.run, args=(f'SYSTEM "{n}"',))
+    threads = [threading.Thread(target=session.run, args=(f'MAKE SYSTEM "{n}"',))
                for n in ("Widget", "Gadget")]
     for t in threads:
         t.start()
@@ -396,11 +396,11 @@ def test_session_lock_serialises_system_creation(client):
 
 def test_bridge_names_are_made_consistent(session, client):
     steel = client.by_name(o.Process, STEEL)[0]
-    r = session.run(SETUP + f'''BRIDGE "Steel", kg
+    r = session.run(SETUP + f'''MAKE BRIDGE "Steel", kg
   PROVIDER "{steel.id}"
 END BRIDGE
-BRIDGE "BRIDGE | Water", kg
-BRIDGE "BRIDGE | Polymer | kg", kg''')
+MAKE BRIDGE "BRIDGE | Water", kg
+MAKE BRIDGE "BRIDGE | Polymer | kg", kg''')
     assert r.ok, r.errors
     names = {p.name for p in client.store["Process"].values()}
     assert {"BRIDGE | Steel | kg", "BRIDGE | Water | kg",
@@ -409,13 +409,13 @@ BRIDGE "BRIDGE | Polymer | kg", kg''')
 
 
 def test_bridge_name_and_unit_must_agree(session):
-    e = err(session.run('BRIDGE "BRIDGE | Steel | t", kg'))
+    e = err(session.run('MAKE BRIDGE "BRIDGE | Steel | t", kg'))
     assert "ends with 't' but its unit is 'kg'" in e["message"]
     assert '"BRIDGE | Steel | kg"' in e["hint"]
 
 
 def test_bridge_is_idempotent(session, client):
-    code = SETUP + 'BRIDGE "Steel", kg'
+    code = SETUP + 'MAKE BRIDGE "Steel", kg'
     session.run(code)
     r = session.run(code)
     assert "Bridge exists: BRIDGE | Steel | kg" in r.text
@@ -424,13 +424,13 @@ def test_bridge_is_idempotent(session, client):
 
 def test_old_style_bridge_is_reused_not_duplicated(session, client, engine):
     engine.create_bridge("Legacy steel bridge", "kg", "00: Test")
-    r = session.run(SETUP + 'BRIDGE "Legacy steel bridge", kg')
+    r = session.run(SETUP + 'MAKE BRIDGE "Legacy steel bridge", kg')
     assert r.ok and "already exists and is reused" in r.text
     assert client.by_name(o.Process, "BRIDGE | Legacy steel bridge | kg") == []
 
 
 def test_bridge_without_provider_says_so(session):
-    r = session.run(SETUP + 'BRIDGE "Loose", kg')
+    r = session.run(SETUP + 'MAKE BRIDGE "Loose", kg')
     assert any("no provider yet" in w["message"] for w in r.warnings)
 
 
@@ -444,7 +444,7 @@ END PROCESS'''))
     assert e["line"] == 7
     assert "is a background process" in e["message"]
     assert STEEL in e["message"]
-    assert 'BRIDGE "' in e["hint"] and "PROVIDER" in e["hint"]
+    assert 'MAKE BRIDGE "' in e["hint"] and "PROVIDER" in e["hint"]
     assert "END BRIDGE" in e["hint"]
     assert client.by_name(o.Process, "Direct") == []
 
@@ -489,7 +489,7 @@ END PROCESS''')
 
 def test_using_bridges_gives_no_lint_note(session, client):
     steel = client.by_name(o.Process, STEEL)[0]
-    r = session.run(SETUP + f'''BRIDGE "Steel", kg
+    r = session.run(SETUP + f'''MAKE BRIDGE "Steel", kg
   FOLDER "00: Test/Bridges"
   PROVIDER "{steel.id}"
 END BRIDGE
@@ -659,7 +659,7 @@ def test_delete_flow_with_a_shared_name_is_refused(session):
 # program may name them; the selectors are tested there.
 MIX = "BRIDGE | mix | kg"
 TWO_WATERS = WIDGET + f'''
-BRIDGE "mix", kg
+MAKE BRIDGE "mix", kg
 EDIT PROCESS "{MIX}"
   ADD INPUT USE PROCESS "{WATER}", 3, kg LOCATION "RER"
   ADD INPUT USE PROCESS "{WATER}", 7, kg LOCATION "RoW"

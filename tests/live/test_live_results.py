@@ -105,7 +105,7 @@ def test_flows_of_the_reference_process(calc, flow):
     one = q(calc, f'RESULT FLOWS OF PROCESS "{name}" FLOW "{flow["flow_id"]}"')
     assert near(one["rows"][0]["amount"], flow["amount"])
     one = q(calc, f'RESULT FLOWS OF PROCESS "{name}" DIRECT '
-                  f'FLOW "{flow["flow_id"]}"')
+                  f'MAKE FLOW "{flow["flow_id"]}"')
     assert one["rows"][0]["amount"] == 0
     whole = q(calc, f'RESULT FLOWS OF PROCESS "{name}" TOP 1')["rows"]
     assert whole[0]["flow_id"] == flow["flow_id"]
@@ -148,11 +148,11 @@ def test_contribution_by_flow_and_factors(calc, category):
     assert near(sum(row["amount"] for row in r["rows"]), total)
     top = r["rows"][0]
     one = q(calc, f'RESULT CONTRIBUTION BY FLOW CATEGORY "{name}" '
-                  f'FLOW "{top["flow_id"]}"')["rows"]
+                  f'MAKE FLOW "{top["flow_id"]}"')["rows"]
     assert near(one[0]["amount"], top["amount"])
     # a flow's contribution is its amount times its factor
     factor = q(calc, f'RESULT FACTORS CATEGORY "{name}" '
-                     f'FLOW "{top["flow_id"]}"')["rows"][0]["factor"]
+                     f'MAKE FLOW "{top["flow_id"]}"')["rows"][0]["factor"]
     amount = q(calc, f'RESULT FLOWS FLOW "{top["flow_id"]}"')["rows"][0]["amount"]
     assert near(factor * amount, top["amount"])
     factors = q(calc, f'RESULT FACTORS CATEGORY "{name}" TOP 5')
@@ -174,7 +174,7 @@ def test_intensity_of_the_reference_process(calc, category, flow):
     flows = q(calc, f'RESULT INTENSITY OF PROCESS "{me}" FLOWS TOP 1')["rows"]
     assert near(flows[0]["amount"], flow["amount"])
     one = q(calc, f'RESULT INTENSITY OF PROCESS "{me}" '
-                  f'FLOW "{flow["flow_id"]}"')
+                  f'MAKE FLOW "{flow["flow_id"]}"')
     assert near(one["rows"][0]["amount"], flow["amount"])
 
 

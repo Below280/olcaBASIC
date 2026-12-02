@@ -87,7 +87,7 @@ def model(runner, baseline, provider, currency, people):
 SET PROCESS FOLDER "{FOLDER}"
 SET FLOW FOLDER "{FOLDER}"
 LET {PARAM} = 2 UNCERTAINTY UNIFORM 1.5, 2.5
-BRIDGE "{BRIDGE_SHORT}", kWh
+MAKE BRIDGE "{BRIDGE_SHORT}", kWh
   PROVIDER "{name}" LOCATION "{location}"
 END BRIDGE
 MAKE PROCESS "{NAME}"
@@ -120,7 +120,7 @@ MAKE PROCESS "{NAME}"
     REVIEW "Independent review" REVIEWER "{actor.id}" DETAILS "A test review"
   END DOCUMENT
 END PROCESS
-SYSTEM "{NAME}"
+MAKE SYSTEM "{NAME}"
   PARAMETER SET "Double"
     {PARAM} = 4
   END PARAMETER SET

@@ -199,7 +199,7 @@ def test_deleting_a_bridge_a_system_uses_is_refused(s, client):
 def test_calculating_a_background_process_on_its_own_is_allowed(s):
     """Looking at a background dataset's own results is not a breach of
     the bridge rule: there is no model of yours in it."""
-    r = s.run(f'SYSTEM "{STEEL}"\nCALCULATE "{STEEL}" USING "{EF}"')
+    r = s.run(f'MAKE SYSTEM "{STEEL}"\nCALCULATE "{STEEL}" USING "{EF}"')
     assert r.ok, r.errors
 
 
@@ -459,14 +459,14 @@ def test_a_bridge_in_a_unit_its_provider_cannot_be_measured_in(s, client):
     """Found by the agent test: a kg bridge onto a provider measured in
     m3 was accepted, and 1 kg was taken as 1 m3 (a result 150 times too
     big, with a clean VALIDATE)."""
-    r = s.run(SETUP + f'BRIDGE "steel by energy", kWh\n  PROVIDER "{STEEL}"'
+    r = s.run(SETUP + f'MAKE BRIDGE "steel by energy", kWh\n  PROVIDER "{STEEL}"'
                       f'\nEND BRIDGE')
     refused(r, "The bridge is in kWh", "which has no unit kWh")
     assert not client.by_name(o.Flow, "BRIDGE | steel by energy | kWh")
 
 
 def test_a_bridge_input_carries_the_flow_property_of_its_unit(s, client):
-    assert s.run(SETUP + f'BRIDGE "steel", kg\n  PROVIDER "{STEEL}"\n'
+    assert s.run(SETUP + f'MAKE BRIDGE "steel", kg\n  PROVIDER "{STEEL}"\n'
                          f'END BRIDGE').ok
     p = client.by_name(o.Process, "BRIDGE | steel | kg")[0]
     bg = next(e for e in p.exchanges if e.is_input)
@@ -596,10 +596,10 @@ def _switch(s, client):
     from fake_client import ELECTRICITY
     ids = [p.id for p in client.store["Process"].values()
            if p.name == ELECTRICITY]
-    return s.run(SETUP + f'''BRIDGE "Grid", kWh
+    return s.run(SETUP + f'''MAKE BRIDGE "Grid", kWh
   PROVIDER "{ids[0]}"
 END BRIDGE
-BRIDGE "Solar", kWh
+MAKE BRIDGE "Solar", kWh
   PROVIDER "{ids[1]}"
 END BRIDGE
 MAKE PROCESS "electricity_switch"

@@ -158,17 +158,16 @@ def test_string_concatenation():
 
 # ── flows, bridges, processes ────────────────────────────────
 
-def test_flow_find_form():
-    s = one('FLOW "Steel", kg, PRODUCT')
-    assert isinstance(s, ast.FlowStmt)
-    assert s.unit == "kg" and s.flow_type == "PRODUCT" and not s.is_new
+@pytest.mark.parametrize("line", ['FLOW "Steel", kg, PRODUCT',
+                                  'FLOW NEW "Steel", kg'])
+def test_flow_on_its_own_is_removed(line):
+    with pytest.raises(ParseError, match="FLOW on its own was removed"):
+        one(line)
 
 
-def test_make_flow_and_legacy_flow_new():
+def test_make_flow():
     a = one('MAKE FLOW "Steel", kg, WASTE FOLDER "00: X"')
-    b = one('FLOW NEW "Steel", kg')
     assert a.is_new and a.flow_type == "WASTE" and a.folder.value == "00: X"
-    assert b.is_new
 
 
 @pytest.mark.parametrize("tail,direction", [
@@ -176,17 +175,17 @@ def test_make_flow_and_legacy_flow_new():
     ("FROM NATURE", "NATURE"),
 ])
 def test_flow_compartments(tail, direction):
-    s = one(f'FLOW "CO2", kg {tail}')
+    s = one(f'MAKE FLOW "CO2", kg {tail}')
     assert s.flow_type == "ELEMENTARY" and s.direction == direction
 
 
 def test_bridge_single_line():
-    s = one('BRIDGE "BRIDGE | Steel | kg", kg')
+    s = one('MAKE BRIDGE "BRIDGE | Steel | kg", kg')
     assert isinstance(s, ast.BridgeStmt) and s.unit == "kg" and not s.is_waste
 
 
 def test_bridge_block():
-    s = one('BRIDGE "B", kg\n  FOLDER "00: X/Bridges"\n  PROVIDER "abc"\n'
+    s = one('MAKE BRIDGE "B", kg\n  FOLDER "00: X/Bridges"\n  PROVIDER "abc"\n'
             '  WASTE\nEND BRIDGE')
     assert s.folder.value == "00: X/Bridges"
     assert s.provider.value == "abc" and s.is_waste
@@ -242,23 +241,23 @@ def test_process_exchange_forms():
 
 
 def test_plain_process_keyword_still_works():
-    s = one('PROCESS "P"\n OUTPUT NEW "P", 1, kg, PRODUCT\nEND PROCESS')
+    s = one('MAKE PROCESS "P"\n OUTPUT NEW "P", 1, kg, PRODUCT\nEND PROCESS')
     assert isinstance(s, ast.ProcessStmt)
 
 
 def test_process_read_inputs_from_data():
-    s = one('PROCESS "P"\n READ INPUTS FROM DATA\nEND PROCESS')
+    s = one('MAKE PROCESS "P"\n READ INPUTS FROM DATA\nEND PROCESS')
     assert s.read_data
 
 
 def test_pedigree_as_string():
-    s = one('PROCESS "P"\n INPUT "a", 1, kg PEDIGREE "(1;2;1;1;3)"\nEND PROCESS')
+    s = one('MAKE PROCESS "P"\n INPUT "a", 1, kg PEDIGREE "(1;2;1;1;3)"\nEND PROCESS')
     assert s.exchanges[0].pedigree == "(1;2;1;1;3)"
 
 
 @pytest.mark.parametrize("unit", ["kg", "t*km", "kWh", "m3", "Item(s)", "MJ"])
 def test_units(unit):
-    s = one(f'PROCESS "P"\n INPUT "a", 1, {unit}\nEND PROCESS')
+    s = one(f'MAKE PROCESS "P"\n INPUT "a", 1, {unit}\nEND PROCESS')
     assert s.exchanges[0].unit == unit
 
 
@@ -317,8 +316,8 @@ def test_update_parameter():
 
 
 def test_system_single_line_and_block():
-    a = one('SYSTEM "Widget"')
-    b = one('SYSTEM "Widget"\n  LINKING ONLY_DEFAULTS\n  TARGET 2, kg PROPERTY "Mass"\n'
+    a = one('MAKE SYSTEM "Widget"')
+    b = one('MAKE SYSTEM "Widget"\n  LINKING ONLY_DEFAULTS\n  TARGET 2, kg PROPERTY "Mass"\n'
             '  FOLDER "00: X"\nEND SYSTEM')
     assert isinstance(a, ast.SystemStmt) and a.linking == "PREFER_DEFAULTS"
     assert b.linking == "ONLY_DEFAULTS" and b.target_unit == "kg"
@@ -556,5 +555,5 @@ def test_include_statement():
 
 
 def test_statement_line_numbers():
-    stmts = parse('PRINT 1\n\nPRINT 2\nPROCESS "P"\n INPUT "a", 1, kg\nEND PROCESS')
+    stmts = parse('PRINT 1\n\nPRINT 2\nMAKE PROCESS "P"\n INPUT "a", 1, kg\nEND PROCESS')
     assert [s.line for s in stmts] == [1, 3, 4]

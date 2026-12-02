@@ -27,49 +27,48 @@ except ImportError:
 
 # Primary keywords (start of line)
 PRIMARY_KEYWORDS = [
-    "BACK", "BRIDGE",
-    "CAT", "CALCULATE", "CD", "CDIR", "CHECK", "CLEAR", "CLOSE",
-    "CONFIRM", "CONTRIBUTION",
+    "BACK",
+    "CAT", "CALCULATE", "CD", "CDIR", "CLEAR", "CLOSE",
+    "CONFIRM", "COPY",
     "DATA", "DELETE", "DIR",
     "EDIT", "EPD", "EXIT", "EXPORT", "EXTRACT",
-    "FIND", "FLOW", "FOR",
+    "FIND", "FOR",
     "HELP",
-    "IF", "INCLUDE", "INPUT", "INVENTORY",
+    "IF", "IMPORT", "INCLUDE", "INPUT",
     "LET", "LINK", "LIST", "LOAD", "LS",
     "MAKE", "MKDIR", "MODULE", "MONTECARLO", "MOVE",
     "NAVIGATE", "NEW",
     "PARAMETERISE", "PRINT", "PWD",
     "QUIT",
-    "REFRESH", "RESULT", "RUN",
-    "SAVE", "SCENARIO", "SENSITIVITY", "SET", "SHOW", "SHUTDOWN", "SYSTEM",
-    "TREE",
+    "REFRESH", "RENAME", "RESULT", "RUN",
+    "SAVE", "SCENARIO", "SENSITIVITY", "SET", "SHOW", "SHUTDOWN", "STORE",
     "UP", "UPDATE",
     "VALIDATE",
 ]
 
 # Sub-keywords after specific primary keywords
 # The type words of FIND, SHOW, DELETE, MOVE and EXPORT.
-ENTITY_WORDS = ["PROCESS", "FLOW", "SYSTEM", "PROPERTY", "UNITS", "PARAMETER",
+ENTITY_WORDS = ["PROCESS", "FLOW", "SYSTEM", "FLOW PROPERTY", "UNIT GROUP",
+                "PARAMETER",
                 "METHOD", "CATEGORY", "LOCATION", "DQ SYSTEM", "ACTOR",
                 "SOURCE", "CURRENCY", "SOCIAL INDICATOR", "PROJECT", "RESULT",
                 "EPD"]
 
 SUB_KEYWORDS = {
     "MAKE": ["PROCESS", "FLOW", "BRIDGE", "SYSTEM", "ACTOR", "SOURCE",
-             "CURRENCY", "LOCATION", "UNITS", "PROPERTY", "SOCIAL INDICATOR",
-             "DQ SYSTEM", "METHOD", "PROJECT"],
-    "SHOW": ENTITY_WORDS + ["GLOBAL PARAMS"],
+             "CURRENCY", "LOCATION", "UNIT GROUP", "FLOW PROPERTY",
+             "SOCIAL INDICATOR", "DQ SYSTEM", "METHOD", "PROJECT"],
+    "SHOW": ENTITY_WORDS,
     "EXPORT": ENTITY_WORDS + ["RESULTS"],
-    "SAVE": ["RESULTS", "PROGRAM", "RESULT AS"],
+    "SAVE": ["RESULTS", "PROGRAM"],
     "CLOSE": ["RESULT"],
     "SHUTDOWN": ["SERVER"],
     "RESULT": ["IMPACTS", "CATEGORIES", "PROCESSES", "DEMAND", "FLOWS",
                "FLOW", "CONTRIBUTION", "FACTORS", "INTENSITY", "SCALING",
                "TOTALITY", "REQUIREMENTS", "TREE", "COSTS", "NORMALISED",
                "WEIGHTED", "SANKEY"],
-    "PRINT": ["DATABASE", "PROCESSES", "METHODS", "SYSTEMS",
-              "FLOWS", "PARAMS", "DETAILS", "RESULTS",
-              "QUALITY", "LINKS", "UNITS"],
+    "PRINT": ["RESULTS"],
+    "STORE": ["RESULT"],
     "FIND": ENTITY_WORDS + ["CHEMICAL", "UNIT"],
     "DELETE": ENTITY_WORDS,
     "EPD": ["SYSTEMS", "CHECK", "CALCULATE", "DATA QUALITY", "REPORT",
@@ -86,8 +85,8 @@ SUB_KEYWORDS = {
     "LS": ["PROCESSES", "FLOWS", "SYSTEMS"],
     "DIR": [],
     "EDIT": ["PROCESS", "FLOW", "SYSTEM", "METHOD", "ACTOR", "SOURCE",
-             "CURRENCY", "LOCATION", "UNITS", "PROPERTY", "SOCIAL INDICATOR",
-             "DQ SYSTEM"],
+             "CURRENCY", "LOCATION", "UNIT GROUP", "FLOW PROPERTY",
+             "SOCIAL INDICATOR", "DQ SYSTEM"],
     "UPDATE": ["PARAMETER"],
     "HELP": ["NAVIGATION", "EXPLORE", "BUILD", "EDIT", "ENTITIES",
              "PARAMETERS", "CALCULATE", "RESULT", "SCENARIOS", "CHECK",
@@ -104,9 +103,8 @@ SUB_KEYWORDS = {
 SHOW_SUB = ["INPUTS", "OUTPUTS", "LOCATION", "DESCRIPTION",
             "PARAMS", "UNITS", "VALUE"]
 
-# Keywords after CALCULATE/TREE
+# Keywords after CALCULATE
 CALC_SUB = ["USING", "ALLOCATE"]
-TREE_SUB = ["USING", "CATEGORY", "LEVELS", "TOP"]
 
 
 class Completer:
@@ -195,13 +193,9 @@ class Completer:
             return [s + " " for s in SHOW_SUB
                     if s.startswith(text_upper)]
 
-        # After CALCULATE/TREE: using, category, etc.
+        # After CALCULATE: USING, ALLOCATE
         if first == "CALCULATE":
             return [s + " " for s in CALC_SUB
-                    if s.startswith(text_upper)]
-
-        if first == "TREE":
-            return [s + " " for s in TREE_SUB
                     if s.startswith(text_upper)]
 
         # After USE: PROCESS or FLOW

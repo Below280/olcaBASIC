@@ -193,9 +193,9 @@ END PROCESS''')
 
 # ── rule 3: stale product systems ────────────────────────────
 
-BUILT = widget() + 'SYSTEM "Widget"\nVALIDATE "Widget"\n'
+BUILT = widget() + 'MAKE SYSTEM "Widget"\nVALIDATE "Widget"\n'
 CALC = f'CALCULATE "Widget" USING "{EF}"'
-REBUILD = 'CONFIRM DELETE ON\nDELETE SYSTEM "Widget"\nSYSTEM "Widget"\n'
+REBUILD = 'CONFIRM DELETE ON\nDELETE SYSTEM "Widget"\nMAKE SYSTEM "Widget"\n'
 
 
 def stale(session, code=CALC):
@@ -255,7 +255,7 @@ def test_a_stale_system_must_be_rebuilt_and_validated(session, client):
     assert session.run(f'EDIT PROCESS "Widget"\n'
                        f'  UPDATE INPUT "{B_STEEL}", 1.5, kg\nEND EDIT').ok
     # SYSTEM on its own reuses the old system: still stale
-    assert session.run('SYSTEM "Widget"').ok
+    assert session.run('MAKE SYSTEM "Widget"').ok
     stale(session)
     # rebuilt, but not validated yet
     assert session.run(REBUILD).ok
@@ -291,7 +291,7 @@ def test_only_the_systems_that_hold_the_process_are_stale(session, client):
   OUTPUT MAKE FLOW "Gadget", 1, kg, PRODUCT
   INPUT USE PROCESS "{B_STEEL}", 2, kg
 END PROCESS
-SYSTEM "Gadget"
+MAKE SYSTEM "Gadget"
 '''
     assert session.run(other).ok
     assert session.run(f'EDIT PROCESS "Gadget"\n'
@@ -317,7 +317,7 @@ GAS = '  OUTPUT MAKE FLOW "Mystery gas", 0.1, kg TO AIR'
 
 
 def test_a_new_emission_without_a_factor_is_refused(session, client):
-    code = widget(extra=GAS) + 'SYSTEM "Widget"\n' + CALC
+    code = widget(extra=GAS) + 'MAKE SYSTEM "Widget"\n' + CALC
     e = err(session.run(code))
     assert e["line"] == line_of(code, "CALCULATE")
     assert f"'{EF}' has no characterisation factor for 'Mystery gas'" \
@@ -328,7 +328,7 @@ def test_a_new_emission_without_a_factor_is_refused(session, client):
 
 
 def test_every_calculating_command_checks_the_factors(session, client):
-    assert session.run(widget(extra=GAS) + 'SYSTEM "Widget"\n').ok
+    assert session.run(widget(extra=GAS) + 'MAKE SYSTEM "Widget"\n').ok
     for code in (CALC,
                  f'MONTECARLO "Widget" USING "{EF}" RUNS 3'):
         e = err(session.run(code))
@@ -336,7 +336,7 @@ def test_every_calculating_command_checks_the_factors(session, client):
 
 
 def test_ignore_factors_accepts_it_and_the_output_says_so(session, client):
-    assert session.run(widget(extra=GAS) + 'SYSTEM "Widget"\n').ok
+    assert session.run(widget(extra=GAS) + 'MAKE SYSTEM "Widget"\n').ok
     r = session.run(CALC + ' IGNORE FACTORS "Mystery gas"')
     assert r.ok, r.errors
     assert "'Mystery gas' has no characterisation factor in 'EF v3.1' and " \
@@ -353,7 +353,7 @@ def test_ignore_factors_accepts_it_and_the_output_says_so(session, client):
 
 
 def test_ignore_factors_needs_something_to_ignore(session, client):
-    assert session.run(widget(extra=GAS) + 'SYSTEM "Widget"\n').ok
+    assert session.run(widget(extra=GAS) + 'MAKE SYSTEM "Widget"\n').ok
     e = err(session.run(CALC + ' IGNORE FACTORS "Carbon dioxide, fossil"'))
     assert "there is nothing to ignore" in e["message"]
     assert "not an elementary flow this program created" in e["message"]
@@ -364,7 +364,7 @@ def test_a_flow_from_an_earlier_session_is_still_checked(client):
     """The flow carries the tag olcaBASIC, so a second session that
     runs the same program finds it."""
     first = Session(client=client)
-    assert first.run(widget(extra=GAS) + 'SYSTEM "Widget"\n').ok
+    assert first.run(widget(extra=GAS) + 'MAKE SYSTEM "Widget"\n').ok
     first.close()
     flow = client.by_name(o.Flow, "Mystery gas")[0]
     assert flow.tags == ["olcaBASIC"]
@@ -376,7 +376,7 @@ def test_a_flow_from_an_earlier_session_is_still_checked(client):
 
 
 def test_a_factor_in_the_method_lets_it_through(session, client):
-    assert session.run(widget(extra=GAS) + 'SYSTEM "Widget"\n').ok
+    assert session.run(widget(extra=GAS) + 'MAKE SYSTEM "Widget"\n').ok
     r = session.run('''MAKE METHOD "Own method"
   CATEGORY "Mystery" UNIT "kg gas eq"
     FACTOR "Mystery gas", 2
@@ -392,7 +392,7 @@ def test_existing_emissions_are_not_checked(session, client):
     """Only flows olcaBASIC created: a database flow the method does
     not characterise is the method's business."""
     code = widget(extra='  OUTPUT "Phosphate", 0.01, kg TO WATER')
-    r = session.run(code + 'SYSTEM "Widget"\nCALCULATE "Widget" USING '
+    r = session.run(code + 'MAKE SYSTEM "Widget"\nCALCULATE "Widget" USING '
                            '"IPCC 2021"')
     assert r.ok, r.errors
 
@@ -403,7 +403,7 @@ MC = f'MONTECARLO "Widget" USING "{EF}" RUNS 5'
 
 
 def test_montecarlo_with_nothing_uncertain_is_refused(session, client):
-    code = widget() + 'SYSTEM "Widget"\n' + MC
+    code = widget() + 'MAKE SYSTEM "Widget"\n' + MC
     e = err(session.run(code))
     assert e["line"] == line_of(code, "MONTECARLO")
     assert "nothing in 'Widget' is uncertain" in e["message"]
@@ -418,7 +418,7 @@ def test_montecarlo_runs_when_the_background_is_uncertain(session, client):
     """Nothing uncertain in the foreground, but the trial runs differ:
     the database has its own uncertainty."""
     client.mc_jitter = 0.05
-    r = session.run(widget() + 'SYSTEM "Widget"\n' + MC)
+    r = session.run(widget() + 'MAKE SYSTEM "Widget"\n' + MC)
     assert r.ok, r.errors
     assert r.data[-1]["result"]["iterations"] == 5
 
@@ -427,7 +427,7 @@ def test_montecarlo_runs_with_uncertainty_on_an_exchange(session, client):
     r = session.run(widget(
         steel=f'  INPUT USE PROCESS "{B_STEEL}", 0.8, kg '
               f'UNCERTAINTY TRIANGLE 0.6, 0.8, 1.0')
-        + 'SYSTEM "Widget"\n' + MC)
+        + 'MAKE SYSTEM "Widget"\n' + MC)
     assert r.ok, r.errors
     stats = r.data[-1]["result"]["statistics"]
     assert any(s["std_dev"] > 0 for s in stats.values())
@@ -441,7 +441,7 @@ def test_uncertainty_that_changes_nothing_still_runs_and_says_so(session,
     all the same."""
     r = session.run(widget(
         head='  PARAMETER scrap = 0.1 UNCERTAINTY UNIFORM 0.05, 0.15')
-        + 'SYSTEM "Widget"\n' + MC)
+        + 'MAKE SYSTEM "Widget"\n' + MC)
     assert r.ok, r.errors
     result = r.data[-1]["result"]
     assert result["iterations"] == 5
@@ -451,7 +451,7 @@ def test_uncertainty_that_changes_nothing_still_runs_and_says_so(session,
 def test_montecarlo_runs_with_an_uncertain_global(session, client):
     code = widget().replace("PARAMETER elec = 2.5",
                             "PARAMETER elec = 2.5 UNCERTAINTY UNIFORM 2, 3")
-    r = session.run(code + 'SYSTEM "Widget"\n' + MC)
+    r = session.run(code + 'MAKE SYSTEM "Widget"\n' + MC)
     assert r.ok, r.errors
 
 
@@ -466,7 +466,7 @@ SHARES = '''  ALLOCATION {kind}
 
 @pytest.mark.parametrize("kind", ["PHYSICAL", "ECONOMIC"])
 def test_allocation_without_factors_is_refused(session, client, kind):
-    code = (widget(extra=CO) + 'SYSTEM "Widget"\n'
+    code = (widget(extra=CO) + 'MAKE SYSTEM "Widget"\n'
             + CALC + f' ALLOCATE {kind}')
     e = err(session.run(code))
     assert e["line"] == line_of(code, "CALCULATE")
@@ -479,20 +479,20 @@ def test_allocation_without_factors_is_refused(session, client, kind):
 @pytest.mark.parametrize("kind", ["PHYSICAL", "ECONOMIC"])
 def test_allocation_with_factors_runs(session, client, kind):
     code = (widget(extra=CO + "\n" + SHARES.format(kind=kind))
-            + 'SYSTEM "Widget"\n' + CALC + f' ALLOCATE {kind}')
+            + 'MAKE SYSTEM "Widget"\n' + CALC + f' ALLOCATE {kind}')
     r = session.run(code)
     assert r.ok, r.errors
 
 
 def test_factors_for_the_other_method_do_not_count(session, client):
     code = (widget(extra=CO + "\n" + SHARES.format(kind="PHYSICAL"))
-            + 'SYSTEM "Widget"\n' + CALC + ' ALLOCATE ECONOMIC')
+            + 'MAKE SYSTEM "Widget"\n' + CALC + ' ALLOCATE ECONOMIC')
     e = err(session.run(code))
     assert "no ECONOMIC allocation factors" in e["message"]
 
 
 def test_no_allocation_and_single_products_are_not_checked(session, client):
-    r = session.run(widget(extra=CO) + 'SYSTEM "Widget"\n'
+    r = session.run(widget(extra=CO) + 'MAKE SYSTEM "Widget"\n'
                     + CALC + ' ALLOCATE NONE')
     assert r.ok, r.errors
     assert session.run(REBUILD.replace("Widget", "Widget")).ok
@@ -507,13 +507,13 @@ def test_the_default_method_of_a_process_is_checked_too(session, client):
     to physical allocation with no physical factors is the same gap."""
     code = (widget(extra=CO + "\n  DEFAULT ALLOCATION PHYSICAL\n"
                    + SHARES.format(kind="ECONOMIC"))
-            + 'SYSTEM "Widget"\n' + CALC)
+            + 'MAKE SYSTEM "Widget"\n' + CALC)
     e = err(session.run(code))
     assert "no PHYSICAL allocation factors" in e["message"]
 
 
 def test_other_commands_check_allocation_too(session, client):
-    assert session.run(widget(extra=CO) + 'SYSTEM "Widget"\n').ok
+    assert session.run(widget(extra=CO) + 'MAKE SYSTEM "Widget"\n').ok
     e = err(session.run(f'MONTECARLO "Widget" USING "{EF}" RUNS 2 '
                         f'ALLOCATE PHYSICAL'))
     assert "no PHYSICAL allocation factors" in e["message"]
@@ -559,7 +559,7 @@ def test_a_system_is_read_once_for_its_processes(session, client):
 
 from fake_client import ELECTRICITY, FUTURE_VERSION, STEEL  # noqa: E402
 
-GB = f'''BRIDGE "grid", kWh
+GB = f'''MAKE BRIDGE "grid", kWh
   PROVIDER "{ELECTRICITY}" LOCATION "GB"
 END BRIDGE
 '''
@@ -582,7 +582,7 @@ def test_a_bridge_block_that_names_another_provider_is_refused(session,
     before = snapshot(client)
     code = SETUP + GB.replace('"GB"', '"DE"')
     e = err(session.run(code))
-    assert e["line"] == line_of(code, 'BRIDGE "grid"')
+    assert e["line"] == line_of(code, 'MAKE BRIDGE "grid"')
     assert "the bridge exists and passes on" in e["message"]
     assert "[GB]" in e["message"] and "[DE]" in e["message"]
     assert 'EDIT PROCESS "BRIDGE | grid | kWh"' in e["hint"]
@@ -592,8 +592,8 @@ def test_a_bridge_block_that_names_another_provider_is_refused(session,
 
 def test_a_bridge_without_a_provider_is_not_given_one_silently(session,
                                                                client):
-    assert session.run(SETUP + 'BRIDGE "spare", kg\nEND BRIDGE\n').ok
-    e = err(session.run(SETUP + f'BRIDGE "spare", kg\n  PROVIDER "{STEEL}"\n'
+    assert session.run(SETUP + 'MAKE BRIDGE "spare", kg\nEND BRIDGE\n').ok
+    e = err(session.run(SETUP + f'MAKE BRIDGE "spare", kg\n  PROVIDER "{STEEL}"\n'
                                 f'END BRIDGE\n'))
     assert "passes on no provider" in e["message"]
 
@@ -732,7 +732,7 @@ def test_a_system_built_by_olcabasic_records_its_linking(session, client):
 
 
 def test_ignore_defaults_is_not_taken_for_a_new_provider(session, client):
-    r = session.run(widget() + 'SYSTEM "Widget"\n  LINKING IGNORE_DEFAULTS\n'
+    r = session.run(widget() + 'MAKE SYSTEM "Widget"\n  LINKING IGNORE_DEFAULTS\n'
                     'END SYSTEM\nVALIDATE "Widget"\n')
     assert r.ok, r.errors
     system = client.by_name(o.ProductSystem, "Widget")[0]
@@ -829,17 +829,17 @@ def test_a_new_emission_in_another_model_does_not_stop_this_one(session,
                                                                  client):
     """Found by the live suite: a flow made for one model (and later
     deleted) refused every other calculation in the same session."""
-    assert session.run(widget() + 'SYSTEM "Widget"\n').ok
+    assert session.run(widget() + 'MAKE SYSTEM "Widget"\n').ok
     assert session.run('MAKE PROCESS "Other"\n  OUTPUT MAKE FLOW "Other", '
                        '1, kg, PRODUCT\n' + GAS + '\nEND PROCESS').ok
     assert session.run(CALC).ok
-    e = err(session.run('SYSTEM "Other"\n'
+    e = err(session.run('MAKE SYSTEM "Other"\n'
                         f'CALCULATE "Other" USING "{EF}"'))
     assert "no characterisation factor for 'Mystery gas'" in e["message"]
 
 
 def test_a_deleted_emission_is_forgotten(session, client):
-    assert session.run(widget(extra=GAS) + 'SYSTEM "Widget"\n').ok
+    assert session.run(widget(extra=GAS) + 'MAKE SYSTEM "Widget"\n').ok
     gas = client.by_name(o.Flow, "Mystery gas")[0].id
     assert gas in session.runtime.own_elementary
     r = session.run('CONFIRM DELETE ON\nDELETE SYSTEM "Widget"\n'

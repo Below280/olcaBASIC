@@ -70,7 +70,7 @@ class ModelRulesMixin:
                 f"'{stale['process']}' was changed ({stale['why']}) after "
                 f"the system was built.", line,
                 hint=f"Build the system again, then check it: CONFIRM "
-                     f"DELETE ON, DELETE SYSTEM \"{desc.name}\", SYSTEM "
+                     f"DELETE ON, DELETE SYSTEM \"{desc.name}\", MAKE SYSTEM "
                      f"\"{desc.name}\" (or EPD SYSTEMS for an EPD), then "
                      f"VALIDATE \"{desc.name}\".")
         # The bridge rule, read from the database: holds for a system
@@ -87,7 +87,7 @@ class ModelRulesMixin:
                 f"processes straight into its own processes, with no "
                 f"bridge:\n{listing}", line,
                 hint="Every background input goes through a bridge. Make "
-                     "the bridges (BRIDGE \"name\" ... END BRIDGE), point "
+                     "the bridges (MAKE BRIDGE \"name\" ... END BRIDGE), point "
                      "the inputs at them, then build the system again "
                      "and VALIDATE it.")
         # The structure check: does the system still link what its
@@ -106,7 +106,7 @@ class ModelRulesMixin:
                 f"processes have changed since the system was built:\n"
                 f"{listing}", line,
                 hint=f"Build the system again, then check it: CONFIRM "
-                     f"DELETE ON, DELETE SYSTEM \"{desc.name}\", SYSTEM "
+                     f"DELETE ON, DELETE SYSTEM \"{desc.name}\", MAKE SYSTEM "
                      f"\"{desc.name}\" (or EPD SYSTEMS for an EPD), then "
                      f"VALIDATE \"{desc.name}\".")
         if desc.name in self.runtime.revalidate:

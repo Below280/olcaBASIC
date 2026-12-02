@@ -141,10 +141,10 @@ SET PROCESS FOLDER "00: My Project"
 SET FLOW FOLDER "00: My Project/Flows"
 
 REM One bridge per background dataset: the choice sits in one place
-BRIDGE "Cement", kg
+MAKE BRIDGE "Cement", kg
   PROVIDER "Portland cement; at plant"
 END BRIDGE
-BRIDGE "Sand", kg
+MAKE BRIDGE "Sand", kg
   PROVIDER "Construction sand and gravel; at mine"
 END BRIDGE
 
@@ -154,7 +154,7 @@ MAKE PROCESS "Concrete block; at plant"
   INPUT USE PROCESS "BRIDGE | Sand | kg", sand_mass, kg
 END PROCESS
 
-SYSTEM "Concrete block; at plant"
+MAKE SYSTEM "Concrete block; at plant"
 CALCULATE "Concrete block; at plant" USING "IPCC"
 SAVE RESULTS "concrete_results.csv"
 
@@ -179,7 +179,7 @@ A process of your own never uses one directly. It uses a bridge, a
 one-line process of yours that passes the background dataset through:
 
 ```basic
-BRIDGE "Cement", kg
+MAKE BRIDGE "Cement", kg
   PROVIDER "market for cement, Portland" LOCATION "RoW"
 END BRIDGE
 ```
@@ -235,7 +235,7 @@ error listing each one's location and UUID, and `LOCATION` picks the
 one you want:
 
 ```basic
-BRIDGE "Cement", kg
+MAKE BRIDGE "Cement", kg
   PROVIDER "market for cement, Portland" LOCATION "RoW"
 END BRIDGE
 ```
@@ -376,7 +376,7 @@ before its first calculation, so a failure is never forgotten either.
 ```basic
 CONFIRM DELETE ON
 DELETE SYSTEM "Concrete block; at plant"
-SYSTEM "Concrete block; at plant"
+MAKE SYSTEM "Concrete block; at plant"
 VALIDATE "Concrete block; at plant"
 ```
 
@@ -680,13 +680,13 @@ END PROCESS
 
 ### Lists, questions and results in a program
 
-`FIND` and the `PRINT` lists number their lines. `TOP n` gives the
-first n, and `SAVE "file.csv"` writes the list:
+`FIND` numbers its lines. `TOP n` gives the first n, and
+`SAVE "file.csv"` writes the list:
 
 ```basic
 FIND PROCESS "" TOP 5
 INPUT "Pick a process (number)", choice FROM LIST DEFAULT 1
-SYSTEM choice
+MAKE SYSTEM choice
 ```
 
 `INPUT ... FROM LIST` takes a number on the last list or a name on it,
@@ -827,10 +827,10 @@ DATABASE FAMILY "ecoinvent"|"flcac"
 
 | Command | Dialect | What it does |
 |---|---|---|
-| `MAKE PROCESS` / `PROCESS` | olcaBASIC | Create a process from INPUT and OUTPUT lines |
-| `MAKE FLOW` / `FLOW` | olcaBASIC | Create a flow (or reuse the one that already has that name) |
-| `BRIDGE` / `MAKE BRIDGE` | olcaBASIC | Create a bridge process between your model and a background process |
-| `SYSTEM` / `MAKE SYSTEM` | olcaBASIC | Create the product system for a process |
+| `MAKE PROCESS` | olcaBASIC | Create a process from INPUT and OUTPUT lines |
+| `MAKE FLOW` | olcaBASIC | Create a flow (or reuse the one that already has that name) |
+| `MAKE BRIDGE` | olcaBASIC | Create a bridge process between your model and a background process |
+| `MAKE SYSTEM` | olcaBASIC | Create the product system for a process |
 | `LINK` | olcaBASIC | Add the source's product as an input of the target |
 | `MOVE` | olcaBASIC | Move an entity of any type to another folder |
 | `DELETE` | olcaBASIC | Delete an entity of any type that nothing else uses, or an empty folder |
@@ -880,7 +880,7 @@ MAKE FLOW "name", unit, PRODUCT|WASTE|ELEMENTARY [FOLDER "path"]
   [PROPERTY "flow property"]
 MAKE FLOW "name", unit TO AIR|WATER|SOIL
 MAKE FLOW "name", unit FROM NATURE
-BRIDGE "BRIDGE | name | unit", unit [WASTE]
+MAKE BRIDGE "name", unit [WASTE]
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
   [FLOW "name of the bridge flow"]
@@ -893,7 +893,7 @@ BRIDGE "BRIDGE | name | unit", unit [WASTE]
   [COUNTRY "code"] [REGION "grid region"] [ENERGY SOURCE "text"]
   [LOCATION BASED PROVIDER "process name or uuid"]
 END BRIDGE
-SYSTEM "process name"
+MAKE SYSTEM "process name"
   [LINKING PREFER_DEFAULTS|ONLY_DEFAULTS|IGNORE_DEFAULTS]
   [PREFER UNIT PROCESSES | PREFER SYSTEM PROCESSES]
   [CUTOFF fraction]
@@ -1472,7 +1472,7 @@ EPD "Concrete block"
   CUTOFF A3 "Lubricants", 0.2%
 END EPD
 
-BRIDGE "Cement", kg
+MAKE BRIDGE "Cement", kg
   PROVIDER "uuid of the background process"
   DATA SECONDARY SOURCE "Database" PROVIDER "ecoinvent 3.11" YEAR 2024
 END BRIDGE
@@ -1531,7 +1531,7 @@ What is enforced:
   are yours to give, on the bridge or the process:
 
   ```basic
-  BRIDGE "Sawn timber", m3
+  MAKE BRIDGE "Sawn timber", m3
     PROVIDER "uuid of the background process"
     DATA SECONDARY SOURCE "Database" PROVIDER "ecoinvent 3.11" YEAR 2024
     RATING GEOGRAPHY "Fair" REASON "Rest-of-World forestry applied to UK supply"

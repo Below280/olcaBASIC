@@ -267,7 +267,7 @@ COMMANDS: List[Command] = [
 
     # ── BUILD ────────────────────────────────────────────────
     Command(
-        name="MAKE PROCESS", aliases=("PROCESS",), topic="BUILD",
+        name="MAKE PROCESS", topic="BUILD",
         usage='MAKE PROCESS "name" ... END PROCESS',
         summary="Create a process from INPUT and OUTPUT lines",
         syntax='''MAKE PROCESS "name" [LOCATION "code"]
@@ -366,7 +366,7 @@ END PROCESS''',
               "whether the manufacturer controls the process (HELP DATA PRIMARY).",
         statements=("ProcessStmt",)),
     Command(
-        name="MAKE FLOW", aliases=("FLOW",), topic="BUILD",
+        name="MAKE FLOW", topic="BUILD",
         usage='MAKE FLOW "name", unit, PRODUCT|WASTE|ELEMENTARY [FOLDER "path"]',
         summary="Create a flow (or reuse the one that already has that name)",
         syntax='''MAKE FLOW "name", unit, PRODUCT|WASTE|ELEMENTARY [FOLDER "path"]
@@ -386,10 +386,10 @@ MAKE FLOW "name", unit FROM NATURE''',
               "them. The same PROPERTY works on an OUTPUT MAKE FLOW line.",
         statements=("FlowStmt",)),
     Command(
-        name="BRIDGE", aliases=("MAKE BRIDGE",), topic="BUILD",
-        usage='BRIDGE "name", unit [WASTE] ... END BRIDGE',
+        name="MAKE BRIDGE", topic="BUILD",
+        usage='MAKE BRIDGE "name", unit [WASTE] ... END BRIDGE',
         summary="Create a bridge process between your model and a background process",
-        syntax='''BRIDGE "BRIDGE | name | unit", unit [WASTE]
+        syntax='''MAKE BRIDGE "name", unit [WASTE]
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
   [FLOW "name of the bridge flow"]
@@ -402,17 +402,17 @@ MAKE FLOW "name", unit FROM NATURE''',
   [COUNTRY "code"] [REGION "grid region"] [ENERGY SOURCE "text"]
   [LOCATION BASED PROVIDER "process name or uuid"]
 END BRIDGE''',
-        example='''BRIDGE "BRIDGE | Cement | kg", kg
+        example='''MAKE BRIDGE "BRIDGE | Cement | kg", kg
   FOLDER "00: My model/bridges"
   PROVIDER "0f0f0f0f-0000-0000-0000-000000000000"
 END BRIDGE
 
-BRIDGE "Chemical factory", Item(s)
+MAKE BRIDGE "Chemical factory", Item(s)
   PROVIDER "Manufacturing buildings" LOCATION "US"
   INPUT 6300000 USD
 END BRIDGE
 
-BRIDGE "Heat", MJ
+MAKE BRIDGE "Heat", MJ
   PROVIDER "Natural gas; combusted in industrial boiler" LOCATION "US"
   PARAMETER gas_lhv_mj_per_m3 = 35.4
   INPUT 1 / gas_lhv_mj_per_m3 m3
@@ -459,7 +459,7 @@ END BRIDGE''',
               "2012'. PROPERTY names it when the unit is in more than "
               "one.\n"
               "Bridges are always named BRIDGE | what | unit. A plain name "
-              "(BRIDGE \"Cement\", kg) is given that form. PROVIDER takes "
+              "(MAKE BRIDGE \"Cement\", kg) is given that form. PROVIDER takes "
               "a UUID, a name that only one process has, or a name with "
               "LOCATION \"code\" when several locations share it.\n"
               "Every background input goes through a bridge: a process "
@@ -479,10 +479,10 @@ END BRIDGE''',
               "described under HELP DATA PRIMARY and HELP ELECTRICITY.",
         statements=("BridgeStmt",)),
     Command(
-        name="SYSTEM", aliases=("MAKE SYSTEM",), topic="BUILD",
-        usage='SYSTEM "process" ... END SYSTEM',
+        name="MAKE SYSTEM", topic="BUILD",
+        usage='MAKE SYSTEM "process" [... END SYSTEM]',
         summary="Create the product system for a process",
-        syntax='''SYSTEM "process name"
+        syntax='''MAKE SYSTEM "process name"
   [LINKING PREFER_DEFAULTS|ONLY_DEFAULTS|IGNORE_DEFAULTS]
   [PREFER UNIT PROCESSES | PREFER SYSTEM PROCESSES]
   [CUTOFF fraction]
@@ -495,7 +495,7 @@ END BRIDGE''',
      "process" [LOCATION "code"]
    END ANALYSIS GROUP]
 END SYSTEM''',
-        example='SYSTEM "Concrete block"',
+        example='MAKE SYSTEM "Concrete block"',
         notes="LINKING says what openLCA does with default providers: "
               "PREFER_DEFAULTS uses them where they are set, ONLY_DEFAULTS "
               "links nothing else (ONLY_LINK_PROVIDERS is the same, in "
@@ -621,7 +621,7 @@ END EDIT''',
         notes="Every product system that holds the process is out of "
               "date after the edit, and nothing can be calculated on it "
               "until it is built again and passes VALIDATE: DELETE SYSTEM, "
-              "SYSTEM, VALIDATE. (An edit that only sets the description, "
+              "MAKE SYSTEM, VALIDATE. (An edit that only sets the description, "
               "DOCUMENT fields, DATA, CONTROL or RATING lines changes no "
               "result and leaves the systems as they are.)\n"
               "If a flow appears more than once in the process, say which "
@@ -1946,7 +1946,7 @@ COUNTRY "code"
 [REGION "grid region"]
 [ENERGY SOURCE "text"]
 [LOCATION BASED PROVIDER "process name or uuid"]''',
-        example='''BRIDGE "Electricity", kWh
+        example='''MAKE BRIDGE "Electricity", kWh
   PROVIDER "0f0f0f0f-0000-0000-0000-000000000000"
   ELECTRICITY RESIDUAL
   COUNTRY "GB"
@@ -2118,7 +2118,7 @@ IF condition THEN statement [ELSE statement]''',
         usage='DATA "name", amount, "unit"',
         summary="Queue values for READ INPUTS FROM DATA inside a PROCESS block",
         example='DATA "BRIDGE | Cement | kg", 300, "kg"\n'
-                'PROCESS "Concrete block"\n'
+                'MAKE PROCESS "Concrete block"\n'
                 '  OUTPUT MAKE FLOW "Concrete block", 1, m3, PRODUCT\n'
                 '  READ INPUTS FROM DATA\nEND PROCESS',
         statements=("DataStmt",)),
@@ -2129,7 +2129,7 @@ IF condition THEN statement [ELSE statement]''',
         example='INPUT "Cement mass in kg?", cement_mass DEFAULT 300\n'
                 'FIND PROCESS "" TOP 5\n'
                 'INPUT "Pick a process (number)", choice FROM LIST DEFAULT 1\n'
-                'SYSTEM choice',
+                'MAKE SYSTEM choice',
         notes="At the terminal it asks; Enter takes the DEFAULT. A "
               "program run from a file (python -m olcabasic run), a "
               "Session or the MCP has nobody to ask: it takes the DEFAULT "
@@ -2139,7 +2139,7 @@ IF condition THEN statement [ELSE statement]''',
               "PROCESS, FIND SYSTEM, FIND METHOD): the answer is a "
               "number on the list or a name on it, and the variable gets "
               "the item's name (its UUID if the list holds the name "
-              "twice), ready for SYSTEM, CALCULATE or USING. At the "
+              "twice), ready for MAKE SYSTEM, CALCULATE or USING. At the "
               "terminal a wrong answer is asked again, with the names "
               "close to it.",
         statements=("InputStmt",)),
@@ -2239,8 +2239,8 @@ IPC_USE: Dict[str, Tuple[str, ...]] = {
     "DATABASE INFO": ("data/get/descriptors",),
     "MAKE PROCESS": _READ + ("data/put", "data/get/providers"),
     "MAKE FLOW": _READ + ("data/put",),
-    "BRIDGE": _READ + ("data/put",),
-    "SYSTEM": _READ + ("data/create/system", "data/put"),
+    "MAKE BRIDGE": _READ + ("data/put",),
+    "MAKE SYSTEM": _READ + ("data/create/system", "data/put"),
     "LINK": _READ + ("data/put",),
     "MOVE": _READ + ("data/put",),
     "DELETE": _READ + ("data/delete", "data/get/usage", "data/get/all"),
@@ -2515,14 +2515,15 @@ line numbers. Comments start with REM or '.
   or PROVIDER "uuid". FIND PROCESS shows the candidates.
 - A program stops at its first error. Each error gives the line and a hint.
 - DELETE needs CONFIRM DELETE ON earlier in the program.
-- Variables persist between runs in the same session. A top-level variable
-  used as an amount becomes a global parameter in openLCA.
+- Variables persist between runs in the same session. PARAMETER name =
+  value makes an openLCA parameter; LET is a program variable and never
+  writes to openLCA.
 - Maths is openLCA's: same function names, meanings and order of working
   (SQR squares, LOG is base 10, INT cuts towards zero, -2 ^ 2 is 4).
   Inside brackets, values are separated with ; (MIN(a; b)) and AND, OR,
   NOT are written &, |, NOT(...). IF(condition; a; b) is openLCA's if(),
   the formula switch. Names ignore case. HELP FUNCTION lists the rest.
-- Every background process goes through a bridge: BRIDGE "short name", unit
+- Every background process goes through a bridge: MAKE BRIDGE "short name", unit
   with PROVIDER "process" LOCATION "code", then INPUT USE PROCESS
   "BRIDGE | short name | unit". Naming a background process straight in a
   process is an error.
@@ -2530,7 +2531,7 @@ line numbers. Comments start with REM or '.
   PROCESS block that differs from the stored process is an error listing
   the differences: use EDIT PROCESS, or DELETE PROCESS and run it again.
 - After EDIT PROCESS, LINK, MOVE or PARAMETERISE, the product systems that
-  hold the process are out of date: DELETE SYSTEM, SYSTEM, VALIDATE.
+  hold the process are out of date: DELETE SYSTEM, MAKE SYSTEM, VALIDATE.
 - A product system that fails VALIDATE cannot be calculated until it passes.
 - OUTPUT and INPUT never create a flow by themselves: write MAKE FLOW. A new
   emission needs a characterisation factor in the method, or IGNORE FACTORS.
@@ -2545,8 +2546,8 @@ line numbers. Comments start with REM or '.
 # The commands whose one-line usage the overview spells out. Every
 # other command is named, and olcabasic_help gives its syntax.
 OVERVIEW_USAGE = (
-    "FIND PROCESS", "SHOW PROCESS", "MAKE FLOW", "BRIDGE", "MAKE PROCESS",
-    "SYSTEM", "VALIDATE", "CALCULATE", "RESULT CONTRIBUTION",
+    "FIND PROCESS", "SHOW PROCESS", "MAKE FLOW", "MAKE BRIDGE",
+    "MAKE PROCESS", "MAKE SYSTEM", "VALIDATE", "CALCULATE", "RESULT CONTRIBUTION",
     "RUN SCENARIOS", "EPD", "SAVE RESULTS",
 )
 

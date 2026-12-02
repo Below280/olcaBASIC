@@ -14,11 +14,11 @@ from olcabasic import Session
 from test_interpreter_lca import SETUP
 
 SHARED = "BRIDGE | Electricity | MJ"
-BRIDGES = f'''BRIDGE "Electricity grid", MJ
+BRIDGES = f'''MAKE BRIDGE "Electricity grid", MJ
   PROVIDER "grid power"
   FLOW "{SHARED}"
 END BRIDGE
-BRIDGE "Electricity solar", MJ
+MAKE BRIDGE "Electricity solar", MJ
   PROVIDER "solar power"
   FLOW "{SHARED}"
 END BRIDGE
@@ -80,7 +80,7 @@ def test_a_main_process_can_take_it_from_the_switch(s, c):
   OUTPUT MAKE FLOW "Part", 1, Item(s), PRODUCT
   INPUT USE PROCESS "electricity_switch", 10, MJ
 END PROCESS
-SYSTEM "Part"
+MAKE SYSTEM "Part"
 CALCULATE "Part" USING "EF v3.1" CATEGORY "Climate change"''')
     assert r.ok, r.errors
     row = next(ln for ln in r.text.splitlines()
@@ -97,7 +97,7 @@ def test_without_flow_each_bridge_has_its_own(s, c):
 
 
 def test_the_shared_flow_must_have_the_bridges_unit(s):
-    r = s.run(SETUP + BRIDGES + '''BRIDGE "Electricity by mass", kg
+    r = s.run(SETUP + BRIDGES + '''MAKE BRIDGE "Electricity by mass", kg
   PROVIDER "grid power"
   INPUT 3.6 MJ
   FLOW "BRIDGE | Electricity | MJ"

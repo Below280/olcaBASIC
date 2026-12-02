@@ -117,7 +117,7 @@ def bridge(live, providers):
     name = "BRIDGE | olcaBASIC live electricity | kWh"
     live.session.run(f'CONFIRM DELETE ON\nDELETE SYSTEM "{name}"\n'
                      f'DELETE PROCESS "{name}"')
-    r = live.session.run(f'''BRIDGE "olcaBASIC live electricity", kWh
+    r = live.session.run(f'''MAKE BRIDGE "olcaBASIC live electricity", kWh
   FOLDER "{FOLDER}/Bridges"
   PROVIDER "{first}"
   ELECTRICITY RESIDUAL
@@ -165,7 +165,7 @@ def test_the_switch_moves_the_bridge_to_its_second_provider(live, bridge):
     method = next((n for n in ("IPCC 2021", EPD_METHOD) if n in names), None)
     if method is None:
         pytest.skip("no impact method to calculate with")
-    r = live.session.run(f'SYSTEM "{bridge["name"]}"\n'
+    r = live.session.run(f'MAKE SYSTEM "{bridge["name"]}"\n'
                          f'VALIDATE "{bridge["name"]}"')
     assert r.ok, f"{r.errors}\n{r.text}"
     main = live.engine.process_contributions(bridge["name"], method)
@@ -283,7 +283,7 @@ def test_parameterise_needs_confirm_and_keeps_the_amount(live, providers):
     cleanup = f'CONFIRM DELETE ON\nDELETE PROCESS "{name}"'
     live.session.run(cleanup)
     try:
-        r = live.session.run(f'''BRIDGE "olcaBASIC live parameterise", kWh
+        r = live.session.run(f'''MAKE BRIDGE "olcaBASIC live parameterise", kWh
   FOLDER "{FOLDER}/Bridges"
   PROVIDER "{providers[0]}"
 END BRIDGE''')

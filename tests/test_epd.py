@@ -89,12 +89,12 @@ def bridges(client, electricity="RESIDUAL", steel_data=SECONDARY,
               if location_based and electricity != "CONSUMPTION" else "")
     reg = f'  REGION "{region}"\n' if region else ""
     return f'''
-BRIDGE "Steel", kg
+MAKE BRIDGE "Steel", kg
   PROVIDER "{STEEL}"
   {steel_data}
   {RATINGS}
 END BRIDGE
-BRIDGE "Electricity", kWh
+MAKE BRIDGE "Electricity", kWh
   PROVIDER "{gb}"
   ELECTRICITY {electricity}
   COUNTRY "{country}"
@@ -102,12 +102,12 @@ BRIDGE "Electricity", kWh
 {second}  DATA PRIMARY SOURCE "Database" PROVIDER "synthetic 1" YEAR 2024
   {RATINGS}
 END BRIDGE
-BRIDGE "Lorry", t*km
+MAKE BRIDGE "Lorry", t*km
   PROVIDER "{TRANSPORT}"
   DATA PRIMARY SOURCE "Database" PROVIDER "synthetic 1" YEAR 2024
   {RATINGS}
 END BRIDGE
-BRIDGE "Landfill", kg WASTE
+MAKE BRIDGE "Landfill", kg WASTE
   PROVIDER "{LANDFILL}"
   {SECONDARY}
   {RATINGS}
@@ -723,13 +723,13 @@ END MODULE''')
 
 def test_a_bridge_without_data_is_refused_under_the_programme(session):
     session.run(epd_block())
-    r = session.run(f'BRIDGE "Steel", kg\n  PROVIDER "{STEEL}"\nEND BRIDGE')
+    r = session.run(f'MAKE BRIDGE "Steel", kg\n  PROVIDER "{STEEL}"\nEND BRIDGE')
     refused(r, "no DATA line", "DATA SECONDARY")
 
 
 def test_data_is_optional_without_a_programme(session):
     session.run(epd_block(programme=False))
-    r = session.run(f'BRIDGE "Steel", kg\n  PROVIDER "{STEEL}"\nEND BRIDGE\n'
+    r = session.run(f'MAKE BRIDGE "Steel", kg\n  PROVIDER "{STEEL}"\nEND BRIDGE\n'
                     'MODULE A1\n  MAKE PROCESS "Steel supply"\n'
                     '    OUTPUT MAKE FLOW "Steel, supplied", 1, kg, PRODUCT\n'
                     '    INPUT USE PROCESS "BRIDGE | Steel | kg", 1, kg\n'
@@ -756,7 +756,7 @@ def test_provenance_is_stored_as_tags_and_validity_dates(session, client):
 
 
 def test_a_comma_in_a_value_does_not_split_the_tag(session, client):
-    session.run(f'BRIDGE "Steel", kg\n  FOLDER "00: Loose"\n  PROVIDER "{STEEL}"\n'
+    session.run(f'MAKE BRIDGE "Steel", kg\n  FOLDER "00: Loose"\n  PROVIDER "{STEEL}"\n'
                 '  DATA SECONDARY SOURCE "Database" PROVIDER "A, B and C" '
                 'YEAR 2024\nEND BRIDGE')
     bridge = next(p for p in client.store["Process"].values()
@@ -810,7 +810,7 @@ def test_incomplete_declarations_are_parse_errors(line, message):
 def test_the_data_queue_still_works(session, client):
     """DATA with values is still the statement that feeds READ INPUTS
     FROM DATA; DATA PRIMARY and its kin are lines inside a block."""
-    r = session.run(f'BRIDGE "Steel", kg\n  FOLDER "00: Loose"\n'
+    r = session.run(f'MAKE BRIDGE "Steel", kg\n  FOLDER "00: Loose"\n'
                     f'  PROVIDER "{STEEL}"\nEND BRIDGE\n'
                     'DATA "BRIDGE | Steel | kg", 3, "kg"\n'
                     'MAKE PROCESS "Loose process"\n  FOLDER "00: Loose"\n'
@@ -902,14 +902,14 @@ def test_consumption_mix_is_allowed_without_a_programme(session, client):
 def test_an_electricity_bridge_must_say_how_it_is_modelled(session, client):
     session.run(epd_block())
     gb = uid(client, ELECTRICITY, "GB")
-    r = session.run(f'BRIDGE "Grid power", kWh\n  PROVIDER "{gb}"\n'
+    r = session.run(f'MAKE BRIDGE "Grid power", kWh\n  PROVIDER "{gb}"\n'
                     f'  {SECONDARY}\nEND BRIDGE')
     refused(r, "supplies electricity", "A.6.2", "ELECTRICITY CONTRACT")
 
 
 def test_electricity_needs_a_country(session, client):
     gb = uid(client, ELECTRICITY, "GB")
-    r = session.run(f'BRIDGE "Electricity", kWh\n  PROVIDER "{gb}"\n'
+    r = session.run(f'MAKE BRIDGE "Electricity", kWh\n  PROVIDER "{gb}"\n'
                     '  ELECTRICITY RESIDUAL\nEND BRIDGE')
     refused(r, "needs the country", "COUNTRY")
 
@@ -936,11 +936,11 @@ def test_a_contract_needs_no_region(session, client):
 
 def test_electricity_needs_one_of_the_three_approaches():
     with pytest.raises(ParseError, match="modelling approach"):
-        parse('BRIDGE "E", kWh\n  ELECTRICITY GREEN\nEND BRIDGE')
+        parse('MAKE BRIDGE "E", kWh\n  ELECTRICITY GREEN\nEND BRIDGE')
 
 
 def test_country_without_electricity_is_refused(session):
-    r = session.run(f'BRIDGE "Steel", kg\n  PROVIDER "{STEEL}"\n'
+    r = session.run(f'MAKE BRIDGE "Steel", kg\n  PROVIDER "{STEEL}"\n'
                     '  COUNTRY "GB"\nEND BRIDGE')
     refused(r, "no ELECTRICITY line")
 
@@ -1017,7 +1017,7 @@ def test_check_lists_what_is_missing_and_ends_with_the_caveat(session, client):
 
 def test_check_fails_on_a_bridge_with_no_provider(session, client):
     build(session, client)
-    session.run(f'BRIDGE "Spare", kg\n  {SECONDARY}\nEND BRIDGE\nEPD SYSTEMS')
+    session.run(f'MAKE BRIDGE "Spare", kg\n  {SECONDARY}\nEND BRIDGE\nEPD SYSTEMS')
     r = session.run("EPD CHECK")
     refused(r, "EPD CHECK found 1 problem")
     assert "has no provider" in r.text
@@ -1057,7 +1057,7 @@ def test_check_skip_lets_calculate_run_and_is_reported(session, client, tmp_path
 def test_a_change_after_check_means_checking_again(session, client):
     build(session, client)
     session.run("EPD SYSTEMS\nEPD CHECK")
-    session.run(f'BRIDGE "Extra", kg\n  PROVIDER "{STEEL}"\n  {SECONDARY}\n'
+    session.run(f'MAKE BRIDGE "Extra", kg\n  PROVIDER "{STEEL}"\n  {SECONDARY}\n'
                 'END BRIDGE')
     refused(session.run("EPD CALCULATE"), "has not been run since the model "
                                           "last changed")
@@ -1327,7 +1327,7 @@ def test_proxy_data_above_the_limit_is_an_error(session, client):
 
 def test_a_little_proxy_data_passes(session, client):
     session.run(epd_block() + bridges(client))
-    extra = f'''BRIDGE "Minor steel", kg
+    extra = f'''MAKE BRIDGE "Minor steel", kg
   PROVIDER "{STEEL}"
   DATA PROXY SOURCE "Database" PROVIDER "synthetic 1" YEAR 2019 REASON "Other alloy"
 END BRIDGE

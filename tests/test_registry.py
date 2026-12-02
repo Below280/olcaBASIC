@@ -124,7 +124,7 @@ def test_help_topic(run):
 
 def test_help_command_shows_syntax_example_and_notes(run):
     text = run("HELP MAKE PROCESS")
-    assert "MAKE PROCESS / PROCESS" in text
+    assert "MAKE PROCESS" in text and "MAKE PROCESS / PROCESS" not in text
     assert 'INPUT USE PROCESS "process name", amount, unit' in text
     assert "Example:" in text and "Exactly one line is marked PRODUCT" in text
 

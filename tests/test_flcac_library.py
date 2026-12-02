@@ -80,7 +80,7 @@ END PROCESS''')
 def test_a_bridge_can_name_one_as_its_provider():
     c = _flcac()
     s = Session(client=c)
-    r = s.run(SETUP + f'''BRIDGE "Citric acid", kg
+    r = s.run(SETUP + f'''MAKE BRIDGE "Citric acid", kg
   FOLDER "00: Training/microalgae example/bridges/chemicals"
   PROVIDER "{CITRIC}"
 END BRIDGE
@@ -88,7 +88,7 @@ MAKE PROCESS "Microalgae"
   OUTPUT MAKE FLOW "Microalgae", 1, kg, PRODUCT
   INPUT USE PROCESS "BRIDGE | Citric acid | kg", 0.1, kg
 END PROCESS
-SYSTEM "Microalgae"
+MAKE SYSTEM "Microalgae"
 VALIDATE "Microalgae"''')
     assert r.ok, r.errors
     assert "no bridge" not in r.text

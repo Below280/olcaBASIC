@@ -115,7 +115,7 @@ def test_elementary_flows_and_the_reference_are_left_alone(session, client):
 
 
 def test_results_are_unchanged_until_a_parameter_is_varied(session, client):
-    assert session.run(f'SYSTEM "{MIX}"').ok
+    assert session.run(f'MAKE SYSTEM "{MIX}"').ok
     before = gwp(session)
     assert before > 0
     assert session.run(f'PARAMETERISE PROCESS "{MIX}" CONFIRM').ok
@@ -124,7 +124,7 @@ def test_results_are_unchanged_until_a_parameter_is_varied(session, client):
     stale = session.run(f'CALCULATE "{MIX}" USING "{METHOD}"')
     assert not stale.ok and "out of date" in stale.errors[0]["message"]
     assert session.run(f'CONFIRM DELETE ON\nDELETE SYSTEM "{MIX}"\n'
-                       f'SYSTEM "{MIX}"\nVALIDATE "{MIX}"').ok
+                       f'MAKE SYSTEM "{MIX}"\nVALIDATE "{MIX}"').ok
     assert gwp(session) == pytest.approx(before)
     gb = next(p.name for p in mix(client).parameters if p.value == 0.6)
     r = session.run(f'''SENSITIVITY ON "{MIX}" USING "{METHOD}" BY 50%

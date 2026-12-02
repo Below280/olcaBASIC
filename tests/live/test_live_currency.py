@@ -35,11 +35,11 @@ def test_a_useeio_bridge_in_usd_builds_and_calculates(runner, key, amount):
         pytest.skip("no IPCC or TRACI method in this database")
     try:
         r = s.run(f'SET PROCESS FOLDER "{FOLDER}"\nSET FLOW FOLDER "{FOLDER}"\n'
-                  f'BRIDGE "live {key}", USD\n  PROVIDER "{provider}" '
+                  f'MAKE BRIDGE "live {key}", USD\n  PROVIDER "{provider}" '
                   f'LOCATION "US"\nEND BRIDGE\n'
                   f'MAKE PROCESS "{product}"\n  OUTPUT MAKE FLOW "{product}", '
                   f'1, Item(s), PRODUCT\n  INPUT USE PROCESS "{bridge}", '
-                  f'{amount}, USD\nEND PROCESS\nSYSTEM "{product}"\n'
+                  f'{amount}, USD\nEND PROCESS\nMAKE SYSTEM "{product}"\n'
                   f'CALCULATE "{product}" USING "{method}"')
         assert r.ok, r.errors
         totals = [d for d in (r.data or []) if d.get("command") == "CALCULATE"]

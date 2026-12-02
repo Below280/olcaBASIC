@@ -13,19 +13,19 @@ from olcabasic import Session
 MICROALGAE = '''CONFIRM DELETE ON
 SET PROCESS FOLDER "00: Training/microalgae example"
 SET FLOW FOLDER "00: Training/microalgae example"
-BRIDGE "Steel", kg
+MAKE BRIDGE "Steel", kg
   FOLDER "00: Training/microalgae example/bridges/materials"
   PROVIDER "hot rolled steel"
 END BRIDGE
 '''
 COMPOSITE = '''SET PROCESS FOLDER "00: Training/composite example"
 SET FLOW FOLDER "00: Training/composite example"
-BRIDGE "Electricity grid", MJ
+MAKE BRIDGE "Electricity grid", MJ
   FOLDER "00: Training/composite example/bridges/energy"
   PROVIDER "grid power"
   FLOW "BRIDGE | Electricity | MJ"
 END BRIDGE
-BRIDGE "Electricity solar", MJ
+MAKE BRIDGE "Electricity solar", MJ
   FOLDER "00: Training/composite example/bridges/energy"
   PROVIDER "solar power"
   FLOW "BRIDGE | Electricity | MJ"
@@ -63,7 +63,7 @@ def _named(c, name):
 
 
 def test_the_same_bridge_elsewhere_is_used(s, c):
-    r = s.run(PRACTICE + '''BRIDGE "Steel", kg
+    r = s.run(PRACTICE + '''MAKE BRIDGE "Steel", kg
   FOLDER "00: olcaBASIC practice/bridges"
   PROVIDER "hot rolled steel"
 END BRIDGE
@@ -80,7 +80,7 @@ END PROCESS''')
 
 
 def test_a_different_provider_is_refused(s, c):
-    r = s.run(PRACTICE + '''BRIDGE "Steel", kg
+    r = s.run(PRACTICE + '''MAKE BRIDGE "Steel", kg
   FOLDER "00: olcaBASIC practice/bridges"
   PROVIDER "cold rolled steel"
 END BRIDGE''')
@@ -95,7 +95,7 @@ END BRIDGE''')
 
 
 def test_a_different_conversion_is_refused(s):
-    r = s.run(PRACTICE + '''BRIDGE "Steel", kg
+    r = s.run(PRACTICE + '''MAKE BRIDGE "Steel", kg
   FOLDER "00: olcaBASIC practice/bridges"
   PROVIDER "hot rolled steel"
   INPUT 1.05 kg
@@ -105,7 +105,7 @@ END BRIDGE''')
 
 
 def test_a_flow_others_make_is_not_joined_without_flow(s, c):
-    r = s.run(PRACTICE + '''BRIDGE "Electricity", MJ
+    r = s.run(PRACTICE + '''MAKE BRIDGE "Electricity", MJ
   FOLDER "00: olcaBASIC practice/bridges"
   PROVIDER "grid power"
 END BRIDGE''')
@@ -119,7 +119,7 @@ END BRIDGE''')
 
 
 def test_with_flow_it_is_shared_on_purpose(s, c):
-    r = s.run(PRACTICE + '''BRIDGE "Electricity", MJ
+    r = s.run(PRACTICE + '''MAKE BRIDGE "Electricity", MJ
   FOLDER "00: olcaBASIC practice/bridges"
   PROVIDER "grid power"
   FLOW "BRIDGE | Electricity | MJ"
@@ -140,11 +140,11 @@ def test_deleting_a_bridge_leaves_a_shared_flow(s, c):
 
 
 def test_names_of_their_own_build_as_before(s, c):
-    r = s.run(PRACTICE + '''BRIDGE "Bracket steel", kg
+    r = s.run(PRACTICE + '''MAKE BRIDGE "Bracket steel", kg
   FOLDER "00: olcaBASIC practice/bridges"
   PROVIDER "hot rolled steel"
 END BRIDGE
-BRIDGE "Bracket electricity", MJ
+MAKE BRIDGE "Bracket electricity", MJ
   FOLDER "00: olcaBASIC practice/bridges"
   PROVIDER "grid power"
 END BRIDGE''')

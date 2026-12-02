@@ -22,19 +22,19 @@ B_STEEL = "BRIDGE | steel | kg"
 B_WATER = "BRIDGE | water | kg"                  # RER
 B_PLASTIC = "BRIDGE | plastic | kg"              # RER
 BRIDGES = f'''
-BRIDGE "electricity", kWh
+MAKE BRIDGE "electricity", kWh
   PROVIDER "{ELECTRICITY}" LOCATION "GB"
 END BRIDGE
-BRIDGE "electricity DE", kWh
+MAKE BRIDGE "electricity DE", kWh
   PROVIDER "{ELECTRICITY}" LOCATION "DE"
 END BRIDGE
-BRIDGE "steel", kg
+MAKE BRIDGE "steel", kg
   PROVIDER "{STEEL}"
 END BRIDGE
-BRIDGE "water", kg
+MAKE BRIDGE "water", kg
   PROVIDER "{WATER}" LOCATION "RER"
 END BRIDGE
-BRIDGE "plastic", kg
+MAKE BRIDGE "plastic", kg
   PROVIDER "{PLASTIC}" LOCATION "RER"
 END BRIDGE
 '''
@@ -47,7 +47,7 @@ MAKE PROCESS "Widget"
   INPUT USE PROCESS "{B_STEEL}", 0.8, kg
   OUTPUT "Carbon dioxide, fossil", 0.5, kg TO AIR
 END PROCESS
-SYSTEM "Widget"
+MAKE SYSTEM "Widget"
 '''
 
 # 2.5 kWh x 0.25 + 0.8 kg x 2.0 + 0.5 kg CO2
@@ -239,7 +239,7 @@ def test_provider_by_uuid(run, client):
     row = next(p for p in client.by_name(o.Process, ELECTRICITY)
                if client._location_code(p.location) == "DE")
     run(SETUP + f'''
-BRIDGE "by uuid", kWh
+MAKE BRIDGE "by uuid", kWh
   PROVIDER "{row.id}"
 END BRIDGE
 MAKE PROCESS "ByUuid"
@@ -256,7 +256,7 @@ END PROCESS'''.replace(B_ELEC, "BRIDGE | by uuid | kWh"))
 
 def test_legacy_input_new_prints_a_deprecation_note_once(run):
     out = run(SETUP + '''
-PROCESS "Legacy"
+MAKE PROCESS "Legacy"
   OUTPUT NEW "Legacy", 1, kg, PRODUCT
   INPUT NEW "Legacy input a", 1, kg
   INPUT NEW "Legacy input b", 1, kg
@@ -267,7 +267,7 @@ END PROCESS''')
 def test_bridge(run, client):
     row = client.by_name(o.Process, STEEL)[0]
     out = run(SETUP + f'''
-BRIDGE "BRIDGE | Steel | kg", kg
+MAKE BRIDGE "BRIDGE | Steel | kg", kg
   FOLDER "00: Test/Bridges"
   PROVIDER "{row.id}"
 END BRIDGE''')
@@ -405,7 +405,7 @@ def test_show_parameter(run):
 def test_system_is_created_once(run, client):
     out = run(WIDGET)
     assert "System created: Widget" in out
-    out = run('SYSTEM "Widget"')
+    out = run('MAKE SYSTEM "Widget"')
     assert "already exists and was reused" in out
     assert len(client.by_name(o.ProductSystem, "Widget")) == 1
 

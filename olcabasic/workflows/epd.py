@@ -684,7 +684,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 f"'{info['name']}' is a background process. Inside MODULE "
                 f"{code} an input comes from a bridge, or from a process "
                 f"in the EPD folder '{self.folder}'.", line,
-                hint=f"Make a bridge to it first: BRIDGE \"short name\", "
+                hint=f"Make a bridge to it first: MAKE BRIDGE \"short name\", "
                      f"unit ... PROVIDER \"{info['id']}\" ... END BRIDGE. "
                      f"Then INPUT USE PROCESS \"BRIDGE | short name | "
                      f"unit\".")

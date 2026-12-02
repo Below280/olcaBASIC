@@ -1668,8 +1668,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 f"{conversion['provider_unit']} of the provider")
         if result.get("note"):
             self.out.write(f"  NOTE: this bridge has no provider yet. Add "
-                           f"PROVIDER \"process name or uuid\" to the BRIDGE "
-                           f"block, or it supplies nothing.")
+                           f"PROVIDER \"process name or uuid\" to the MAKE "
+                           f"BRIDGE block, or it supplies nothing.")
         if result.get("warning"):
             self.out.write(f"  WARNING: {result['warning']}")
 
@@ -1829,7 +1829,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
         now = (", ".join(label(p) for p in have) if have else "no provider")
         raise BasicError(
-            f"BRIDGE \"{name}\": the bridge exists and passes on {now}, "
+            f"MAKE BRIDGE \"{name}\": the bridge exists and passes on {now}, "
             f"not {' and '.join(label(p) for p in missing)} as this block "
             f"says.", line,
             hint=f"The bridge was not changed. To point it at another "
@@ -2553,7 +2553,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             f"'{info['name']}' is a background process: it is outside the "
             f"folders this program builds in. Every background input goes "
             f"through a bridge.", line,
-            hint=f"Write the bridge first, then use it: BRIDGE \"short "
+            hint=f"Write the bridge first, then use it: MAKE BRIDGE \"short "
                  f"name\", {unit} / PROVIDER \"{info['id']}\" / END BRIDGE, "
                  f"then INPUT USE PROCESS \"BRIDGE | short name | {unit}\", "
                  f"amount, {unit}. (Each / is a new line.) HELP BRIDGE has "
@@ -2589,7 +2589,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             f"({len(providers)}, such as '{first.name}'). With USE FLOW, "
             f"SYSTEM would link one of them straight into your process, "
             f"with no bridge.", line,
-            hint=f"Write a bridge to the provider you mean: BRIDGE \"short "
+            hint=f"Write a bridge to the provider you mean: MAKE BRIDGE \"short "
                  f"name\", {unit} / PROVIDER \"uuid\" / END BRIDGE, then "
                  f"INPUT USE PROCESS \"BRIDGE | short name | {unit}\", "
                  f"amount, {unit}. FIND PROCESS lists the providers. (Each "
@@ -2972,7 +2972,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     stmt.line,
                     hint=f"Run VALIDATE \"{proc_ref}\" to see what state "
                          f"it is in. If it is not usable: DELETE SYSTEM "
-                         f"\"{proc_ref}\", then SYSTEM \"{proc_ref}\" "
+                         f"\"{proc_ref}\", then MAKE SYSTEM \"{proc_ref}\" "
                          f"again.")
             raise BasicError(result["error"], stmt.line)
 
