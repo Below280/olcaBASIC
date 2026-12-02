@@ -24,9 +24,9 @@ BRIDGE "Electricity solar", MJ
 END BRIDGE
 '''
 SWITCH = f'''MAKE PROCESS "electricity_switch"
-  LET sw = 0
-  LET grid = IF(sw = 0; 1; 0)
-  LET solar = IF(sw = 1; 1; 0)
+  PARAMETER sw = 0
+  PARAMETER grid = IF(sw = 0; 1; 0)
+  PARAMETER solar = IF(sw = 1; 1; 0)
   OUTPUT MAKE FLOW "{SHARED}", 1, MJ, PRODUCT
   INPUT USE PROCESS "BRIDGE | Electricity grid | MJ", grid, MJ
   INPUT USE PROCESS "BRIDGE | Electricity solar | MJ", solar, MJ

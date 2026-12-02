@@ -137,6 +137,13 @@ class Runtime:
         # formula parameters in openLCA so they follow scenarios.
         self.var_exprs: Dict[str, Any] = NameDict()
 
+        # Names made with PARAMETER at the top level: these, and only
+        # these, become openLCA global parameters. A LET variable is the
+        # program's own.
+        self.parameters: Dict[str, bool] = NameDict()
+        # LET variables already noted as written as fixed numbers
+        self.let_noted: set = set()
+
         # Global parameters already written to openLCA this session:
         # name -> ("value", v) or ("formula", f)
         self.synced_globals: Dict[str, tuple] = NameDict()
@@ -243,11 +250,15 @@ class Runtime:
         return dict(self.global_scope.variables)
 
     def get_numeric_globals(self) -> Dict[str, float]:
-        """Get global variables that are numeric (for openLCA parameters)."""
+        """Get global variables that are numeric."""
         return {
             k: v for k, v in self.global_scope.variables.items()
             if isinstance(v, (int, float)) and not k.endswith("$")
         }
+
+    def is_parameter(self, name: str) -> bool:
+        """True if NAME was made with PARAMETER at the top level."""
+        return name in self.parameters
 
     # ── DATA queue ───────────────────────────────────────
 
@@ -297,6 +308,8 @@ class Runtime:
         self.last_results_type = ""
         self.scenarios.clear()
         self.var_exprs.clear()
+        self.parameters.clear()
+        self.let_noted.clear()
         self.synced_globals.clear()
         self.var_uncertainty.clear()
         self.synced_uncertainty.clear()

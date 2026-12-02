@@ -57,9 +57,9 @@ FOR EACH m IN 200, 300
 NEXT m
 
 PRINT "=== PARAMETERS ==="
-LET cement_mass = 300
-LET aggregate_ratio = 2.667
-LET sand_mass = cement_mass * aggregate_ratio
+PARAMETER cement_mass = 300
+PARAMETER aggregate_ratio = 2.667
+PARAMETER sand_mass = cement_mass * aggregate_ratio
 PRINT "Cement:", cement_mass
 PRINT "Sand (derived):", sand_mass
 
@@ -127,11 +127,11 @@ SCENARIO "Baseline"
 END SCENARIO
 
 SCENARIO "Low cement"
-  LET cement_mass = 200
+  PARAMETER cement_mass = 200
 END SCENARIO
 
 SCENARIO "High cement"
-  LET cement_mass = 400
+  PARAMETER cement_mass = 400
 END SCENARIO
 
 RUN SCENARIOS ON "Test wall; at site" USING "IPCC"

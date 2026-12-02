@@ -27,6 +27,7 @@ def interp():
     s = Session(offline=True)
     for k, v in VALUES.items():
         s.interpreter.runtime.set_var(k, v)
+        s.interpreter.runtime.parameters[k] = True    # PARAMETER x = ...
     return s.interpreter
 
 

@@ -143,7 +143,7 @@ END PROCESS''')
 
 def test_uncertainty_takes_variables(session, client):
     ok(session, f'''
-LET spread = 1.3
+PARAMETER spread = 1.3
 MAKE PROCESS "Gadget"
   OUTPUT MAKE FLOW "Gadget", 1, kg, PRODUCT
   INPUT USE PROCESS "{B_STEEL}", 0.5, kg UNCERTAINTY LOGNORMAL 0.5, spread
@@ -164,7 +164,7 @@ END PROCESS''')
 def test_uncertainty_on_a_local_parameter(session, client):
     ok(session, f'''
 MAKE PROCESS "Gadget"
-  LET yield = 0.9 UNCERTAINTY NORMAL 0.9, 0.05
+  PARAMETER yield = 0.9 UNCERTAINTY NORMAL 0.9, 0.05
   OUTPUT MAKE FLOW "Gadget", 1, kg, PRODUCT
   INPUT USE PROCESS "{B_STEEL}", 0.5 / yield, kg
 END PROCESS''')
@@ -175,7 +175,7 @@ END PROCESS''')
 
 def test_uncertainty_on_a_global_parameter(session, client):
     ok(session, f'''
-LET steel_kg = 0.5 UNCERTAINTY UNIFORM 0.4, 0.6
+PARAMETER steel_kg = 0.5 UNCERTAINTY UNIFORM 0.4, 0.6
 MAKE PROCESS "Gadget"
   OUTPUT MAKE FLOW "Gadget", 1, kg, PRODUCT
   INPUT USE PROCESS "{B_STEEL}", steel_kg, kg
@@ -183,15 +183,15 @@ END PROCESS''')
     param = client.by_name(o.Parameter, "steel_kg")[0]
     assert (param.uncertainty.minimum, param.uncertainty.maximum) == (0.4, 0.6)
     # given later, it reaches the parameter that already exists
-    ok(session, "LET steel_kg = 0.5 UNCERTAINTY NORMAL 0.5, 0.02")
+    ok(session, "PARAMETER steel_kg = 0.5 UNCERTAINTY NORMAL 0.5, 0.02")
     param = client.by_name(o.Parameter, "steel_kg")[0]
     assert param.uncertainty.sd == 0.02
-    ok(session, "LET steel_kg = 0.5 UNCERTAINTY NONE")
+    ok(session, "PARAMETER steel_kg = 0.5 UNCERTAINTY NONE")
     assert client.by_name(o.Parameter, "steel_kg")[0].uncertainty is None
 
 
 def test_uncertainty_on_a_calculated_variable_is_refused(session):
-    e = err(session, "LET a = 2\nLET b = a * 2 UNCERTAINTY NORMAL 4, 1")
+    e = err(session, "PARAMETER a = 2\nPARAMETER b = a * 2 UNCERTAINTY NORMAL 4, 1")
     assert e["line"] == 2 and "calculated from other variables" in e["message"]
 
 
@@ -309,7 +309,7 @@ END PROCESS''')
 def test_cost_formula(session, client):
     ok(session, f'''
 MAKE PROCESS "Gadget"
-  LET price = 3
+  PARAMETER price = 3
   OUTPUT MAKE FLOW "Gadget", 1, kg, PRODUCT
   INPUT USE PROCESS "{B_STEEL}", 0.5, kg COST FORMULA "0.5 * price" CURRENCY "EUR"
 END PROCESS''')
@@ -1016,7 +1016,7 @@ def test_cutoff_is_a_fraction(session):
 
 
 SYSTEM_WITH_SETS = f'''
-LET steel_kg = 0.5
+PARAMETER steel_kg = 0.5
 MAKE PROCESS "Gadget"
   OUTPUT MAKE FLOW "Gadget", 1, kg, PRODUCT
   INPUT USE PROCESS "{B_ELEC}", 2, kWh

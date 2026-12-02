@@ -89,10 +89,12 @@ class CommentStmt(Statement):
 
 @dataclass
 class LetStmt(Statement):
-    """LET name = expression [UNCERTAINTY distribution numbers]"""
+    """LET name = expression (a program variable), or PARAMETER name =
+    expression [UNCERTAINTY distribution numbers] (an openLCA parameter)"""
     name: str = ""
     expr: Expr = None
     uncertainty: Any = "unset"   # {"kind", "values"}; None removes it
+    parameter: bool = False      # written PARAMETER (or PARAM)
 
 
 @dataclass

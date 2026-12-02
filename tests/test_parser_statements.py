@@ -118,7 +118,7 @@ def test_for_each():
 
 
 def test_while():
-    s = one("WHILE x < 3\nLET x = x + 1\nWEND")
+    s = one("WHILE x < 3\nPARAMETER x = x + 1\nWEND")
     assert isinstance(s, ast.WhileStmt) and len(s.body) == 1
 
 
@@ -129,7 +129,7 @@ def test_sub_definition_and_call():
 
 
 def test_function_definition():
-    s = one("FUNCTION twice(x)\nLET twice = x * 2\nEND FUNCTION")
+    s = one("FUNCTION twice(x)\nPARAMETER twice = x * 2\nEND FUNCTION")
     assert isinstance(s, ast.FunctionDef) and s.params == ["x"]
 
 
@@ -199,7 +199,7 @@ PROCESS = '''MAKE PROCESS "Widget" LOCATION "GB"
   DESCRIPTION "A widget"
   FLOW SCHEMA "Pedigree"
   PROCESS SCHEMA "Quality"
-  LET mass = 2
+  PARAMETER mass = 2
   OUTPUT MAKE FLOW "Widget", 1, kg, PRODUCT
   INPUT USE PROCESS "steel", mass * 2, kg LOCATION "GLO" PEDIGREE (1,2,3,4,5) COMMENT "note"
   INPUT USE FLOW "water", 3, kg
@@ -363,7 +363,7 @@ def test_tree():
 
 
 def test_scenario_block():
-    s = one('SCENARIO "High"\n  LET mass = 5\n  SET other = 2\nEND SCENARIO')
+    s = one('SCENARIO "High"\n  PARAMETER mass = 5\n  PARAM other = 2\nEND SCENARIO')
     assert isinstance(s, ast.ScenarioStmt)
     assert s.name == "High" and [l.name for l in s.overrides] == ["mass", "other"]
     assert [l.line for l in s.overrides] == [2, 3]

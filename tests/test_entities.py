@@ -144,7 +144,7 @@ def test_a_word_that_is_no_type_is_refused(session):
 
 
 @pytest.mark.parametrize("line,hint", [
-    ('MAKE PARAMETER "x"', "LET name = value"),
+    ('MAKE PARAMETER "x"', "PARAMETER name = value"),
     ('MAKE CATEGORY "x"', "MAKE METHOD"),
     ('MAKE RESULT "x"', "SAVE RESULT AS"),
     ('MAKE EPD "x"', "EPD SAVE")])
@@ -688,7 +688,7 @@ def test_delete_global_parameter_in_use_is_refused(session, client):
     ok(session, WIDGET)
     e = err(session, 'DELETE PARAMETER "elec"')
     assert "still used by Widget (Process)" in e["message"]
-    ok(session, "LET spare = 3")
+    ok(session, "PARAMETER spare = 3")
     ok(session, 'DELETE PARAMETER "spare"')
     assert not client.by_name(o.Parameter, "spare")
 

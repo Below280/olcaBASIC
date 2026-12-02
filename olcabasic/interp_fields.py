@@ -233,8 +233,8 @@ class FieldsInterpMixin:
             raise BasicError(
                 "UNCERTAINTY belongs to a parameter, and a variable inside "
                 "a SUB or FUNCTION does not become one.", stmt.line,
-                hint="Set it on a top-level LET, or on a LET inside a "
-                     "PROCESS block.")
+                hint="Set it on a top-level PARAMETER, or on a PARAMETER "
+                     "inside a PROCESS block.")
         spec = self._uncertainty(stmt.uncertainty, stmt.line)
         if self._expr_is_variable(stmt.expr) and spec is not None:
             raise BasicError(

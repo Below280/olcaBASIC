@@ -330,7 +330,7 @@ COMMANDS: List[Command] = [
   [DESCRIPTION "text"]
   [FLOW SCHEMA "data quality system"]
   [PROCESS SCHEMA "data quality system"]
-  [LET name = value]
+  [PARAMETER name = value]
   OUTPUT MAKE FLOW "product", amount, unit, PRODUCT
   INPUT USE PROCESS "process name", amount, unit [LOCATION "code"] [PROVIDER "uuid"]
   INPUT USE FLOW "flow name or uuid", amount, unit [FOLDER "path"]
@@ -343,7 +343,7 @@ COMMANDS: List[Command] = [
        TRIANGLE min, mode, max | UNIFORM min, max] [BASE UNCERTAINTY n]
   [... AVOIDED] [COST value [FORMULA "x"] CURRENCY "code"]
   [... SITE "location code"] [PROPERTY "flow property"]
-  [LET name = value UNCERTAINTY ...]
+  [PARAMETER name = value UNCERTAINTY ...]
   [TYPE UNIT | TYPE LCI RESULT] [INFRASTRUCTURE]
   [PROCESS PEDIGREE (1,2,1,1)]
   [DEFAULT ALLOCATION PHYSICAL|ECONOMIC|CAUSAL|NONE]
@@ -448,7 +448,7 @@ MAKE FLOW "name", unit FROM NATURE''',
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
   [FLOW "name of the bridge flow"]
-  [LET name = value]
+  [PARAMETER name = value]
   [INPUT amount unit]            (OUTPUT for a WASTE bridge)
   [OUTPUT amount]                (INPUT for a WASTE bridge)
   [PROPERTY "flow property"]
@@ -469,7 +469,7 @@ END BRIDGE
 
 BRIDGE "Heat", MJ
   PROVIDER "Natural gas; combusted in industrial boiler" LOCATION "US"
-  LET gas_lhv_mj_per_m3 = 35.4
+  PARAMETER gas_lhv_mj_per_m3 = 35.4
   INPUT 1 / gas_lhv_mj_per_m3 m3
 END BRIDGE''',
         notes="A bridge has the bridge flow as its product and one input "
@@ -483,8 +483,9 @@ END BRIDGE''',
               "side when it is not 1 (OUTPUT 35.4 with INPUT 1 m3: 35.4 "
               "MJ of heat per m3 of gas). For a WASTE bridge the two are "
               "the other way round: OUTPUT is what goes to the treatment. "
-              "The amounts can be numbers, variables or formulas; a LET "
-              "in the block is a parameter of the bridge, and an amount "
+              "The amounts can be numbers, variables or formulas; a "
+              "PARAMETER in the block is a parameter of the bridge, and an "
+              "amount "
               "that uses one keeps its formula in openLCA. SHOW PROCESS "
               "shows the conversion.\n"
               "FLOW names the bridge's own flow, so several bridges make one "
@@ -1058,16 +1059,41 @@ END EDIT''',
     # ── PARAMETERS ───────────────────────────────────────────
     Command(
         name="LET", dialect=BASIC, topic="PARAMETERS",
-        usage="LET name = expression [UNCERTAINTY ...]",
-        syntax="LET name = expression\n"
+        usage="LET name = expression",
+        summary="Set a program variable (LET may be left out: name = expression)",
+        example="LET n = 3\nLET label$ = \"run \" + STR$(n)",
+        notes="LET never writes to openLCA. A LET variable is the "
+              "program's own, as in any BASIC: a loop counter, a "
+              "helper value, text. It is gone when the program ends. "
+              "Text variables end in $: LET folder$ = \"00: X\".\n"
+              "A LET variable used in an amount goes to openLCA as its "
+              "value, a fixed number, and a NOTE says so. For a value "
+              "that openLCA keeps, follows in scenarios or varies in "
+              "SENSITIVITY, use PARAMETER (HELP PARAMETER).\n"
+              "Inside MAKE PROCESS, BRIDGE and SCENARIO blocks LET is "
+              "refused: those blocks take PARAMETER.",
+        statements=("LetStmt",)),
+    Command(
+        name="PARAMETER", aliases=("PARAM",), topic="PARAMETERS",
+        usage="PARAMETER name = expression [UNCERTAINTY ...]",
+        syntax="PARAMETER name = expression\n"
                "  [UNCERTAINTY LOGNORMAL gm, gsd | NORMAL mean, sd |\n"
                "               TRIANGLE min, mode, max | UNIFORM min, max | NONE]",
-        summary="Set a variable (LET may be left out: name = expression)",
-        example="LET cement_mass = 300\nLET water_mass = cement_mass * 0.5",
-        notes="A top-level variable used as an exchange amount becomes a "
-              "global parameter in openLCA. A variable defined from other "
-              "variables becomes a formula parameter, so it follows them "
-              "in scenarios. Text variables end in $: LET folder$ = \"00: X\".\n"
+        summary="Make an openLCA parameter",
+        example="PARAMETER cement_mass = 300\n"
+                "PARAMETER water_mass = cement_mass * 0.5",
+        notes="Where it goes decides what it is. At the top level of a "
+              "program: a global parameter, written to openLCA when a "
+              "process, LINK or EDIT uses it (UPDATE PARAMETER writes it "
+              "straight away). Inside MAKE PROCESS or a BRIDGE block: a "
+              "parameter of that process. Inside SCENARIO: that "
+              "parameter's value in the scenario.\n"
+              "A parameter defined from other parameters keeps its "
+              "formula in openLCA, so it follows them in scenarios. A LET "
+              "variable in the expression goes in as its value.\n"
+              "In the program a parameter is used like any variable. "
+              "PARAMETER goes at the top level, not inside a SUB or "
+              "FUNCTION.\n"
               "UNCERTAINTY gives the parameter a distribution for "
               "MONTECARLO (HELP MAKE PROCESS has the rules for the "
               "numbers); UNCERTAINTY NONE takes it away again.",
@@ -1075,7 +1101,7 @@ END EDIT''',
     Command(
         name="UPDATE PARAMETER", topic="PARAMETERS",
         usage="UPDATE PARAMETER name = expression",
-        summary="Set a variable and write the global parameter to openLCA now",
+        summary="Set a global parameter and write it to openLCA now",
         example="UPDATE PARAMETER cement_mass = 320",
         statements=("UpdateParamStmt",)),
 
@@ -1171,7 +1197,7 @@ END CONTRIBUTION''',
               "Refused before the runs start when nothing is uncertain: "
               "no exchange or parameter of the foreground has an "
               "UNCERTAINTY and two trial runs give the same results. Put "
-              "UNCERTAINTY on the INPUT, OUTPUT or LET lines that are "
+              "UNCERTAINTY on the INPUT, OUTPUT or PARAMETER lines that are "
               "uncertain.",
         statements=("MonteCarloStmt",)),
 
@@ -1385,13 +1411,16 @@ RESULT COSTS TREE [LEVELS n] [TOP n]''',
         usage='SCENARIO "name" ... END SCENARIO',
         summary="Define a scenario as a set of parameter values",
         syntax='''SCENARIO "name"
-  LET parameter = value
+  PARAMETER name = value
 END SCENARIO''',
         example='''SCENARIO "Low cement"
-  LET cement_mass = 250
+  PARAMETER cement_mass = 250
 END SCENARIO''',
-        notes="A variable calculated from others cannot be set in a "
-              "scenario: set the variables it is calculated from.",
+        notes="A scenario sets parameters (PARAMETER, or PARAM), never "
+              "LET variables; the value can be any expression, a "
+              "program variable included. A parameter calculated from "
+              "others cannot be set in a scenario: set the parameters it "
+              "is calculated from.",
         statements=("ScenarioStmt",)),
     Command(
         name="RUN SCENARIOS", topic="SCENARIOS",
@@ -2122,7 +2151,7 @@ IF condition THEN statement [ELSE statement]''',
               "olcaBASIC's own functions, for the program only (openLCA "
               "has none of them): SGN, LEN, VAL, STR$, TRIM$, UCASE$, "
               "LCASE$, LEFT$, RIGHT$, MID$, INSTR.\n"
-              "A LET inside a PROCESS block is a parameter of that "
+              "A PARAMETER inside a PROCESS block is a parameter of that "
               "process; one that uses another parameter keeps its "
               "formula. Loops stop after 1,000,000 passes.",
         statements=("FunctionDef",)),
@@ -2282,7 +2311,7 @@ IPC_USE: Dict[str, Tuple[str, ...]] = {
     "EDIT FLOW": _READ + ("data/put",),
     "EDIT SYSTEM": _READ + ("data/get/parameters", "data/put"),
     "PARAMETERISE PROCESS": _READ + ("data/put",),
-    "LET": ("data/put",),
+    "PARAMETER": ("data/put",),
     "UPDATE PARAMETER": ("data/get/all", "data/put"),
     "CALCULATE": ("result/calculate", "result/state", "result/demand",
                   "result/total-impacts", "result/dispose"),

@@ -13,7 +13,7 @@ from olcabasic import Session
 PRACTICE = '''CONFIRM DELETE ON
 SET PROCESS FOLDER "00: olcaBASIC practice"
 SET FLOW FOLDER "00: olcaBASIC practice/flows"
-LET resin_mass = 2
+PARAMETER resin_mass = 2
 BRIDGE "Bracket steel", kg
   FOLDER "00: olcaBASIC practice/bridges"
   PROVIDER "hot rolled steel"

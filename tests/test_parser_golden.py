@@ -4,7 +4,10 @@ baseline.
 The copy in tests/golden is the file as it was in 0.3.0. The one at the
 top of the repository moved on in 0.4.0 (its background inputs go
 through bridges, which the language now requires); it is parsed here
-too, so that it stays a program the parser accepts."""
+too, so that it stays a program the parser accepts.
+
+In both, LET became PARAMETER on the lines that make openLCA parameters
+(0.5.0: LET is a program variable only). Nothing else changed."""
 
 from collections import Counter
 from pathlib import Path

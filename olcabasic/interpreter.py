@@ -267,7 +267,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 str(s)[_start(start) - 1:_start(start) - 1 + _count(n)]),
             "INSTR": lambda s, find: str(s).find(str(find)) + 1,
             "SGN": lambda x: (x > 0) - (x < 0),
-            "STR$": str,
+            "STR$": lambda v: _fmt_num(v) if isinstance(v, float) else str(v),
             "TRIM$": str.strip,
             "UCASE$": str.upper,
             "LCASE$": str.lower,
@@ -913,6 +913,14 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 if isinstance(value, (int, float)) \
                         and not isinstance(value, bool):
                     return _formula_number(value)
+            # A LET variable is the program's own: openLCA gets its value
+            if (self.runtime.has_var(expr.name)
+                    and not self.runtime.is_parameter(expr.name)):
+                value = self.runtime.get_var(expr.name)
+                if isinstance(value, (int, float)) \
+                        and not isinstance(value, bool):
+                    self._let_note(expr.name, "formula")
+                    return _formula_number(value)
             return self.runtime.canonical(expr.name)
         if isinstance(expr, BinOp):
             if expr.op not in ("+", "-", "*", "/", "^", "DIV", "MOD"):
@@ -960,15 +968,52 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         # Fallback: evaluate and return as string
         return str(self._eval(expr))
 
+    def _let_note(self, name: str, where: str = "amount"):
+        """Say once that a LET variable went to openLCA as its value."""
+        if isinstance(self.out, _QuietSink):
+            return
+        name = self.runtime.canonical(name)
+        if name.lower() in self.runtime.let_noted:
+            return
+        self.runtime.let_noted.add(name.lower())
+        value = _fmt_num(self.runtime.get_var(name))
+        said = ("the amount is the fixed number" if where == "amount" else
+                "the formula has the fixed number")
+        self.out.write(
+            f"  NOTE: {name} is a program variable, not a PARAMETER, so {said} "
+            f"{value}. Use PARAMETER {name} = {value} to keep it as a "
+            f"parameter.")
+
+    def _note_let_values(self, expr: Expr, where: str = "amount"):
+        """Note each LET variable in an amount written as a number."""
+        if isinstance(expr, Identifier):
+            if (expr.name.lower() not in getattr(self, "_process_params", {})
+                    and self.runtime.has_var(expr.name)
+                    and not self.runtime.is_local(expr.name)
+                    and not self.runtime.is_parameter(expr.name)):
+                value = self.runtime.get_var(expr.name)
+                if isinstance(value, (int, float)) \
+                        and not isinstance(value, bool):
+                    self._let_note(expr.name, where)
+            return
+        for part in ("left", "right", "operand"):
+            sub = getattr(expr, part, None)
+            if sub is not None:
+                self._note_let_values(sub, where)
+        for a in getattr(expr, "args", None) or []:
+            self._note_let_values(a, where)
+
     def _expr_is_variable(self, expr: Expr) -> bool:
-        """Check if an expression references any top-level variable
-        (which is, or becomes, an openLCA parameter). The variables of
-        a running SUB do not count: they are plain values."""
+        """Check if an expression references an openLCA parameter: one
+        made with PARAMETER at the top level, or a parameter of the block
+        being built. A LET variable, and a variable of a running SUB, is
+        a plain value."""
         if isinstance(expr, Identifier):
             if expr.name.lower() in getattr(self, "_process_params", {}):
                 return True
             return (self.runtime.has_var(expr.name)
-                    and not self.runtime.is_local(expr.name))
+                    and not self.runtime.is_local(expr.name)
+                    and self.runtime.is_parameter(expr.name))
         if isinstance(expr, BinOp):
             return (self._expr_is_variable(expr.left)
                     or self._expr_is_variable(expr.right))
@@ -984,9 +1029,31 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
     # ── Statement executors ──────────────────────────────
 
     def _exec_let(self, stmt: LetStmt):
+        top = self.runtime.current_scope is self.runtime.global_scope
+        if stmt.parameter and not top:
+            raise BasicError(
+                "PARAMETER makes an openLCA global parameter, so it goes at "
+                "the top level of a program, not inside a SUB or FUNCTION.",
+                stmt.line,
+                hint="Inside a SUB, LET makes a variable; a value it passes "
+                     "to a process is written as a number.")
+        if not stmt.parameter and stmt.uncertainty != "unset":
+            raise BasicError(
+                "UNCERTAINTY belongs to a parameter, and LET makes a "
+                "program variable.", stmt.line,
+                hint=f"PARAMETER {stmt.name} = ... UNCERTAINTY ...")
         value = self._eval(stmt.expr)
         # names ignore case, as in openLCA: LET MASS changes mass
         name = self.runtime.canonical(stmt.name)
+        if stmt.parameter:
+            if (self.runtime.has_var(name)
+                    and not self.runtime.is_parameter(name)
+                    and name.lower() in self.runtime.let_noted):
+                self.out.write(
+                    f"  NOTE: {name} was a program variable, and "
+                    f"amounts already written with it have the fixed "
+                    f"number. From here it is a parameter.")
+            self.runtime.parameters[name] = True
         synced = self.runtime.synced_globals.get(name)
         if (synced is not None and synced[0] == "value"
                 and self.runtime.current_scope is self.runtime.global_scope
@@ -996,14 +1063,14 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 and not getattr(self, "_in_update_param", False)):
             self.out.write(
                 f"  NOTE: {name} is a global parameter in openLCA, "
-                f"where it is {_fmt_num(synced[1])}. This LET changes the "
+                f"where it is {_fmt_num(synced[1])}. This line changes the "
                 f"program's copy only, until a PROCESS that uses it is "
                 f"built again. UPDATE PARAMETER {name} = ... writes it "
                 f"to openLCA now.")
         self.runtime.set_var(name, value)
         # Top-level variables defined from other variables keep their
         # expression, so they become formula parameters in openLCA
-        if self.runtime.current_scope is self.runtime.global_scope:
+        if top and self.runtime.is_parameter(name):
             if self._expr_is_variable(stmt.expr):
                 self.runtime.var_exprs[name] = stmt.expr
             else:
@@ -1466,7 +1533,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if stmt.provider_amount is None:
             if stmt.local_params:
                 raise BasicError(
-                    "A LET in a BRIDGE block is a parameter of the "
+                    "A PARAMETER in a BRIDGE block is a parameter of the "
                     "conversion, and the block has no "
                     f"{'OUTPUT' if stmt.is_waste else 'INPUT'} line.",
                     stmt.local_params[0].line)
@@ -1505,6 +1572,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                         f"a positive amount.", stmt.line)
                 formula = (self._expr_to_formula(expr)
                            if self._expr_is_variable(expr) else None)
+                if formula is None:
+                    self._note_let_values(expr)
                 return float(value), formula
 
             provider_amount, provider_formula = amount(stmt.provider_amount,
@@ -1822,7 +1891,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
     def _referenced_globals(self, formula: str) -> list:
         """Top-level variables named in a formula (whole words only,
         so 'mass' doesn't match 'cement_mass')."""
-        names = set(self.runtime.get_numeric_globals()) | set(
+        names = {n for n in self.runtime.get_numeric_globals()
+                 if self.runtime.is_parameter(n)} | set(
             self.runtime.var_exprs)
         return [n for n in sorted(names)
                 if re.search(rf"(?<![A-Za-z0-9_]){re.escape(n)}(?![A-Za-z0-9_])",
@@ -2168,6 +2238,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             else:
                 # Bare number: auto-parametrised by the engine
                 ex_dict["amount"] = float(self._eval(ex.amount))
+                self._note_let_values(ex.amount)
 
             # Explicit provider overrides auto-detected one. It must
             # identify exactly one process (UUID or unique name).
@@ -2792,7 +2863,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 hint="Give the uncertain amounts a distribution: add "
                      "UNCERTAINTY LOGNORMAL gm, gsd (or NORMAL mean, sd; "
                      "TRIANGLE min, mode, max; UNIFORM min, max) to an "
-                     "INPUT or OUTPUT line, or to a LET. HELP MAKE PROCESS "
+                     "INPUT or OUTPUT line, or to a PARAMETER. HELP MAKE PROCESS "
                      "has the details.")
         if "error" in result:
             raise BasicError(result["error"], stmt.line)
@@ -3469,7 +3540,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
     def _exec_update_param(self, stmt: UpdateParamStmt):
         """UPDATE PARAMETER: set the variable, and write the openLCA
-        global parameter straight away (LET only writes it when a
+        global parameter straight away (PARAMETER only writes it when a
         PROCESS, LINK or EDIT uses it)."""
         self._require_bridge(stmt.line)
         if self.runtime.current_scope is not self.runtime.global_scope:
@@ -3481,7 +3552,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self._in_update_param = True
         try:
             self._exec_let(LetStmt(line=stmt.line, name=stmt.name,
-                                   expr=stmt.expr))
+                                   expr=stmt.expr, parameter=True))
         finally:
             self._in_update_param = False
         self._sync_global(stmt.name, stmt.line, force=True)
@@ -3730,6 +3801,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     upd["amount"] = float(self._eval(spec["amount"]))
                 else:
                     upd["amount"] = float(self._eval(spec["amount"]))
+                    self._note_let_values(spec["amount"])
             if "formula" in spec:
                 upd["formula"] = self._eval_str(spec["formula"])
             if "unit" in spec:
@@ -4181,6 +4253,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         else:
             amount = float(self._eval(stmt.amount)) if stmt.amount else 1.0
             exchange["amount"] = amount
+            if stmt.amount is not None:
+                self._note_let_values(stmt.amount)
 
         # Add exchange to target
         result = self.bridge.edit_process(

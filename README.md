@@ -791,7 +791,7 @@ MAKE PROCESS "name" [LOCATION "code"]
   [DESCRIPTION "text"]
   [FLOW SCHEMA "data quality system"]
   [PROCESS SCHEMA "data quality system"]
-  [LET name = value]
+  [PARAMETER name = value]
   OUTPUT MAKE FLOW "product", amount, unit, PRODUCT
   INPUT USE PROCESS "process name", amount, unit [LOCATION "code"] [PROVIDER "uuid"]
   INPUT USE FLOW "flow name or uuid", amount, unit [FOLDER "path"]
@@ -804,7 +804,7 @@ MAKE PROCESS "name" [LOCATION "code"]
        TRIANGLE min, mode, max | UNIFORM min, max] [BASE UNCERTAINTY n]
   [... AVOIDED] [COST value [FORMULA "x"] CURRENCY "code"]
   [... SITE "location code"] [PROPERTY "flow property"]
-  [LET name = value UNCERTAINTY ...]
+  [PARAMETER name = value UNCERTAINTY ...]
   [TYPE UNIT | TYPE LCI RESULT] [INFRASTRUCTURE]
   [PROCESS PEDIGREE (1,2,1,1)]
   [DEFAULT ALLOCATION PHYSICAL|ECONOMIC|CAUSAL|NONE]
@@ -833,7 +833,7 @@ BRIDGE "BRIDGE | name | unit", unit [WASTE]
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
   [FLOW "name of the bridge flow"]
-  [LET name = value]
+  [PARAMETER name = value]
   [INPUT amount unit]            (OUTPUT for a WASTE bridge)
   [OUTPUT amount]                (INPUT for a WASTE bridge)
   [PROPERTY "flow property"]
@@ -1029,11 +1029,13 @@ END EDIT
 
 | Command | Dialect | What it does |
 |---|---|---|
-| `LET` | BASIC | Set a variable (LET may be left out: name = expression) |
-| `UPDATE PARAMETER` | olcaBASIC | Set a variable and write the global parameter to openLCA now |
+| `LET` | BASIC | Set a program variable (LET may be left out: name = expression) |
+| `PARAMETER` / `PARAM` | olcaBASIC | Make an openLCA parameter |
+| `UPDATE PARAMETER` | olcaBASIC | Set a global parameter and write it to openLCA now |
 
 ```basic
 LET name = expression
+PARAMETER name = expression
   [UNCERTAINTY LOGNORMAL gm, gsd | NORMAL mean, sd |
                TRIANGLE min, mode, max | UNIFORM min, max | NONE]
 UPDATE PARAMETER name = expression
@@ -1136,7 +1138,7 @@ CLOSE RESULT [name | ALL]
 
 ```basic
 SCENARIO "name"
-  LET parameter = value
+  PARAMETER name = value
 END SCENARIO
 RUN SCENARIOS ON "system" USING "method" [ALLOCATE method]
     [CATEGORY "name" | CATEGORIES "name", "name"]

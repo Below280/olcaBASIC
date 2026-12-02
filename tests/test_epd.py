@@ -653,7 +653,7 @@ END MODULE''')
 
 def test_a_total_keeps_a_formula_on_a_global_variable(session, client):
     session.run(epd_block() + bridges(client))
-    r = session.run(f'''LET steel_mass = 1.1
+    r = session.run(f'''PARAMETER steel_mass = 1.1
 MODULE A1
   MAKE PROCESS "Steel supply"
     {SECONDARY}
@@ -1501,7 +1501,7 @@ def test_new_alone_is_still_refused_as_before(session):
 # ── language details ─────────────────────────────────────────
 
 def test_epd_and_module_are_still_usable_as_variable_names(session):
-    r = session.run("LET epd = 2\nLET module = 3\nPRINT epd * module")
+    r = session.run("PARAMETER epd = 2\nPARAMETER module = 3\nPRINT epd * module")
     assert r.ok and "6" in r.text
     r = session.run("epd = 5\nmodule = epd + 1\nPRINT module")
     assert r.ok and "6" in r.text

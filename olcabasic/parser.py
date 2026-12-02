@@ -475,6 +475,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
 
         if kw == "LET":
             return self.parse_let(line)
+        if self._at_parameter():
+            return self.parse_let(line, parameter=True)
 
         if kw == "PRINT":
             return self.parse_print(line)
@@ -720,9 +722,24 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
 
     # ── Individual statement parsers ─────────────────────
 
-    def parse_let(self, line: int, implicit: bool = False) -> LetStmt:
+    def _at_parameter(self) -> bool:
+        """At PARAMETER name = ... (or PARAM name = ...)."""
+        return (self.at_word("PARAMETER", "PARAM")
+                and self.peek_at(1).type == TokenType.IDENTIFIER
+                and self.peek_at(2).type == TokenType.EQUALS)
+
+    def _no_let_in(self, block: str, line: int):
+        raise ParseError(
+            f"Inside {block}, parameters are written PARAMETER name = "
+            f"value.", line,
+            hint="LET makes a program variable, which is never written "
+                 "to openLCA; a block that builds something in openLCA "
+                 "takes parameters.")
+
+    def parse_let(self, line: int, implicit: bool = False,
+                  parameter: bool = False) -> LetStmt:
         if not implicit:
-            self.advance()  # consume LET (or PARAM / SET)
+            self.advance()  # consume LET, PARAMETER or PARAM
         tok = self.peek()
         if tok.type == TokenType.KEYWORD:
             raise ParseError(
@@ -741,7 +758,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             raise ParseError(f"Expected '=' after '{name}'", line)
         self.advance()  # consume =
         expr = self.parse_expr()
-        stmt = LetStmt(line=line, name=name, expr=expr)
+        stmt = LetStmt(line=line, name=name, expr=expr, parameter=parameter)
         if self.match_word("UNCERTAINTY"):
             stmt.uncertainty = self.parse_uncertainty()
         self.expect_newline()
@@ -932,7 +949,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                                 "LOCATION", "PROPERTY", "INPUT", "OUTPUT",
                                 "LET", "FLOW")
                     or self.at_word("ELECTRICITY", "COUNTRY", "REGION",
-                                    "ENERGY", "RATING")
+                                    "ENERGY", "RATING", "PARAMETER",
+                                    "PARAM")
                     or self.at_end_of("BRIDGE")):
                 # Block form
                 while not self.at_keyword("END"):
@@ -957,8 +975,12 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                     elif self.match_keyword("FLOW"):
                         extra["bridge_flow"] = self.parse_string_or_expr()
                     elif self.at_keyword("LET"):
+                        self._no_let_in("a BRIDGE block",
+                                        self.current_line())
+                    elif self.at_word("PARAMETER", "PARAM"):
                         extra.setdefault("local_params", []).append(
-                            self.parse_let(self.current_line()))
+                            self.parse_let(self.current_line(),
+                                           parameter=True))
                         self.skip_newlines()
                         continue
                     elif self.at_keyword("INPUT", "OUTPUT"):
@@ -1130,8 +1152,11 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                 ex = self.parse_exchange()
                 exchanges.append(ex)
 
-            elif kw == "LET" or self.at_word("PARAM"):
-                stmt = self.parse_let(tok.line)
+            elif kw == "LET":
+                self._no_let_in("a process", tok.line)
+
+            elif self.at_word("PARAM", "PARAMETER"):
+                stmt = self.parse_let(tok.line, parameter=True)
                 local_params.append(stmt)
 
             elif kw == "DATA":
@@ -1510,15 +1535,17 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             tok = self.peek()
             kw = tok.upper() if tok.type == TokenType.KEYWORD else ""
 
-            if kw == "LET" or kw == "SET":
-                stmt = self.parse_let(tok.line)
+            if kw in ("LET", "SET"):
+                self._no_let_in("a SCENARIO", tok.line)
+            elif self.at_word("PARAMETER", "PARAM"):
+                stmt = self.parse_let(tok.line, parameter=True)
                 overrides.append(stmt)
             elif tok.type in (TokenType.COMMENT, TokenType.NEWLINE):
                 self.advance()
             else:
                 raise ParseError(
                     f"'{tok.value}' is not allowed inside SCENARIO "
-                    f"(expected LET or END SCENARIO)", tok.line)
+                    f"(expected PARAMETER or END SCENARIO)", tok.line)
             self.skip_newlines()
 
         self.expect_keyword("END")
@@ -2002,8 +2029,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                     hint="Flow maps are made in openLCA's import "
                          "dialogues.")
             hints = {
-                "PARAMETER": "A global parameter is made with LET name = "
-                             "value.",
+                "PARAMETER": "A global parameter is made with PARAMETER "
+                             "name = value.",
                 "CATEGORY": "An impact category is made inside MAKE "
                             "METHOD ... END METHOD.",
                 "RESULT": "A stored result is made with SAVE RESULT AS "
@@ -2727,10 +2754,11 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                 self.advance()
                 if self.at_keyword("INPUT", "OUTPUT"):
                     stmt.add_exchanges.append(self.parse_exchange())
-                elif self.at_word("PARAM"):
-                    stmt.add_params.append(self.parse_let(ln))
+                elif self.at_word("PARAM", "PARAMETER"):
+                    stmt.add_params.append(self.parse_let(ln,
+                                                          parameter=True))
                 else:
-                    raise ParseError("Expected INPUT, OUTPUT or PARAM "
+                    raise ParseError("Expected INPUT, OUTPUT or PARAMETER "
                                      "after ADD", ln)
 
             elif kw == "REMOVE" and self.peek_at(1).upper() == "ALLOCATION":
@@ -2773,7 +2801,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
 
             elif kw == "UPDATE":
                 self.advance()
-                if self.match_word("PARAM"):
+                if self.match_word("PARAM", "PARAMETER"):
                     name = self.advance().value
                     if self.match_word("UNCERTAINTY"):
                         # UPDATE PARAM name UNCERTAINTY ...: only that

@@ -54,10 +54,10 @@ def test_a_misspelt_category_says_did_you_mean(run, interp):
 def test_run_scenarios_with_category(run, interp):
     out = run(WIDGET + f'''
 SCENARIO "Low"
-  LET elec = 1
+  PARAMETER elec = 1
 END SCENARIO
 SCENARIO "High"
-  LET elec = 5
+  PARAMETER elec = 5
 END SCENARIO
 RUN SCENARIOS ON "Widget" USING "IPCC 2021" CATEGORY "{FOSSIL}"''')
     table = out.split("Scenarios: 2")[-1]

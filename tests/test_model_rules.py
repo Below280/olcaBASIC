@@ -56,7 +56,7 @@ def widget(**changes):
     }
     lines.update(changes)
     body = "\n".join(v for v in lines.values() if v)
-    return (SETUP + BRIDGES + 'LET elec = 2.5\nMAKE PROCESS "Widget"\n'
+    return (SETUP + BRIDGES + 'PARAMETER elec = 2.5\nMAKE PROCESS "Widget"\n'
             + '  OUTPUT MAKE FLOW "Widget", 1, kg, PRODUCT\n'
             + body + "\nEND PROCESS\n")
 
@@ -96,7 +96,7 @@ def test_an_identical_block_is_a_quiet_no_op(session, client):
      "block."),
     ({"steel": f'  INPUT USE PROCESS "{B_STEEL}", 0.8, kg COMMENT "new"'},
      "comment is nothing in the database and 'new' in the block."),
-    ({"head": '  LET scrap = 0.1'},
+    ({"head": '  PARAMETER scrap = 0.1'},
      "Parameter scrap is in the block and not in the database."),
     ({"head": '  DESCRIPTION "A changed description"'},
      "The DESCRIPTION differs from the one in the database."),
@@ -247,7 +247,7 @@ def test_every_calculating_command_refuses_a_stale_system(session, client):
             f'MONTECARLO "Widget" USING "{EF}" RUNS 3',
             f'SENSITIVITY ON "Widget" USING "{EF}" BY 10%\n  VARY elec\n'
             f'END SENSITIVITY',
-            f'SCENARIO "S"\n  LET elec = 3\nEND SCENARIO\n'
+            f'SCENARIO "S"\n  PARAMETER elec = 3\nEND SCENARIO\n'
             f'RUN SCENARIOS ON "Widget" USING "{EF}"',
             f'TREE "Widget" USING "{EF}" CATEGORY "Climate change"'):
         stale(session, code)
@@ -445,7 +445,7 @@ def test_uncertainty_that_changes_nothing_still_runs_and_says_so(session,
     foreground, so the runs go ahead, and the result says they were
     all the same."""
     r = session.run(widget(
-        head='  LET scrap = 0.1 UNCERTAINTY UNIFORM 0.05, 0.15')
+        head='  PARAMETER scrap = 0.1 UNCERTAINTY UNIFORM 0.05, 0.15')
         + 'SYSTEM "Widget"\n' + MC)
     assert r.ok, r.errors
     result = r.data[-1]["result"]
@@ -454,8 +454,8 @@ def test_uncertainty_that_changes_nothing_still_runs_and_says_so(session,
 
 
 def test_montecarlo_runs_with_an_uncertain_global(session, client):
-    code = widget().replace("LET elec = 2.5",
-                            "LET elec = 2.5 UNCERTAINTY UNIFORM 2, 3")
+    code = widget().replace("PARAMETER elec = 2.5",
+                            "PARAMETER elec = 2.5 UNCERTAINTY UNIFORM 2, 3")
     r = session.run(code + 'SYSTEM "Widget"\n' + MC)
     assert r.ok, r.errors
 

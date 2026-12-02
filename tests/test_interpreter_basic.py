@@ -168,10 +168,12 @@ def test_include_missing_file(tmp_path):
     assert "Include file not found" in str(e.value)
 
 
-def test_derived_variables_keep_their_expression(basic):
-    basic("LET a = 2\nLET b = a * 3\nLET c = 5")
+def test_derived_parameters_keep_their_expression(basic):
+    basic("PARAMETER a = 2\nPARAMETER b = a * 3\nPARAMETER c = 5\n"
+          "LET d = a * 2")
     rt = basic.interp.runtime
     assert "b" in rt.var_exprs and "a" not in rt.var_exprs and "c" not in rt.var_exprs
+    assert "d" not in rt.var_exprs     # a LET is the program's own
 
 
 def test_navigation_without_a_connection(basic):

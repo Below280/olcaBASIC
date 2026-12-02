@@ -40,7 +40,7 @@ END BRIDGE
 '''
 
 WIDGET = SETUP + BRIDGES + f'''
-LET elec = 2.5 UNCERTAINTY UNIFORM 2, 3
+PARAMETER elec = 2.5 UNCERTAINTY UNIFORM 2, 3
 MAKE PROCESS "Widget"
   OUTPUT MAKE FLOW "Widget", 1, kg, PRODUCT
   INPUT USE PROCESS "{B_ELEC}", elec, kWh
@@ -144,8 +144,8 @@ def test_bare_amounts_become_process_parameters(run, client):
 
 def test_formula_parameter_from_derived_variable(run, client):
     run(SETUP + BRIDGES + f'''
-LET base = 2
-LET double = base * 2
+PARAMETER base = 2
+PARAMETER double = base * 2
 MAKE PROCESS "Derived"
   OUTPUT MAKE FLOW "Derived", 1, kg, PRODUCT
   INPUT USE PROCESS "{B_STEEL}", double, kg
@@ -158,7 +158,7 @@ END PROCESS''')
 def test_local_let_stays_a_process_parameter(run, client):
     run(SETUP + BRIDGES + f'''
 MAKE PROCESS "Local"
-  LET mass = 3
+  PARAMETER mass = 3
   OUTPUT MAKE FLOW "Local", 1, kg, PRODUCT
   INPUT USE PROCESS "{B_STEEL}", mass, kg
 END PROCESS''')
@@ -384,7 +384,7 @@ def test_edit_unknown_flow(interp):
 # ── parameters ───────────────────────────────────────────────
 
 def test_update_parameter_writes_the_global_now(run, client):
-    out = run("LET rate = 3\nUPDATE PARAMETER rate = 4")
+    out = run("PARAMETER rate = 3\nUPDATE PARAMETER rate = 4")
     assert "Global parameter rate = 4 (was 3)" in out
     assert client.by_name(o.Parameter, "rate")[0].value == 4.0
 
@@ -396,7 +396,7 @@ def test_overwriting_someone_elses_global_is_noted(run, client, engine):
 
 
 def test_show_parameter(run):
-    out = run("LET rate = 3\nUPDATE PARAMETER rate = 4\nSHOW PARAMETER \"rate\"")
+    out = run("PARAMETER rate = 3\nUPDATE PARAMETER rate = 4\nSHOW PARAMETER \"rate\"")
     assert "rate = 4" in out.splitlines()[-1]
 
 
@@ -442,10 +442,10 @@ def test_contribution(run, interp):
 def test_scenarios(run, interp):
     run(WIDGET + '''
 SCENARIO "Low"
-  LET elec = 1
+  PARAMETER elec = 1
 END SCENARIO
 SCENARIO "High"
-  LET elec = 5
+  PARAMETER elec = 5
 END SCENARIO
 RUN SCENARIOS ON "Widget" USING "IPCC 2021"''')
     res = interp.runtime.last_results["results"]
@@ -466,7 +466,7 @@ def test_run_scenarios_without_any_is_an_error(run, interp):
 
 def test_scenario_cannot_set_a_derived_variable(interp):
     with pytest.raises(BasicError) as e:
-        interp.run_program('LET a = 1\nLET b = a * 2\nSCENARIO "S"\n  LET b = 5\nEND SCENARIO')
+        interp.run_program('PARAMETER a = 1\nPARAMETER b = a * 2\nSCENARIO "S"\n  PARAMETER b = 5\nEND SCENARIO')
     assert "'b' is calculated from a" in str(e.value)
 
 

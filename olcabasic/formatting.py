@@ -931,7 +931,7 @@ def format_process_fields(fields: Dict, part: str = "FIELDS") -> str:
             lines.append(format_table(["", "Exchange", "Set on it"], rows,
                                       max_widths=[6, 45, 80]))
         for pname, unc in (fields.get("parameters") or {}).items():
-            lines.append(f"    LET {pname} UNCERTAINTY {unc['text']}")
+            lines.append(f"    PARAMETER {pname} UNCERTAINTY {unc['text']}")
     if everything or part == "ALLOCATION":
         allocation = fields.get("allocation") or {}
         if not allocation and not everything:

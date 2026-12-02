@@ -205,7 +205,7 @@ END MODULE
 '''
 
 
-PARAMS = "LET kiln_kwh = 2\nLET road_tkm = 0.2\n"
+PARAMS = "PARAMETER kiln_kwh = 2\nPARAMETER road_tkm = 0.2\n"
 STEPS = "EPD SYSTEMS\nEPD CHECK\nEPD CALCULATE\n"
 
 
@@ -1059,7 +1059,7 @@ END EPD SENSITIVITY''')
 
 
 def test_a_parameter_used_in_two_modules_moves_in_both(session, client):
-    r = session.run("LET shared_kwh = 2\nLET road_tkm = 0.2\n" + block()
+    r = session.run("PARAMETER shared_kwh = 2\nPARAMETER road_tkm = 0.2\n" + block()
                     + bridges(client)
                     + modules(kwh="shared_kwh").replace(
                         'INPUT USE PROCESS "BRIDGE | Electricity | kWh", '
@@ -1090,8 +1090,8 @@ def test_an_unknown_parameter_is_an_error_not_a_skipped_group(session,
 
 
 def test_a_calculated_parameter_cannot_be_varied(session, client):
-    r = session.run("LET base_kwh = 1\nLET kiln_kwh = base_kwh * 2\n"
-                    "LET road_tkm = 0.2\n" + block() + bridges(client)
+    r = session.run("PARAMETER base_kwh = 1\nPARAMETER kiln_kwh = base_kwh * 2\n"
+                    "PARAMETER road_tkm = 0.2\n" + block() + bridges(client)
                     + modules() + STEPS)
     assert r.ok, f"{r.errors}\n{r.text}"
     r = session.run('EPD SENSITIVITY BY 20%\n  GROUP "E" VARY kiln_kwh\n'
@@ -1232,7 +1232,7 @@ def test_three_products_share_their_bridges(session, client, tmp_path,
     # the shared bridges are built once, in their own folder
     shared = bridges(client).replace(
         'END BRIDGE', '  FOLDER "00: Test shared/Bridges"\nEND BRIDGE')
-    program = "LET road_tkm = 0.2\n" + shared + THREE.replace(
+    program = "PARAMETER road_tkm = 0.2\n" + shared + THREE.replace(
         "__METHOD__", EPD_METHOD).replace("__MODULES__", "__BODY__")
     # each product has its own carbon content, so the module bodies are
     # written out per product
@@ -1243,7 +1243,7 @@ def test_three_products_share_their_bridges(session, client, tmp_path,
         subs.append(sub)
         calls.append(f'product{n} "{name}", "00: Test {name}", '
                      f'{2 + n}, {0.45 + 0.05 * n}')
-    r = session.run("LET road_tkm = 0.2\n" + shared + "\n".join(subs)
+    r = session.run("PARAMETER road_tkm = 0.2\n" + shared + "\n".join(subs)
                     + "\n" + "\n".join(calls))
     assert r.ok, f"{r.errors}\n{r.text[-3000:]}"
 
@@ -1350,7 +1350,7 @@ def test_a_sub_variable_used_as_an_amount_is_a_value(session, client):
 CONFIRM DELETE ON
 SET PROCESS FOLDER "00: Test"
 SET FLOW FOLDER "00: Test"
-LET shared = 3
+PARAMETER shared = 3
 BRIDGE "electricity", kWh
   PROVIDER "{ELECTRICITY}" LOCATION "GB"
 END BRIDGE

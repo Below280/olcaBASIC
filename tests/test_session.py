@@ -69,7 +69,7 @@ SENSITIVITY ON "Widget" USING "IPCC 2021" BY 10%
   VARY elec
 END SENSITIVITY
 SCENARIO "S"
-  LET elec = 4
+  PARAMETER elec = 4
 END SCENARIO
 RUN SCENARIOS ON "Widget" USING "IPCC 2021"
 TREE "Widget" USING "EF v3.1" CATEGORY "Climate change"
@@ -97,7 +97,7 @@ def test_warnings_and_notes_are_structured(session):
 # ── state persists across run calls ──────────────────────────
 
 def test_variables_persist(session):
-    session.run("LET mass = 12")
+    session.run("PARAMETER mass = 12")
     assert session.run("PRINT mass * 2").text == "  24"
     assert session.variables["mass"] == 12.0
 
@@ -115,7 +115,7 @@ DELETE PROCESS "Kept"''')
 
 
 def test_scenarios_and_results_persist(session):
-    session.run(WIDGET + 'SCENARIO "Low"\n  LET elec = 1\nEND SCENARIO')
+    session.run(WIDGET + 'SCENARIO "Low"\n  PARAMETER elec = 1\nEND SCENARIO')
     r = session.run('RUN SCENARIOS ON "Widget" USING "IPCC 2021"')
     assert r.ok and "Low" in r.data[-1]["result"]["results"]
     assert "Low" in session.run("PRINT RESULTS").text
@@ -305,11 +305,11 @@ END EDIT''')
 
 
 def test_error_inside_scenario_block_reports_its_own_line(session):
-    r = session.run('''LET a = 1
-LET b = a * 2
+    r = session.run('''PARAMETER a = 1
+PARAMETER b = a * 2
 SCENARIO "S"
-  LET a = 2
-  LET b = 5
+  PARAMETER a = 2
+  PARAMETER b = 5
 END SCENARIO''')
     assert r.errors[0]["line"] == 5
     assert "'b' is calculated from a" in r.errors[0]["message"]
@@ -317,7 +317,7 @@ END SCENARIO''')
 
 
 def test_error_inside_sensitivity_block_reports_its_own_line(session):
-    session.run(WIDGET + "LET double = elec * 2")
+    session.run(WIDGET + "PARAMETER double = elec * 2")
     r = session.run('''SENSITIVITY ON "Widget" USING "IPCC 2021" BY 10%
   VARY elec
   VARY double
@@ -404,9 +404,9 @@ def test_dry_run_reports_parse_errors(session):
     ("NAVIGATE", 1, "shows a menu"),
     ('RUN "no_such_file.baslca"', 1, "File not found: no_such_file.baslca"),
     ('RUN SCENARIOS ON "W" USING "M"', 1, "No scenarios defined"),
-    ('LET a = 1\nLET b = a * 2\nSCENARIO "S"\n  LET b = 3\nEND SCENARIO', 4,
+    ('PARAMETER a = 1\nPARAMETER b = a * 2\nSCENARIO "S"\n  PARAMETER b = 3\nEND SCENARIO', 4,
      "'b' is calculated from other variables"),
-    ('LET a = 1\nLET b = a * 2\nSENSITIVITY ON "W" USING "M" BY 5\n  VARY a\n'
+    ('PARAMETER a = 1\nPARAMETER b = a * 2\nSENSITIVITY ON "W" USING "M" BY 5\n  VARY a\n'
      '  VARY b\nEND SENSITIVITY', 5, "can't be varied"),
     ('CALCULATE "W" USING "M" ALLOCATE MAGIC', 1, "Unknown allocation method"),
     ('PROCESS "P"\n  INPUT "a", 1, kg\nEND PROCESS', 1, "has no reference product"),

@@ -73,7 +73,7 @@ def test_a_huge_for_loop_is_refused_before_it_starts(s):
 def test_a_sub_that_calls_itself_forever(s):
     refused(s.run("SUB F\n  F\nEND SUB\nF"), "calls itself")
     # and the session still works at the top level afterwards
-    r = s.run("LET a = 1 UNCERTAINTY UNIFORM 0.5, 2")
+    r = s.run("PARAMETER a = 1 UNCERTAINTY UNIFORM 0.5, 2")
     assert r.ok, r.errors
 
 
@@ -135,7 +135,7 @@ def test_limits(s, tail, words):
 
 
 def test_a_value_outside_its_own_range(s):
-    refused(s.run("LET a = 10 UNCERTAINTY UNIFORM 1, 2"),
+    refused(s.run("PARAMETER a = 10 UNCERTAINTY UNIFORM 1, 2"),
             "outside its own UNIFORM range 1 to 2")
 
 
@@ -161,7 +161,7 @@ def test_a_flow_of_another_type_is_not_reused(s):
 # ── scenarios and sensitivity with a name that is not there ──
 
 def test_a_scenario_with_a_parameter_the_system_lacks(s):
-    refused(s.run(WIDGET + f'VALIDATE "Widget"\nSCENARIO "s"\n  LET nope = 1'
+    refused(s.run(WIDGET + f'VALIDATE "Widget"\nSCENARIO "s"\n  PARAMETER nope = 1'
                            f'\nEND SCENARIO\nRUN SCENARIOS ON "Widget" USING'
                            f' "{EF}"'),
             "no input parameter called 'nope'")
@@ -225,7 +225,7 @@ def test_a_parameter_written_after_epd_calculate_sets_the_results_aside(
 
 def test_let_on_a_global_says_openlca_still_has_the_old_value(monkeypatch):
     s = _epd_calculated(monkeypatch)
-    r = s.run("LET kiln_kwh = 99")
+    r = s.run("PARAMETER kiln_kwh = 99")
     assert r.ok
     assert "kiln_kwh is a global parameter in openLCA, where it is 2" in r.text
 
@@ -385,7 +385,7 @@ def test_powers_are_read_as_openlca_reads_them(s):
 #    openLCA (olca-formula 2.0.1), so a formula reads the same in both ──
 
 def _formula(s, client, amount):
-    r = s.run(SETUP + f'LET x = 4\nMAKE PROCESS "F"\n  OUTPUT MAKE FLOW '
+    r = s.run(SETUP + f'PARAMETER x = 4\nMAKE PROCESS "F"\n  OUTPUT MAKE FLOW '
                       f'"F", 1, kg, PRODUCT\n  OUTPUT "Carbon dioxide, '
                       f'fossil", {amount}, kg TO AIR\nEND PROCESS')
     if not r.ok:
@@ -602,9 +602,9 @@ BRIDGE "Solar", kWh
   PROVIDER "{ids[1]}"
 END BRIDGE
 MAKE PROCESS "electricity_switch"
-  LET composite_part_electricity_switch = 0
-  LET grid = IF(composite_part_electricity_switch = 0; 1; 0)
-  LET solar = IF(composite_part_electricity_switch = 1; 1; 0)
+  PARAMETER composite_part_electricity_switch = 0
+  PARAMETER grid = IF(composite_part_electricity_switch = 0; 1; 0)
+  PARAMETER solar = IF(composite_part_electricity_switch = 1; 1; 0)
   OUTPUT MAKE FLOW "electricity (bridge)", 1, kWh, PRODUCT
   INPUT USE PROCESS "BRIDGE | Grid | kWh", grid, kWh
   INPUT USE PROCESS "BRIDGE | Solar | kWh", solar, kWh
@@ -646,7 +646,7 @@ def test_if_as_a_function_and_comparisons_as_numbers(s, code, out):
 
 
 def test_if_in_a_formula_nested_and_with_logic(s, client):
-    r = s.run(SETUP + 'LET x = 5\nMAKE PROCESS "N"\n  OUTPUT MAKE FLOW "N", 1, '
+    r = s.run(SETUP + 'PARAMETER x = 5\nMAKE PROCESS "N"\n  OUTPUT MAKE FLOW "N", 1, '
                       'kg, PRODUCT\n  OUTPUT "Carbon dioxide, fossil", '
                       'IF(x < 10 && NOT(x = 3); 1; IF(x < 20 || x > 90; 2; 3)),'
                       ' kg TO AIR\nEND PROCESS')
@@ -665,7 +665,7 @@ def test_if_in_a_formula_nested_and_with_logic(s, client):
     ('IF(x = 0; "a"; 0)', "Text cannot go into an openLCA formula"),
 ])
 def test_conditions_outside_if_are_still_refused(s, amount, words):
-    r = s.run(SETUP + f'LET x = 0\nMAKE PROCESS "R"\n  OUTPUT MAKE FLOW "R", '
+    r = s.run(SETUP + f'PARAMETER x = 0\nMAKE PROCESS "R"\n  OUTPUT MAKE FLOW "R", '
                       f'1, kg, PRODUCT\n  OUTPUT "Carbon dioxide, fossil", '
                       f'{amount}, kg TO AIR\nEND PROCESS')
     refused(r, words)
@@ -693,7 +693,7 @@ def test_show_global_params_finds_globals_behind_many_process_params(
 
 
 def test_show_process_shows_a_parameter_an_amount_follows(s, client):
-    assert s.run(SETUP + 'MAKE PROCESS "W"\n  LET composite_part_water = '
+    assert s.run(SETUP + 'MAKE PROCESS "W"\n  PARAMETER composite_part_water = '
                          '0.35\n  OUTPUT MAKE FLOW "W", 1, kg, PRODUCT\n  '
                          'OUTPUT "Carbon dioxide, fossil", composite_part_water'
                          ', kg TO AIR\nEND PROCESS').ok

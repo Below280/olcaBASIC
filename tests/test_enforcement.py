@@ -167,7 +167,7 @@ def break_system(client, name="Widget"):
     'MONTECARLO "Widget" USING "EF v3.1" RUNS 3',
     'INVENTORY "Widget" USING "EF v3.1"',
     'TREE "Widget" USING "EF v3.1" CATEGORY "Climate change"',
-    'SCENARIO "S"\n  LET elec = 1\nEND SCENARIO\nRUN SCENARIOS ON "Widget" USING "EF v3.1"',
+    'SCENARIO "S"\n  PARAMETER elec = 1\nEND SCENARIO\nRUN SCENARIOS ON "Widget" USING "EF v3.1"',
     'SENSITIVITY ON "Widget" USING "EF v3.1" BY 10%\n  VARY elec\nEND SENSITIVITY',
 ])
 def test_calculation_refused_after_a_failed_validate(session, client, command):
@@ -271,7 +271,7 @@ def test_exact_method_name_and_uuid_work(session, client):
     'MONTECARLO "Widget" USING "EF" RUNS 2',
     'TREE "Widget" USING "EF" CATEGORY "Climate change"',
     'SENSITIVITY ON "Widget" USING "EF" BY 5%\n  VARY elec\nEND SENSITIVITY',
-    'SCENARIO "S"\n  LET elec = 1\nEND SCENARIO\nRUN SCENARIOS ON "Widget" USING "EF"',
+    'SCENARIO "S"\n  PARAMETER elec = 1\nEND SCENARIO\nRUN SCENARIOS ON "Widget" USING "EF"',
 ])
 def test_every_analysis_wants_the_full_method_name(session, command):
     session.run(WIDGET)
@@ -348,14 +348,14 @@ def test_each_default_is_stated_once_per_session(session):
     again = session.run('CALCULATE "Widget" USING "EF v3.1"')
     assert defaults(again) == []
     session.reset()
-    session.run("LET elec = 2.5")
+    session.run("PARAMETER elec = 2.5")
     assert defaults(session.run('CALCULATE "Widget" USING "EF v3.1"'))
 
 
 def test_no_default_note_when_the_argument_is_given(session):
     session.run(WIDGET)
     session.reset()
-    session.run("LET elec = 2.5")
+    session.run("PARAMETER elec = 2.5")
     r = session.run('CONTRIBUTION "Widget" USING "EF v3.1" TOP 3 ALLOCATE AS_DEFINED\n'
                     'MONTECARLO "Widget" USING "EF v3.1" RUNS 4 ALLOCATE NONE')
     assert r.ok and defaults(r) == []
@@ -813,9 +813,9 @@ def test_save_program_writes_what_ran(session, tmp_path):
 
 def test_save_with_baslca_name_saves_the_program(session, tmp_path):
     target = tmp_path / "x.baslca"
-    session.run("LET a = 1")
+    session.run("PARAMETER a = 1")
     assert session.run(f'SAVE "{target.as_posix()}"').ok
-    assert "LET a = 1" in target.read_text(encoding="utf-8")
+    assert "PARAMETER a = 1" in target.read_text(encoding="utf-8")
 
 
 def test_save_program_with_nothing_to_save(session):

@@ -94,7 +94,7 @@ END BRIDGE''')
 def test_a_let_in_the_block_is_a_parameter_with_its_formula(s, c):
     r = s.run(SETUP + f'''BRIDGE "Heat", MJ
   PROVIDER "{GAS}"
-  LET gas_lhv_mj_per_m3 = 35.4
+  PARAMETER gas_lhv_mj_per_m3 = 35.4
   INPUT 1 / gas_lhv_mj_per_m3 m3
 END BRIDGE''')
     assert r.ok, r.errors
@@ -108,7 +108,7 @@ END BRIDGE''')
 
 
 def test_a_global_variable_in_the_conversion_is_a_global_parameter(s, c):
-    r = s.run(SETUP + f'''LET usd_per_factory = 6300000
+    r = s.run(SETUP + f'''PARAMETER usd_per_factory = 6300000
 BRIDGE "Chemical factory", Item(s)
   PROVIDER "{BUILDINGS}"
   INPUT usd_per_factory, USD
@@ -175,7 +175,7 @@ def test_conversion_lines_are_checked(block, words):
 
 def test_a_let_needs_an_input_line(s):
     r = s.run(SETUP + f'BRIDGE "Heat", MJ\n  PROVIDER "{GAS}"\n'
-                      '  LET lhv = 35.4\nEND BRIDGE')
+                      '  PARAMETER lhv = 35.4\nEND BRIDGE')
     assert not r.ok
     assert "has no INPUT line" in r.errors[0]["message"]
 
@@ -207,7 +207,7 @@ def test_edit_process_amounts_can_use_the_processs_parameters(s, c):
   PROVIDER "{GAS}"
 END BRIDGE
 MAKE PROCESS "Heat from gas"
-  LET gas_lhv_mj_per_m3 = 35.4
+  PARAMETER gas_lhv_mj_per_m3 = 35.4
   OUTPUT MAKE FLOW "Heat", 1, MJ, PRODUCT
 END PROCESS
 EDIT PROCESS "Heat from gas"

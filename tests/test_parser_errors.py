@@ -47,7 +47,7 @@ def test_tokeniser_errors_become_parse_errors():
 
 @pytest.mark.parametrize("source,needle", [
     ('PROCESS "P"\n INPUT "a", 1, kg', "PROCESS block missing END PROCESS"),
-    ('SCENARIO "S"\n LET a = 1', "SCENARIO block missing END SCENARIO"),
+    ('SCENARIO "S"\n PARAMETER a = 1', "SCENARIO block missing END SCENARIO"),
     ('SENSITIVITY ON "W" USING "M" BY 5\n VARY a', "missing END SENSITIVITY"),
     ('IF x = 1 THEN\n PRINT 1', "IF block missing END IF"),
     ("FOR i = 1 TO 3\n PRINT i", "FOR missing NEXT"),
