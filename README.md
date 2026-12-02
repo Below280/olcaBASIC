@@ -498,18 +498,20 @@ Parameters at 0 are left out, because a percentage of 0 is 0; a NOTE
 names them.
 
 `MONTECARLO "My System" USING "IPCC" RUNS 1000` runs an uncertainty
-analysis, and `CONTRIBUTION` and `INVENTORY` break results down by
-process and by flow. `ALLOCATE PHYSICAL`, `ECONOMIC`, `CAUSAL`, `NONE`
+analysis. After `CALCULATE`, `RESULT CONTRIBUTION BY PROCESS` and
+`RESULT FLOWS` break the open result down by process and by flow,
+without calculating again. `ALLOCATE PHYSICAL`, `ECONOMIC`, `CAUSAL`, `NONE`
 or `AS_DEFINED` sets the allocation method.
 
 ## Contribution trees and data quality
 
-`TREE` follows the supply chain down from your product for one impact
-category, and shows the pedigree scores on every branch, background
-data included:
+`RESULT TREE CATEGORY` follows the supply chain of the open result down
+from your product for one impact category, and shows the pedigree scores
+on every branch, background data included:
 
 ```basic
-TREE "Concrete block; at plant" USING "IPCC" CATEGORY "AR6-100" LEVELS 3 TOP 5
+CALCULATE "Concrete block; at plant" USING "IPCC"
+RESULT TREE CATEGORY "AR6-100" LEVELS 3 TOP 5
 ```
 
 ```
@@ -1099,9 +1101,6 @@ UPDATE PARAMETER name = expression
 | Command | Dialect | What it does |
 |---|---|---|
 | `CALCULATE` | olcaBASIC | Calculate the impacts of a product system and keep the result open |
-| `CONTRIBUTION` | olcaBASIC | Show which processes contribute most to each impact category |
-| `TREE` | olcaBASIC | Show the contribution tree for one category, with pedigree scores |
-| `INVENTORY` | olcaBASIC | List the largest elementary flows of a product system |
 | `MONTECARLO` | olcaBASIC | Run a Monte Carlo simulation and report the spread per category |
 
 ```basic
@@ -1113,11 +1112,6 @@ CALCULATE "system" USING "method"
   [IGNORE FACTORS "flow"]
   [CATEGORY "name" | CATEGORIES "name", "name"]
   [AS name]
-CONTRIBUTION "system" USING "method" [TOP n] [ALLOCATE method]
-  [CATEGORIES "category", "category"]
-END CONTRIBUTION
-TREE "system" USING "method" CATEGORY "category" [LEVELS n] [TOP n] [NOQUALITY]
-INVENTORY "system" USING "method" [MAX n]
 MONTECARLO "system" USING "method" [RUNS n]
 ```
 
@@ -1137,7 +1131,7 @@ MONTECARLO "system" USING "method" [RUNS n]
 | `RESULT SCALING` | olcaBASIC | Scaling factors, or the product and waste flows of one process |
 | `RESULT TOTALITY` | olcaBASIC | Totality factors: total requirements corrected for loops |
 | `RESULT REQUIREMENTS` | olcaBASIC | How much of each product the system needs in total |
-| `RESULT TREE` | olcaBASIC | Upstream tree of a category, an elementary flow or the costs |
+| `RESULT TREE` | olcaBASIC | Upstream tree of a category (with pedigree scores), an elementary flow or the costs |
 | `RESULT COSTS` | olcaBASIC | Life cycle costs of a result calculated WITH COSTS |
 | `RESULT NORMALISED` / `RESULT NORMALIZED` | olcaBASIC | Normalised results of a result calculated with an NW SET |
 | `RESULT WEIGHTED` | olcaBASIC | Normalised and weighted results of a result calculated with an NW SET |
@@ -1166,7 +1160,7 @@ RESULT INTENSITY OF PROCESS "x" [CATEGORY "y" | FLOWS | FLOW "y"]
 RESULT SCALING [OF PROCESS "x" [UNSCALED]]
 RESULT TOTALITY [OF PROCESS "x"]
 RESULT REQUIREMENTS [OF PROCESS "x"]
-RESULT TREE CATEGORY "x" | FLOW "y" | COSTS [LEVELS n] [TOP n]
+RESULT TREE CATEGORY "x" [NOQUALITY] | FLOW "y" | COSTS [LEVELS n] [TOP n]
 RESULT COSTS
 RESULT COSTS BY PROCESS | BY GROUP | BY TAG
 RESULT COSTS OF PROCESS "process" [DIRECT]
@@ -1227,13 +1221,11 @@ END SENSITIVITY
 | Command | Dialect | What it does |
 |---|---|---|
 | `VALIDATE` | olcaBASIC | Check the structure of a product system |
-| `CHECK` | olcaBASIC | Run a tier of model checks |
 | `AUDIT` | olcaBASIC | Look for structural problems in the processes of a folder |
 | `EXTRACT` | olcaBASIC | List every process and exchange in a folder, to compare with source data |
 
 ```basic
 VALIDATE "system" [WITH CALCULATION]
-CHECK "system" [TIER 1|2|3] [AGAINST "file"]
 AUDIT [FOLDER] "folder"
 EXTRACT [FOLDER] "folder"
 ```

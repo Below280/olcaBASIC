@@ -42,7 +42,8 @@ class CalculateMixin:
                       category: str, levels: int = 3, top: int = 5,
                       allocation: Optional[str] = None,
                       with_quality: bool = True,
-                      result_handle: Optional[str] = None) -> Dict:
+                      result_handle: Optional[str] = None,
+                      open_result: bool = False) -> Dict:
         """
         Multi-level contribution tree for one impact category, walked
         with openLCA's upstream tree (result.get_upstream_impacts_of).
@@ -61,8 +62,15 @@ class CalculateMixin:
         if not method:
             return {"error": f"Impact method not found: {method_ref}"}
 
-        opened, borrowed, failed = self.borrow_result(
-            result_handle, system_ref, method_ref, allocation)
+        # RESULT TREE reads the result that is open, whatever it was
+        # calculated with (allocation, parameters)
+        held = self._results().get(result_handle) if (
+            open_result and result_handle) else None
+        if held is not None:
+            opened, borrowed, failed = held, True, None
+        else:
+            opened, borrowed, failed = self.borrow_result(
+                result_handle, system_ref, method_ref, allocation)
         if failed:
             return failed
         result = opened.result

@@ -242,14 +242,11 @@ def test_every_calculating_command_refuses_a_stale_system(session, client):
                        f'  UPDATE INPUT "{B_STEEL}", 1.5, kg\nEND EDIT').ok
     for code in (
             CALC,
-            f'CONTRIBUTION "Widget" USING "{EF}"',
-            f'INVENTORY "Widget" USING "{EF}"',
             f'MONTECARLO "Widget" USING "{EF}" RUNS 3',
             f'SENSITIVITY ON "Widget" USING "{EF}" BY 10%\n  VARY elec\n'
             f'END SENSITIVITY',
             f'SCENARIO "S"\n  PARAMETER elec = 3\nEND SCENARIO\n'
-            f'RUN SCENARIOS ON "Widget" USING "{EF}"',
-            f'TREE "Widget" USING "{EF}" CATEGORY "Climate change"'):
+            f'RUN SCENARIOS ON "Widget" USING "{EF}"'):
         stale(session, code)
 
 
@@ -332,10 +329,8 @@ def test_a_new_emission_without_a_factor_is_refused(session, client):
 
 def test_every_calculating_command_checks_the_factors(session, client):
     assert session.run(widget(extra=GAS) + 'SYSTEM "Widget"\n').ok
-    for code in (f'CONTRIBUTION "Widget" USING "{EF}"',
-                 f'INVENTORY "Widget" USING "{EF}"',
-                 f'MONTECARLO "Widget" USING "{EF}" RUNS 3',
-                 f'TREE "Widget" USING "{EF}" CATEGORY "Climate change"'):
+    for code in (CALC,
+                 f'MONTECARLO "Widget" USING "{EF}" RUNS 3'):
         e = err(session.run(code))
         assert "no characterisation factor for 'Mystery gas'" in e["message"]
 
@@ -349,7 +344,7 @@ def test_ignore_factors_accepts_it_and_the_output_says_so(session, client):
         in r.text
     # accepted for the session and this method: later commands run,
     # and say so again
-    r = session.run(f'CONTRIBUTION "Widget" USING "{EF}"')
+    r = session.run(CALC)
     assert r.ok, r.errors
     assert "accepted with IGNORE FACTORS" in r.text
     # another method has not been accepted
@@ -519,7 +514,7 @@ def test_the_default_method_of_a_process_is_checked_too(session, client):
 
 def test_other_commands_check_allocation_too(session, client):
     assert session.run(widget(extra=CO) + 'SYSTEM "Widget"\n').ok
-    e = err(session.run(f'CONTRIBUTION "Widget" USING "{EF}" '
+    e = err(session.run(f'MONTECARLO "Widget" USING "{EF}" RUNS 2 '
                         f'ALLOCATE PHYSICAL'))
     assert "no PHYSICAL allocation factors" in e["message"]
 

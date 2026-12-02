@@ -126,7 +126,8 @@ SAVE RESULTS "test_baseline.csv"
 
 PRINT "=== TREE ==="
 REM Three levels deep, with the background's own pedigree scores
-TREE "Test wall; at site" USING "IPCC" CATEGORY "AR6-100" LEVELS 3 TOP 3
+CALCULATE "Test wall; at site" USING "IPCC"
+RESULT TREE CATEGORY "AR6-100" LEVELS 3 TOP 3
 
 PRINT "=== SCENARIOS ==="
 REM Everything in the wall scales with cement_mass (cement, derived
@@ -193,7 +194,8 @@ MAKE PROCESS "Test pedigree check"
 END PROCESS
 SHOW PROCESS "Test pedigree check" INPUTS
 SYSTEM "Test pedigree check"
-TREE "Test pedigree check" USING "IPCC" CATEGORY "AR6-100" LEVELS 2 TOP 3
+CALCULATE "Test pedigree check" USING "IPCC"
+RESULT TREE CATEGORY "AR6-100" LEVELS 2 TOP 3
 DELETE SYSTEM "Test pedigree check"
 DELETE PROCESS "Test pedigree check"
 

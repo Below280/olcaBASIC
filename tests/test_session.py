@@ -62,8 +62,9 @@ def test_every_kind_of_result_reaches_data(session):
     session.run(WIDGET)
     r = session.run('''
 VALIDATE "Widget"
-CONTRIBUTION "Widget" USING "IPCC 2021" TOP 3
-INVENTORY "Widget" USING "EF v3.1"
+CALCULATE "Widget" USING "EF v3.1"
+RESULT CONTRIBUTION BY PROCESS TOP 3
+RESULT FLOWS TOP 5
 MONTECARLO "Widget" USING "IPCC 2021" RUNS 3
 SENSITIVITY ON "Widget" USING "IPCC 2021" BY 10%
   VARY elec
@@ -72,14 +73,16 @@ SCENARIO "S"
   PARAMETER elec = 4
 END SCENARIO
 RUN SCENARIOS ON "Widget" USING "IPCC 2021"
-TREE "Widget" USING "EF v3.1" CATEGORY "Climate change"
+CALCULATE "Widget" USING "EF v3.1"
+RESULT TREE CATEGORY "Climate change"
 SHOW PROCESS "Widget"
 DATABASE INFO
 FIND FLOW "test water"''')
     assert r.ok, r.errors
     assert [d["command"] for d in r.data] == [
-        "VALIDATE", "CONTRIBUTION", "INVENTORY", "MONTE CARLO", "SENSITIVITY",
-        "RUN SCENARIOS", "TREE", "SHOW", "PRINT", "FIND"]
+        "VALIDATE", "CALCULATE", "RESULT QUERY", "RESULT QUERY",
+        "MONTE CARLO", "SENSITIVITY", "RUN SCENARIOS", "CALCULATE",
+        "RESULT QUERY", "SHOW", "PRINT", "FIND"]
 
 
 def test_warnings_and_notes_are_structured(session):

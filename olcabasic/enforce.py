@@ -12,15 +12,6 @@ from typing import Dict, List
 
 from .errors import BasicError
 
-# The line that always ends CHECK ... TIER 1 output.
-TIER_1_CAVEAT = (
-    "  Tier 1 checks structure only: it does not show that the amounts or "
-    "the results are right.\n"
-    "  Next: CHECK \"{system}\" TIER 2 AGAINST \"source file\" compares the "
-    "model with its source data, and CHECK \"{system}\" TIER 3 looks at "
-    "whether the results are plausible."
-)
-
 # What the interpreter does when an optional argument is left out.
 DEFAULTS: Dict[str, str] = {
     "ALLOCATE": "ALLOCATE AS_DEFINED (allocation as set in each process)",
@@ -30,7 +21,6 @@ DEFAULTS: Dict[str, str] = {
     "LEVELS": "LEVELS {value}",
     "MAX": "MAX {value}",
     "RUNS": "RUNS {value}",
-    "TIER": "TIER 1 (structure only)",
     "TARGET": "TARGET 1 (one reference unit of the product)",
     "USAGE LIMIT": "LIMIT {value} (stop after that many uses are found)",
     "FOLDER": "FOLDER \"{value}\" (the process folder, for entities made "

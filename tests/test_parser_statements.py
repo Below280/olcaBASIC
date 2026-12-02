@@ -337,20 +337,20 @@ def test_calculate():
     assert s.method.value == "EF v3.1" and s.allocation == "ECONOMIC"
 
 
-def test_contribution_with_categories():
-    s = one('CONTRIBUTION "W" USING "EF v3.1" TOP 5\n'
-            '  CATEGORIES "Climate change", "Acidification"\nEND CONTRIBUTION')
-    assert isinstance(s, ast.ContributionStmt)
-    assert s.top == 5 and len(s.categories) == 2
-
-
-def test_contribution_default_top():
-    assert one('CONTRIBUTION "W" USING "M"').top == 10
-
-
-def test_inventory():
-    s = one('INVENTORY "W" USING "M" MAX 20')
-    assert isinstance(s, ast.InventoryStmt) and s.max_flows == 20
+@pytest.mark.parametrize("source, instead", [
+    ('CONTRIBUTION "W" USING "EF v3.1" TOP 5',
+     'Type: CALCULATE "W" USING "EF v3.1", then RESULT CONTRIBUTION BY '
+     'PROCESS TOP 5'),
+    ('INVENTORY "W" USING "M" MAX 20',
+     'Type: CALCULATE "W" USING "M", then RESULT FLOWS TOP 20'),
+    ('TREE "W" USING "M" CATEGORY "Climate change" LEVELS 2 TOP 3',
+     'Type: CALCULATE "W" USING "M", then RESULT TREE CATEGORY "Climate '
+     'change" LEVELS 2 TOP 3'),
+])
+def test_calculating_queries_were_removed(source, instead):
+    with pytest.raises(ParseError) as e:
+        one(source)
+    assert "was removed in 0.5.1" in str(e.value) and instead in str(e.value)
 
 
 def test_montecarlo():
@@ -358,10 +358,9 @@ def test_montecarlo():
     assert isinstance(s, ast.MonteCarloStmt) and s.runs == 200
 
 
-def test_tree():
-    s = one('TREE "W" USING "M" CATEGORY "Climate change" LEVELS 2 TOP 3 NOQUALITY')
-    assert isinstance(s, ast.TreeStmt)
-    assert s.levels == 2 and s.top == 3 and not s.with_quality
+def test_result_tree_noquality():
+    s = one('RESULT TREE CATEGORY "Climate change" LEVELS 2 TOP 3 NOQUALITY')
+    assert s.query == "tree" and s.args["noquality"] is True
 
 
 def test_scenario_block():
@@ -406,13 +405,6 @@ def test_validate():
     a = one('VALIDATE "W"')
     b = one('VALIDATE "W" WITH CALCULATION')
     assert isinstance(a, ast.ValidateStmt) and not a.with_calc and b.with_calc
-
-
-def test_check():
-    s = one('CHECK "W" TIER 2 AGAINST "lci.csv"')
-    assert isinstance(s, ast.CheckStmt) and s.tier == 2
-    assert s.against.value == "lci.csv"
-    assert one('CHECK "W"').tier == 1
 
 
 def test_extract_and_audit():

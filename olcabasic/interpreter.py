@@ -21,7 +21,7 @@ from .output import OutputSink, PrintSink, NoInteraction
 from .parser import parse, parse_line, ParseError
 from .background import REFUSAL_HINT as BACKGROUND_HINT, is_background_folder
 from .errors import BasicError, explain_connection, split_hint
-from .enforce import EnforcementMixin, TIER_1_CAVEAT
+from .enforce import EnforcementMixin
 from .enforce_model import ModelRulesMixin
 from .interp_results import ResultsInterpMixin
 from .interp_entities import EntitiesInterpMixin
@@ -490,11 +490,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         elif isinstance(stmt, CloseResultStmt):
             self._exec_close_result(stmt)
 
-        elif isinstance(stmt, ContributionStmt):
-            self._exec_contribution(stmt)
 
-        elif isinstance(stmt, InventoryStmt):
-            self._exec_inventory(stmt)
 
         elif isinstance(stmt, MonteCarloStmt):
             self._exec_montecarlo(stmt)
@@ -511,8 +507,6 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         elif isinstance(stmt, ValidateStmt):
             self._exec_validate(stmt)
 
-        elif isinstance(stmt, CheckStmt):
-            self._exec_check(stmt)
 
         elif isinstance(stmt, ExtractStmt):
             self._exec_extract(stmt)
@@ -587,8 +581,6 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         elif isinstance(stmt, NavigateStmt):
             self._exec_navigate(stmt)
 
-        elif isinstance(stmt, TreeStmt):
-            self._exec_tree(stmt)
 
         elif isinstance(stmt, MoveStmt):
             self._exec_move(stmt)
@@ -3021,41 +3013,6 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                           f"them in EDIT SYSTEM \"{sys_name}\" ... END "
                           f"EDIT.").strip()) from None
 
-    def _exec_contribution(self, stmt: ContributionStmt):
-        self._require_bridge(stmt.line)
-        system = self._eval_str(stmt.system)
-        method = self._method(self._eval_str(stmt.method), stmt.line)
-        self._require_valid(system, stmt.line, "CONTRIBUTION",
-                            method=method, allocation=stmt.allocation)
-        self._defaults(stmt, TOP=stmt.top)
-        cats = [self._eval_str(c) for c in stmt.categories] or None
-        self.out.write(f"  Contribution analysis: {system}...")
-        result = self.bridge.contribution(
-            system, method, stmt.top, cats, stmt.allocation,
-            result_handle=self._current_handle())
-        self._emit("contribution", result)
-        if "error" in result:
-            raise BasicError(result["error"], stmt.line)
-        self.runtime.store_results(result, "contribution")
-        self.out.write(format_generic(result))
-
-    def _exec_inventory(self, stmt: InventoryStmt):
-        self._require_bridge(stmt.line)
-        system = self._eval_str(stmt.system)
-        method = self._method(self._eval_str(stmt.method), stmt.line)
-        self._require_valid(system, stmt.line, "INVENTORY",
-                            method=method, allocation=stmt.allocation)
-        self._defaults(stmt, MAX=stmt.max_flows)
-        self.out.write(f"  Inventory: {system}...")
-        result = self.bridge.inventory(
-            system, method, stmt.max_flows, stmt.allocation,
-            result_handle=self._current_handle())
-        self._emit("inventory", result)
-        if "error" in result:
-            raise BasicError(result["error"], stmt.line)
-        self.runtime.store_results(result, "inventory")
-        self.out.write(format_generic(result))
-
     def _exec_montecarlo(self, stmt: MonteCarloStmt):
         self._require_bridge(stmt.line)
         system = self._eval_str(stmt.system)
@@ -3306,58 +3263,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 f"  WARNING: '{result.get('system', ref)}' did not pass. "
                 f"Calculations on it are refused in this session until it "
                 f"is fixed (or deleted and rebuilt) and VALIDATE passes.")
-
-    def _exec_check(self, stmt: CheckStmt):
-        """CHECK "system" [TIER n]: the three tiers of model checking.
-        Tier 1 is structural and always says so."""
-        self._require_bridge(stmt.line)
-        ref = self._eval_str(stmt.system)
-        if stmt.tier not in (1, 2, 3):
-            raise BasicError(f"There is no tier {stmt.tier}.", stmt.line,
-                             hint="Use TIER 1, TIER 2 or TIER 3.")
-        self._defaults(stmt)
-        self.out.write(f"  Checking: {ref} (Tier {stmt.tier})...")
-        if stmt.tier == 1:
-            result = self.bridge.validate_system(ref)
-            self._emit("validate_system", result)
-            if "error" in result:
-                raise BasicError(result["error"], stmt.line)
-            self._record_validation(result)
-            self.out.write(format_generic(result))
-            self.out.write(TIER_1_CAVEAT.format(
-                system=result.get("system", ref)))
-        elif stmt.tier == 2:
-            against = (f' against "{self._eval_str(stmt.against)}"'
-                       if stmt.against else "")
-            self.out.write(
-                f"  Tier 2 compares every exchange in the model with the "
-                f"source data{against}. olcaBASIC lists the model; the "
-                f"comparison is yours to make, line by line.")
-            desc = self.bridge.find_system(ref)
-            if desc is None:
-                raise BasicError(f"Product system not found: {ref}",
-                                 stmt.line)
-            folder = getattr(desc, "category", "") or ""
-            proc = self.bridge.find_process(desc.name)
-            if proc is not None:
-                folder = getattr(proc, "category", "") or folder
-            if not folder:
-                self.out.write("  The model is not in a folder, so there is "
-                               "nothing to list. EXTRACT FOLDER \"path\" "
-                               "lists a folder you name.")
-                return
-            result = self.bridge.extract_model(folder.split("/")[0])
-            self._emit("extract_model", result)
-            if "error" in result:
-                raise BasicError(result["error"], stmt.line)
-            self.out.write(format_generic(result))
         else:
             self.out.write(
-                f"  Tier 3 asks whether the results are plausible. Run "
-                f"CALCULATE \"{ref}\" USING \"method\" and CONTRIBUTION "
-                f"\"{ref}\" USING \"method\" TOP 5, then compare the "
-                f"totals and the main contributors with published values "
-                f"for similar products. olcaBASIC cannot judge that for you.")
+                "  The model is structurally sound; whether its results "
+                "are plausible is for a person to judge.")
 
     def _exec_extract(self, stmt: ExtractStmt):
         self._require_bridge(stmt.line)
@@ -4845,36 +4754,6 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             what = "New processes"
         self.out.write(f"  Created and moved to: {new_path}")
         self.out.write(f"  {what} will be built here.")
-
-    def _exec_tree(self, stmt: TreeStmt):
-        """TREE: multi-level contribution tree for one impact category,
-        with the pedigree scores on each branch's link."""
-        self._require_bridge(stmt.line)
-        system = self._eval_str(stmt.system)
-        method = self._method(self._eval_str(stmt.method), stmt.line)
-        self._require_valid(system, stmt.line, "TREE",
-                            method=method, allocation=stmt.allocation)
-        if stmt.category is None:
-            calc = self.bridge.calculate(system, method, stmt.allocation)
-            if "error" in calc:
-                raise BasicError(calc["error"], stmt.line)
-            cats = ", ".join(i.get("category", "?") for i in calc.get("impacts", []))
-            raise BasicError(f"TREE needs CATEGORY. Categories in "
-                             f"{method}: {cats}", stmt.line)
-        category = self._eval_str(stmt.category)
-        self._defaults(stmt, LEVELS=stmt.levels, TOP=stmt.top)
-        self.out.write(f"  Building contribution tree: {system}...")
-        result = self.bridge.upstream_tree(
-            system, method, category, stmt.levels, stmt.top,
-            stmt.allocation, stmt.with_quality,
-            result_handle=self._current_handle())
-        self._emit("upstream_tree", result)
-        if "error" in result:
-            extra = result.get("available")
-            msg = result["error"] + (f". Available: {', '.join(extra)}" if extra else "")
-            raise BasicError(msg, stmt.line)
-        self.runtime.store_results(result, "tree")
-        self.out.write(format_tree(result, stmt.with_quality))
 
     def _exec_move(self, stmt: MoveStmt):
         """MOVE PROCESS/FLOW/SYSTEM to a different folder."""

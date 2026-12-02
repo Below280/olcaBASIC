@@ -337,25 +337,6 @@ class CloseResultStmt(Statement):
 
 
 @dataclass
-class ContributionStmt(Statement):
-    """CONTRIBUTION block."""
-    system: Expr = None
-    method: Expr = None
-    top: int = 10
-    categories: List[Expr] = field(default_factory=list)
-    allocation: str = ""
-
-
-@dataclass
-class InventoryStmt(Statement):
-    """INVENTORY "system" USING "method" [MAX n]"""
-    system: Expr = None
-    method: Expr = None
-    max_flows: int = 50
-    allocation: str = ""
-
-
-@dataclass
 class MonteCarloStmt(Statement):
     """MONTECARLO "system" USING "method" RUNS n"""
     system: Expr = None
@@ -418,14 +399,6 @@ class ValidateStmt(Statement):
     """VALIDATE "system" [WITH CALCULATION]"""
     system: Expr = None
     with_calc: bool = False
-
-
-@dataclass
-class CheckStmt(Statement):
-    """CHECK "system" TIER n [AGAINST "file"]"""
-    system: Expr = None
-    tier: int = 1
-    against: Expr = None
 
 
 @dataclass
@@ -604,20 +577,6 @@ class NavigateStmt(Statement):
 
 
 # ── Tree ─────────────────────────────────────────────────
-
-@dataclass
-class TreeStmt(Statement):
-    """TREE "system" USING "method" CATEGORY "cat" LEVELS n TOP n"""
-    system: Expr = None
-    method: Expr = None
-    category: Expr = None   # impact category name
-    levels: int = 3
-    top: int = 5
-    allocation: str = ""
-    with_quality: bool = True
-
-
-# ── Move ─────────────────────────────────────────────────
 
 @dataclass
 class MoveStmt(Statement):

@@ -124,7 +124,8 @@ def test_an_infinite_amount_is_refused(s):
 
 
 @pytest.mark.parametrize("tail, words", [
-    (f'CONTRIBUTION "Widget" USING "{EF}" TOP 0', "TOP needs a number above 0"),
+    ('CALCULATE "Widget" USING "' + EF + '"\nRESULT CONTRIBUTION BY PROCESS TOP 0',
+     "TOP needs a number above 0"),
     (f'MONTECARLO "Widget" USING "{EF}" RUNS 100000000',
      "more than the limit of 100,000"),
     (f'SENSITIVITY ON "Widget" USING "{EF}" BY 150%\n  VARY elec\n'

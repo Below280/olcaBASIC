@@ -430,13 +430,19 @@ def test_calculate_unknown_system_and_method(run, interp):
 
 
 def test_contribution(run, interp):
-    run(WIDGET + 'CONTRIBUTION "Widget" USING "IPCC 2021" TOP 2\n'
-        '  CATEGORIES "fossil"\nEND CONTRIBUTION')
-    cats = interp.runtime.last_results["categories"]
-    assert list(cats) == ["Climate change: fossil - Global warming potential (GWP100)"]
-    rows = next(iter(cats.values()))["contributors"]
+    run(WIDGET + 'CALCULATE "Widget" USING "IPCC 2021"\n'
+        'RESULT CONTRIBUTION BY PROCESS CATEGORY "Climate change: fossil - '
+        'Global warming potential (GWP100)" TOP 2')
+    rows = interp.runtime.last_results["rows"]
     assert len(rows) == 2 and rows[0]["process"] == "Widget"
     assert rows[1]["amount"] == pytest.approx(1.6)
+
+
+def test_contribution_without_a_category_covers_every_category(run, interp):
+    run(WIDGET + 'CALCULATE "Widget" USING "IPCC 2021"\n'
+        'RESULT CONTRIBUTION BY PROCESS')
+    cats = {r["category"] for r in interp.runtime.last_results["rows"]}
+    assert len(cats) == 3      # every category of IPCC 2021
 
 
 def test_scenarios(run, interp):
@@ -525,22 +531,16 @@ def test_montecarlo_statistics_shape(run, interp):
 
 
 def test_inventory(run, interp):
-    run(WIDGET + 'INVENTORY "Widget" USING "EF v3.1"')
-    flows = interp.runtime.last_results["flows"]
-    assert flows[0]["flow"] == "Carbon dioxide, fossil"
-    assert flows[0]["amount"] == pytest.approx(0.5)
+    run(WIDGET + 'CALCULATE "Widget" USING "EF v3.1"\nRESULT FLOWS')
+    rows = interp.runtime.last_results["rows"]
+    assert rows[0]["flow"] == "Carbon dioxide, fossil"
+    assert rows[0]["amount"] == pytest.approx(0.5)
 
 
 def test_tree(run):
-    out = run(WIDGET + 'TREE "Widget" USING "EF v3.1" CATEGORY "Climate change" LEVELS 2')
+    out = run(WIDGET + 'CALCULATE "Widget" USING "EF v3.1"\n'
+              'RESULT TREE CATEGORY "Climate change" LEVELS 2')
     assert "Widget" in out and "100.0%" in out and "market for test steel" in out
-
-
-def test_tree_without_category_lists_them(run, interp):
-    run(WIDGET)
-    with pytest.raises(BasicError) as e:
-        interp.run_program('TREE "Widget" USING "EF v3.1"')
-    assert "TREE needs CATEGORY" in str(e.value) and "Acidification" in str(e.value)
 
 
 def test_validate(run):

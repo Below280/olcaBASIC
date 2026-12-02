@@ -40,6 +40,10 @@ class ParseError(Exception):
         super().__init__(f"Line {line}: {full}" if line else full)
 
 
+# Removed in 0.5.1, each for a command that does the same job: the parser
+# refuses them with what to type instead
+REMOVED_COMMANDS = {"CONTRIBUTION", "TREE", "INVENTORY", "CHECK"}
+
 class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
              ToolkitParserMixin):
     """Recursive descent parser for olcaBASIC."""
@@ -550,15 +554,13 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         if kw == "SYSTEM":
             return self.parse_system(line)
 
+        # Commands removed in 0.5.1: the error says what to type instead
+        if kw in REMOVED_COMMANDS:
+            self._removed_command(line)
+
         # ── Calculations ─────────────────────────────
         if kw == "CALCULATE":
             return self.parse_calculate(line)
-
-        if kw == "CONTRIBUTION":
-            return self.parse_contribution(line)
-
-        if kw == "INVENTORY":
-            return self.parse_inventory(line)
 
         if kw == "MONTECARLO":
             return self.parse_montecarlo(line)
@@ -576,9 +578,6 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         if kw == "VALIDATE":
             return self.parse_validate(line)
 
-        if kw == "CHECK":
-            return self.parse_check(line)
-
         if kw == "EXTRACT":
             return self.parse_extract(line)
 
@@ -593,9 +592,6 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             return self.parse_export(line)
 
         # ── Navigation and tree ──────────────────────
-        if kw == "TREE":
-            return self.parse_tree(line)
-
         if kw == "NAVIGATE":
             return self.parse_navigate(line)
 
@@ -721,6 +717,60 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
     _inside_process = False
 
     # ── Individual statement parsers ─────────────────────
+
+    def _removed_command(self, line: int):
+        """CONTRIBUTION, TREE, INVENTORY and CHECK were removed in 0.5.1:
+        the error says what to type, with the names from the line."""
+        word = self.advance().upper()
+        strings, words = [], {}
+        last = None
+        while self.peek().type not in (TokenType.NEWLINE, TokenType.EOF,
+                                       TokenType.COMMENT):
+            tok = self.advance()
+            if tok.type == TokenType.STRING:
+                (words.__setitem__(last, tok.value) if last
+                 else strings.append(tok.value))
+                last = None
+            elif tok.type in (TokenType.KEYWORD, TokenType.IDENTIFIER):
+                last = tok.upper()
+            elif tok.type == TokenType.NUMBER and last:
+                words[last] = float(tok.value)
+                last = None
+        system = f'"{strings[0]}"' if strings else '"system"'
+        method = f'"{words["USING"]}"' if "USING" in words else '"method"'
+        calc = f"CALCULATE {system} USING {method}"
+        cat = f' CATEGORY "{words["CATEGORY"]}"' if "CATEGORY" in words \
+            else ""
+        top = f" TOP {words['TOP']:g}" if isinstance(
+            words.get("TOP"), (int, float)) else ""
+        if word == "CONTRIBUTION":
+            instead = (f"{calc}, then RESULT CONTRIBUTION BY PROCESS"
+                       f"{cat}{top}")
+            why = ("CONTRIBUTION calculated the system again; RESULT reads "
+                   "the result CALCULATE leaves open.")
+        elif word == "TREE":
+            levels = f" LEVELS {words['LEVELS']:g}" if isinstance(
+                words.get("LEVELS"), (int, float)) else ""
+            instead = (f"{calc}, then RESULT TREE{cat or ' CATEGORY \"name\"'}"
+                       f"{levels}{top}")
+            why = ("RESULT TREE CATEGORY shows the same tree and pedigree "
+                   "scores, from the result that is open.")
+        elif word == "INVENTORY":
+            n = words.get("MAX")
+            instead = f"{calc}, then RESULT FLOWS" + (
+                f" TOP {n:g}" if isinstance(n, (int, float)) else "")
+            why = "RESULT FLOWS reads the inventory of the open result."
+        else:
+            tier = words.get("TIER")
+            instead = {2: 'EXTRACT FOLDER "folder"',
+                       3: "nothing: whether the results are plausible is "
+                          "for a person to judge"}.get(
+                int(tier) if isinstance(tier, (int, float)) else 1,
+                f"VALIDATE {system}")
+            why = ("CHECK tier 1 ran VALIDATE's checks, tier 2 pointed at "
+                   "the source data and tier 3 was a reminder.")
+        raise ParseError(f"{word} was removed in 0.5.1.", line,
+                         hint=f"Type: {instead}. {why}")
 
     def _removed_print(self, line: int):
         """The error for a PRINT list removed in 0.5.1, with what to type."""
@@ -1485,64 +1535,6 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             names.append(self.parse_string_or_expr())
         return names
 
-    def parse_contribution(self, line: int) -> ContributionStmt:
-        self.advance()  # consume CONTRIBUTION
-        system = self.parse_string_or_expr()
-        self.expect_keyword("USING")
-        method = self.parse_string_or_expr()
-        top = 10
-        top_given = False
-        allocation = ""
-        categories = []
-
-        if self.match_keyword("TOP"):
-            top = self.parse_int("TOP")
-            top_given = True
-        if self.match_keyword("ALLOCATE"):
-            allocation = self.parse_allocation()
-
-        self.expect_newline()
-        self.skip_newlines()
-
-        # Check for block with CATEGORIES
-        if self.at_keyword("CATEGORIES"):
-            self.advance()
-            while self.peek().type not in (TokenType.NEWLINE,
-                                            TokenType.EOF,
-                                            TokenType.COMMENT):
-                categories.append(self.parse_string_or_expr())
-                if self.peek().type == TokenType.COMMA:
-                    self.advance()
-            self.expect_newline()
-            self.skip_newlines()
-            if self.match_keyword("END"):
-                self.match_keyword("CONTRIBUTION")
-                self.expect_newline()
-
-        return ContributionStmt(
-            line=line, system=system, method=method, top=top,
-            categories=categories, allocation=allocation,
-            defaulted=self._defaulted(TOP=top_given, ALLOCATE=allocation))
-
-    def parse_inventory(self, line: int) -> InventoryStmt:
-        self.advance()  # consume INVENTORY
-        system = self.parse_string_or_expr()
-        self.expect_keyword("USING")
-        method = self.parse_string_or_expr()
-        max_flows = 50
-        max_given = False
-        allocation = ""
-        if self.match_keyword("MAX"):
-            max_flows = self.parse_int("MAX")
-            max_given = True
-        if self.match_keyword("ALLOCATE"):
-            allocation = self.parse_allocation()
-        self.expect_newline()
-        return InventoryStmt(line=line, system=system, method=method,
-                              max_flows=max_flows, allocation=allocation,
-                              defaulted=self._defaulted(MAX=max_given,
-                                                        ALLOCATE=allocation))
-
     def parse_montecarlo(self, line: int) -> MonteCarloStmt:
         self.advance()  # consume MONTECARLO
         system = self.parse_string_or_expr()
@@ -1812,22 +1804,6 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             with_calc = True
         self.expect_newline()
         return ValidateStmt(line=line, system=system, with_calc=with_calc)
-
-    def parse_check(self, line: int) -> CheckStmt:
-        self.advance()  # consume CHECK
-        system = self.parse_string_or_expr()
-        tier = 1
-        tier_given = False
-        against = None
-        if self.match_keyword("TIER"):
-            tier = self.parse_int("TIER")
-            tier_given = True
-        if self.match_keyword("AGAINST"):
-            against = self.parse_string_or_expr()
-        self.expect_newline()
-        return CheckStmt(line=line, system=system, tier=tier,
-                          against=against,
-                          defaulted=self._defaulted(TIER=tier_given))
 
     def parse_extract(self, line: int) -> ExtractStmt:
         self.advance()  # consume EXTRACT
@@ -2239,43 +2215,6 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             target = "FLOWS"
         self.expect_newline()
         return NavigateStmt(line=line, target=target)
-
-    def parse_tree(self, line: int) -> TreeStmt:
-        """TREE "system" USING "method" [CATEGORY "cat"] [LEVELS n] [TOP n]"""
-        self.advance()  # TREE
-        system = self.parse_string_or_expr()
-        self.expect_keyword("USING")
-        method = self.parse_string_or_expr()
-
-        category = None
-        levels = 3
-        top = 5
-        allocation = ""
-        with_quality = True
-
-        given = set()
-        while self.at_word("CATEGORY", "LEVELS", "TOP", "ALLOCATE",
-                           "NOQUALITY"):
-            kw = self.advance().upper()
-            given.add(kw)
-            if kw == "CATEGORY":
-                category = self.parse_string_or_expr()
-            elif kw == "LEVELS":
-                levels = self.parse_int("LEVELS")
-            elif kw == "TOP":
-                top = self.parse_int("TOP")
-            elif kw == "ALLOCATE":
-                allocation = self.parse_allocation()
-            else:
-                with_quality = False
-
-        self.expect_newline()
-        return TreeStmt(line=line, system=system, method=method,
-                         category=category, levels=levels, top=top,
-                         allocation=allocation, with_quality=with_quality,
-                         defaulted=self._defaulted(
-                             LEVELS="LEVELS" in given, TOP="TOP" in given,
-                             ALLOCATE=allocation))
 
     def parse_move(self, line: int) -> MoveStmt:
         """MOVE PROCESS/FLOW/SYSTEM "ref" TO "folder" """

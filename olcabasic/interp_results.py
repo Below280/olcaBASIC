@@ -10,7 +10,7 @@ from typing import Dict, Optional
 
 from .ast_nodes import CalculateStmt, CloseResultStmt, Expr, ResultQueryStmt
 from .errors import BasicError
-from .formatting import format_impacts, format_query, query_to_csv
+from .formatting import format_impacts, format_query, format_tree, query_to_csv
 
 CURRENT = ""          # the name of the current (unnamed) result
 
@@ -216,6 +216,10 @@ class ResultsInterpMixin:
             if isinstance(value, Expr):
                 value = self._eval_str(value)
             args[key] = value
+        if stmt.query == "tree" and "category" in args \
+                and not args.pop("noquality", False):
+            return self._result_tree_quality(stmt, info, args)
+        args.pop("noquality", None)
         result = self.bridge.result_query(info["handle"], stmt.query, **args)
         if "error" in result:
             raise BasicError(result["error"], stmt.line,
@@ -227,6 +231,48 @@ class ResultsInterpMixin:
         self.out.write(format_query(result))
         if stmt.save is not None:
             self._save_query(result, self._eval_str(stmt.save), stmt.line)
+
+    def _result_tree_quality(self, stmt, info: Dict, args: Dict):
+        """RESULT TREE CATEGORY: the upstream tree of the open result,
+        with the pedigree scores on each link and how much of the result
+        passes through weak or unscored data (NOQUALITY leaves them
+        out)."""
+        result = self.bridge.upstream_tree(
+            info["system"], info["method"], args["category"],
+            int(args.get("levels", 3)), int(args.get("top", 5)), None, True,
+            result_handle=info["handle"], open_result=True)
+        if "error" in result:
+            extra = result.get("available")
+            raise BasicError(result["error"] + (
+                f". Available: {', '.join(extra)}" if extra else ""),
+                stmt.line)
+        result["result"] = stmt.result_name or "(current)"
+        self._emit("upstream_tree", result)
+        self.runtime.store_results(result, "tree")
+        self.out.write(format_tree(result, True))
+        if stmt.save is not None:
+            rows = []
+
+            def walk(node, level):
+                rows.append({"level": level, "process": node.get("name"),
+                             "location": node.get("location", ""),
+                             "amount": node.get("amount"),
+                             "share_pct": node.get("share"),
+                             "pedigree": node.get("dq_entry") or ""})
+                for k in node.get("children", []):
+                    walk(k, level + 1)
+                if node.get("other"):
+                    o = node["other"]
+                    rows.append({"level": level + 1,
+                                 "process": f"({o['count']} others)",
+                                 "location": "", "amount": o["amount"],
+                                 "share_pct": o["share"], "pedigree": ""})
+
+            walk(result["root"], 0)
+            self._save_query({"columns": ["level", "process", "location",
+                                          "amount", "share_pct", "pedigree"],
+                              "rows": rows, "query": "tree"},
+                             self._eval_str(stmt.save), stmt.line)
 
     @staticmethod
     def _cut(result: Dict, top: int):

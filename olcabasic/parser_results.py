@@ -209,6 +209,8 @@ class ResultsParserMixin:
                 m["tree"] = True
             elif self.match_word("LEVELS"):
                 m["levels"] = self.parse_int("LEVELS")
+            elif self.match_word("NOQUALITY"):
+                m["noquality"] = True
             elif self.match_keyword("TOP"):
                 stmt.top = self.parse_int("TOP")
                 if stmt.top < 1:
@@ -340,11 +342,18 @@ class ResultsParserMixin:
             only("process", *sel)
             return head.lower(), args
         if head == "TREE":
-            only("category", "flow", "compartment", "costs", "levels")
+            only("category", "flow", "compartment", "costs", "levels",
+                 "noquality")
             if sum(k in m for k in ("category", "flow", "costs")) != 1:
                 raise self._result_error(
                     "RESULT TREE takes one of CATEGORY \"name\", FLOW "
                     "\"name\" or COSTS.", line)
+            if m.get("noquality") and "category" not in m:
+                raise self._result_error(
+                    "NOQUALITY goes with RESULT TREE CATEGORY: the pedigree "
+                    "scores are only on an impact tree.", line)
+            if m.get("noquality"):
+                args["noquality"] = True
             if m.get("costs"):
                 args["costs"] = True
             if "levels" in m:

@@ -29,9 +29,8 @@ WRITES = (ast.FlowStmt, ast.BridgeStmt, ast.ProcessStmt, ast.SystemStmt,
           ast.DeleteStmt, ast.LinkStmt, ast.MoveStmt, ast.EntityDeleteStmt,
           ast.EntityMoveStmt, ast.MakeEntityStmt, ast.MethodStmt,
           ast.ProjectStmt, ast.SaveResultAsStmt)
-CALCULATIONS = (ast.CalculateStmt, ast.ContributionStmt, ast.InventoryStmt,
-                ast.MonteCarloStmt, ast.RunScenariosStmt, ast.SensitivityStmt,
-                ast.TreeStmt, ast.CalculateProjectStmt)
+CALCULATIONS = (ast.CalculateStmt, ast.MonteCarloStmt, ast.RunScenariosStmt,
+                ast.SensitivityStmt, ast.CalculateProjectStmt)
 NO_CONNECTION_NEEDED = (
     ast.CommentStmt, ast.LetStmt, ast.PrintExprStmt, ast.PrintResultsStmt,
     ast.DataStmt, ast.InputStmt, ast.IfStmt, ast.ForStmt, ast.ForEachStmt,

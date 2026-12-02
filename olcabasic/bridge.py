@@ -89,12 +89,13 @@ class LCABridge:
     def upstream_tree(self, system_ref: str, method_ref: str,
                       category: str, levels: int = 3, top: int = 5,
                       allocation: str = "", with_quality: bool = True,
-                      result_handle: Optional[str] = None) -> Dict:
+                      result_handle: Optional[str] = None,
+                      open_result: bool = False) -> Dict:
         self._require_connection()
         return self.engine.upstream_tree(
             system_ref, method_ref, category, levels, top,
             allocation=allocation or None, with_quality=with_quality,
-            result_handle=result_handle)
+            result_handle=result_handle, open_result=open_result)
 
     def calculate(self, system_ref: str, method_ref: str,
                   allocation: str = "") -> Dict:

@@ -1123,31 +1123,6 @@ END EDIT''',
               "session, and the output says so.",
         statements=("CalculateStmt",)),
     Command(
-        name="CONTRIBUTION", topic="CALCULATE",
-        usage='CONTRIBUTION "system" USING "method" [TOP n]',
-        summary="Show which processes contribute most to each impact category",
-        syntax='''CONTRIBUTION "system" USING "method" [TOP n] [ALLOCATE method]
-  [CATEGORIES "category", "category"]
-END CONTRIBUTION''',
-        example='CONTRIBUTION "Concrete block" USING "EF v3.1" TOP 5',
-        notes="TOP defaults to 10. Without CATEGORIES every category is "
-              "analysed. The block form ends with END CONTRIBUTION.",
-        statements=("ContributionStmt",)),
-    Command(
-        name="TREE", topic="CALCULATE",
-        usage='TREE "system" USING "method" CATEGORY "category" [LEVELS n] [TOP n] [NOQUALITY]',
-        summary="Show the contribution tree for one category, with pedigree scores",
-        example='TREE "Concrete block" USING "EF v3.1" CATEGORY "Climate change" LEVELS 3 TOP 5',
-        notes="LEVELS defaults to 3 and TOP to 5.",
-        statements=("TreeStmt",)),
-    Command(
-        name="INVENTORY", topic="CALCULATE",
-        usage='INVENTORY "system" USING "method" [MAX n]',
-        summary="List the largest elementary flows of a product system",
-        example='INVENTORY "Concrete block" USING "EF v3.1" MAX 20',
-        notes="MAX defaults to 50.",
-        statements=("InventoryStmt",)),
-    Command(
         name="MONTECARLO", topic="CALCULATE",
         usage='MONTECARLO "system" USING "method" [RUNS n]',
         summary="Run a Monte Carlo simulation and report the spread per category",
@@ -1292,14 +1267,18 @@ RESULT CONTRIBUTION BY FLOW [CATEGORY "category" [FLOW "flow"]]''',
         statements=("ResultQueryStmt",)),
     Command(
         name="RESULT TREE", topic="RESULT",
-        usage='RESULT TREE CATEGORY "x" | FLOW "y" | COSTS [LEVELS n] [TOP n]',
-        summary="Upstream tree of a category, an elementary flow or the costs",
+        usage='RESULT TREE CATEGORY "x" [NOQUALITY] | FLOW "y" | COSTS [LEVELS n] [TOP n]',
+        summary="Upstream tree of a category (with pedigree scores), an elementary flow or the costs",
         example='RESULT TREE CATEGORY "Climate change" LEVELS 3 TOP 5\n'
                 'RESULT TREE FLOW "Carbon dioxide, fossil" IN "air"',
         notes="LEVELS defaults to 3 and TOP to 5; TOP is the number of "
-              "branches kept at each level, the rest are summed. TREE "
-              "\"system\" USING \"method\" does the same for a "
-              "category and adds the pedigree scores.",
+              "branches kept at each level, the rest are summed.\n"
+              "A CATEGORY tree shows the pedigree scores on the exchange "
+              "that links each branch to its parent, flags scores of 4 "
+              "or 5 and links with none, and ends with how much of the "
+              "result passes through weak or unscored data. NOQUALITY "
+              "leaves them out. SAVE writes level, process, location, "
+              "amount, share and pedigree.",
         statements=("ResultQueryStmt",)),
     Command(
         name="RESULT COSTS", topic="RESULT",
@@ -1501,16 +1480,6 @@ END SENSITIVITY''',
               "are refused for the rest of the session until VALIDATE "
               "passes.",
         statements=("ValidateStmt",)),
-    Command(
-        name="CHECK", topic="CHECK",
-        usage='CHECK "system" [TIER 1|2|3] [AGAINST "file"]',
-        summary="Run a tier of model checks",
-        example='CHECK "Concrete block" TIER 1',
-        notes="Tier 1 is structural (the same checks as VALIDATE) and "
-              "always ends by saying so. Tier 2 lists the model for "
-              "comparison with its source data. Tier 3 is the plausibility "
-              "check of the results, which only a person can make.",
-        statements=("CheckStmt",)),
     Command(
         name="AUDIT", topic="CHECK",
         usage='AUDIT [FOLDER] "folder"',
@@ -2355,12 +2324,6 @@ IPC_USE: Dict[str, Tuple[str, ...]] = {
     "RESULT NORMALISED": ("result/total-impacts/normalized",),
     "RESULT WEIGHTED": ("result/total-impacts/weighted",),
     "RESULT SANKEY": ("result/sankey",),
-    "CONTRIBUTION": ("result/calculate", "result/tech-flows",
-                     "result/total-impacts-of", "result/dispose"),
-    "TREE": ("result/calculate", "result/demand",
-             "result/upstream-impacts-of", "result/dispose"),
-    "INVENTORY": ("result/calculate", "result/total-flows",
-                  "result/dispose"),
     "MONTECARLO": ("result/simulate", "result/simulate/next",
                    "result/total-impacts", "result/dispose"),
     "RUN SCENARIOS": ("data/get/parameters", "result/calculate",

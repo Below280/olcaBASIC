@@ -88,7 +88,7 @@ def test_calculate_requires_using():
 
 
 @pytest.mark.parametrize("source", [
-    'CONTRIBUTION "W"', 'INVENTORY "W"', 'MONTECARLO "W"', 'TREE "W"',
+    'MONTECARLO "W"',
     'SENSITIVITY ON "W"\nEND SENSITIVITY', 'RUN SCENARIOS ON "W"',
 ])
 def test_every_analysis_requires_a_method(source):

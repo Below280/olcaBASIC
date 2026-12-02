@@ -217,41 +217,18 @@ def test_result_in_name_reads_the_named_result(session):
     assert base["result"] == "base" and now["result"] == "(current)"
 
 
-# ── the older commands reuse the current result ──────────────
+# ── RESULT TREE took over from TREE (0.5.1) ──────────────────
 
-def test_contribution_reuses_the_current_result(calc, client):
-    r = calc.run(f'CONTRIBUTION "Widget" USING "{EF}" TOP 3')
-    assert r.ok
-    assert calculations(client) == 1 and client.undisposed() == 1
-    cc = r.data[-1]["result"]["categories"][FOSSIL]
-    assert cc["total"] == pytest.approx(WIDGET_FOSSIL)
-
-
-def test_inventory_and_tree_reuse_the_current_result(calc, client):
-    assert calc.run(f'INVENTORY "Widget" USING "{EF}"').ok
-    assert calc.run(f'TREE "Widget" USING "{EF}" CATEGORY "{FOSSIL}"').ok
+def test_result_tree_reads_the_open_result(calc, client):
+    assert calc.run(f'RESULT TREE CATEGORY "{FOSSIL}"').ok
+    assert calc.run('RESULT FLOWS').ok
     assert calculations(client) == 1 and client.undisposed() == 1
 
 
-def test_contribution_calculates_when_the_current_result_is_another(
-        calc, client):
-    assert calc.run('CONTRIBUTION "Widget" USING "EF v3.0" TOP 3').ok
-    assert calc.run(f'CONTRIBUTION "Widget" USING "{EF}" ALLOCATE NONE').ok
-    assert calculations(client) == 3
-    assert client.undisposed() == 1          # only the current one
-
-
-def test_contribution_without_a_current_result_disposes_its_own(
-        session, client):
-    assert session.run(f'CONTRIBUTION "Widget" USING "{EF}"').ok
-    assert calculations(client) == 1 and client.undisposed() == 0
-
-
-def test_temporary_results_do_not_count_towards_the_limit(session, client):
-    for i in range(5):
-        session.run(CALC.strip() + f" AS r{i}")
-    assert session.run('CONTRIBUTION "Widget" USING "EF v3.0"').ok
-    assert client.undisposed() == 5
+def test_result_tree_reads_it_whatever_its_allocation(session, client):
+    assert session.run(CALC.strip() + " ALLOCATE NONE").ok
+    assert session.run(f'RESULT TREE CATEGORY "{FOSSIL}"').ok
+    assert calculations(client) == 1 and client.undisposed() == 1
 
 
 def test_montecarlo_uses_a_simulation_and_disposes_it(session, client):
@@ -580,7 +557,7 @@ def test_result_requirements_and_totality(calc, client):
 # ── RESULT TREE ──────────────────────────────────────────────
 
 def test_result_tree_of_a_category(calc):
-    r = query(calc, f'RESULT TREE CATEGORY "{FOSSIL}"')
+    r = query(calc, f'RESULT TREE CATEGORY "{FOSSIL}" NOQUALITY')
     root = r["root"]
     assert root["process"] == "Widget"
     assert root["amount"] == pytest.approx(2.725)
@@ -593,19 +570,36 @@ def test_result_tree_of_a_category(calc):
     assert [row["level"] for row in r["rows"]] == [0, 1, 2, 1, 2]
     assert r["rows"][1]["process"] == B_STEEL      # largest branch first
     assert r["rows"][2]["process"] == STEEL
-    r = query(calc, f'RESULT TREE CATEGORY "{FOSSIL}" LEVELS 1')
+    r = query(calc, f'RESULT TREE CATEGORY "{FOSSIL}" LEVELS 1 NOQUALITY')
     assert [row["level"] for row in r["rows"]] == [0, 1, 1]
 
 
 def test_result_tree_top_limits_each_level(calc):
-    r = query(calc, f'RESULT TREE CATEGORY "{FOSSIL}" TOP 1 LEVELS 2')
+    r = query(calc, f'RESULT TREE CATEGORY "{FOSSIL}" TOP 1 LEVELS 2 NOQUALITY')
     root = r["root"]
     assert [k["process"] for k in root["children"]] == [B_STEEL]
     assert root["other"]["count"] == 1
     assert root["other"]["amount"] == pytest.approx(0.625)
     assert r["rows"][-1]["process"] == "(1 others)"
-    r = query(calc, f'RESULT TREE CATEGORY "{FOSSIL}" LEVELS 0')
+    r = query(calc, f'RESULT TREE CATEGORY "{FOSSIL}" LEVELS 0 NOQUALITY')
     assert r["root"]["children"] == []
+
+
+def test_result_tree_of_a_category_shows_the_pedigree(calc, tmp_path):
+    """0.5.1: RESULT TREE CATEGORY took over from TREE, which went."""
+    out = tmp_path / "tree.csv"
+    r = calc.run(f'RESULT TREE CATEGORY "{FOSSIL}" LEVELS 2 '
+                 f'SAVE "{out.as_posix()}"')
+    assert r.ok, r.errors
+    assert "100.0%" in r.text and B_STEEL in r.text
+    assert "pedigree" in r.text.lower() or "No pedigree scores" in r.text
+    head = out.read_text().splitlines()[0]
+    assert head.startswith("level,process,location,amount,share_pct,pedigree")
+
+
+def test_noquality_is_for_a_category_tree(calc):
+    r = calc.run(f'RESULT TREE FLOW "{CO2}" NOQUALITY')
+    assert "NOQUALITY goes with RESULT TREE CATEGORY" in err(r)["message"]
 
 
 def test_result_tree_of_a_flow(calc):

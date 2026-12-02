@@ -6,7 +6,6 @@ import olca_schema as o
 from fake_client import (ELECTRICITY, PLASTIC, STEEL, WATER, FakeClient,
                          seed_ecoinvent_like)
 from olcabasic import Session
-from olcabasic.enforce import TIER_1_CAVEAT
 from test_interpreter_lca import SETUP, WIDGET, WIDGET_FOSSIL
 
 
@@ -163,10 +162,7 @@ def break_system(client, name="Widget"):
 
 @pytest.mark.parametrize("command", [
     'CALCULATE "Widget" USING "EF v3.1"',
-    'CONTRIBUTION "Widget" USING "EF v3.1"',
     'MONTECARLO "Widget" USING "EF v3.1" RUNS 3',
-    'INVENTORY "Widget" USING "EF v3.1"',
-    'TREE "Widget" USING "EF v3.1" CATEGORY "Climate change"',
     'SCENARIO "S"\n  PARAMETER elec = 1\nEND SCENARIO\nRUN SCENARIOS ON "Widget" USING "EF v3.1"',
     'SENSITIVITY ON "Widget" USING "EF v3.1" BY 10%\n  VARY elec\nEND SENSITIVITY',
 ])
@@ -266,10 +262,7 @@ def test_exact_method_name_and_uuid_work(session, client):
 
 
 @pytest.mark.parametrize("command", [
-    'CONTRIBUTION "Widget" USING "EF"',
-    'INVENTORY "Widget" USING "EF"',
     'MONTECARLO "Widget" USING "EF" RUNS 2',
-    'TREE "Widget" USING "EF" CATEGORY "Climate change"',
     'SENSITIVITY ON "Widget" USING "EF" BY 5%\n  VARY elec\nEND SENSITIVITY',
     'SCENARIO "S"\n  PARAMETER elec = 1\nEND SCENARIO\nRUN SCENARIOS ON "Widget" USING "EF"',
 ])
@@ -287,38 +280,27 @@ def test_engine_method_lookup_is_unchanged(engine):
     assert "error" in strict and "IPCC 2021" in strict["candidates"]
 
 
-# ── CHECK ────────────────────────────────────────────────────
+# ── CHECK went in 0.5.1: VALIDATE ends with the tier 3 line ──
 
-def test_check_tier_1_ends_with_the_fixed_caveat(session):
+def test_validate_ends_with_the_plausibility_line(session):
     session.run(WIDGET)
-    r = session.run('CHECK "Widget" TIER 1')
+    r = session.run('VALIDATE "Widget"')
     assert r.ok
-    assert r.text.endswith(TIER_1_CAVEAT.format(system="Widget"))
-    assert "structure only" in r.text and "TIER 2" in r.text and "TIER 3" in r.text
+    assert r.text.rstrip().endswith(
+        "The model is structurally sound; whether its results are "
+        "plausible is for a person to judge.")
 
 
-def test_check_without_tier_is_tier_1_and_says_so(session):
-    session.run(WIDGET)
-    r = session.run('CHECK "Widget"')
-    assert r.text.endswith(TIER_1_CAVEAT.format(system="Widget"))
-    assert any("TIER 1" in w["message"] for w in r.warnings)
-
-
-def test_check_tier_1_counts_as_a_validation(session, client):
-    session.run(WIDGET)
-    break_system(client)
-    session.run('CHECK "Widget" TIER 1')
-    assert not session.run('CALCULATE "Widget" USING "EF v3.1"').ok
-
-
-def test_check_tier_2_and_3(session):
-    session.run(WIDGET)
-    r2 = session.run('CHECK "Widget" TIER 2 AGAINST "lci.xlsx"')
-    assert r2.ok and 'against "lci.xlsx"' in r2.text
-    assert r2.data[-1]["call"] == "extract_model"
-    r3 = session.run('CHECK "Widget" TIER 3')
-    assert r3.ok and "plausible" in r3.text
-    assert "no tier 4" in err(session.run('CHECK "Widget" TIER 4'))["message"].lower()
+@pytest.mark.parametrize("old, instead", [
+    ('CHECK "Widget" TIER 1', 'Type: VALIDATE "Widget"'),
+    ('CHECK "Widget"', 'Type: VALIDATE "Widget"'),
+    ('CHECK "Widget" TIER 2 AGAINST "lci.xlsx"', 'Type: EXTRACT FOLDER'),
+    ('CHECK "Widget" TIER 3', "for a person to judge"),
+])
+def test_check_was_removed(session, old, instead):
+    e = err(session.run(old))
+    assert "CHECK was removed in 0.5.1" in e["message"]
+    assert instead in e["hint"]
 
 
 # ── defaults are stated once ─────────────────────────────────
@@ -330,14 +312,11 @@ def defaults(result):
 
 def test_defaults_are_stated(session):
     r = session.run(WIDGET + '''CALCULATE "Widget" USING "EF v3.1"
-CONTRIBUTION "Widget" USING "EF v3.1"
-MONTECARLO "Widget" USING "EF v3.1"
-INVENTORY "Widget" USING "EF v3.1"
-TREE "Widget" USING "EF v3.1" CATEGORY "Climate change"''')
+MONTECARLO "Widget" USING "EF v3.1"''')
     assert r.ok, r.errors
     text = " | ".join(defaults(r))
     for needle in ("LINKING PREFER_DEFAULTS", "TARGET 1", "ALLOCATE AS_DEFINED",
-                   "TOP 10", "RUNS 1000", "MAX 50", "LEVELS 3"):
+                   "RUNS 1000"):
         assert needle in text, needle
 
 
@@ -356,7 +335,7 @@ def test_no_default_note_when_the_argument_is_given(session):
     session.run(WIDGET)
     session.reset()
     session.run("PARAMETER elec = 2.5")
-    r = session.run('CONTRIBUTION "Widget" USING "EF v3.1" TOP 3 ALLOCATE AS_DEFINED\n'
+    r = session.run('CALCULATE "Widget" USING "EF v3.1" ALLOCATE AS_DEFINED\n'
                     'MONTECARLO "Widget" USING "EF v3.1" RUNS 4 ALLOCATE NONE')
     assert r.ok and defaults(r) == []
 
