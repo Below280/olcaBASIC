@@ -66,6 +66,15 @@ def test_top_must_be_a_whole_number(s):
     assert not r.ok and "TOP takes a whole number" in r.errors[0]["message"]
 
 
+def test_find_of_any_type_takes_top_and_save(s, tmp_path):
+    out = tmp_path / "dq.csv"
+    r = s.run(f'FIND DQ SYSTEM "" TOP 1 SAVE "{out.as_posix()}"')
+    assert r.ok, r.errors
+    rows = _csv(out)
+    assert rows[0] == ["#", "name", "folder", "id"] and len(rows) == 2
+    assert s.interpreter.runtime.last_list["kind"] == "DQ SYSTEM"
+
+
 def test_find_saves_its_list(s, tmp_path):
     out = tmp_path / "methods.csv"
     r = s.run(f'FIND METHOD "EF" TOP 2 SAVE "{out.as_posix()}"')
@@ -106,10 +115,11 @@ def test_a_global_parameter_with_a_formula_is_found_too(s, tmp_path):
     assert "global" in row and "(1 / parts_per_year)" in row
 
 
-def test_show_global_params_saves(s, tmp_path):
+def test_find_parameter_numbers_and_saves(s, tmp_path):
     out = tmp_path / "g.csv"
     r = s.run(PART + "UPDATE PARAMETER parts_per_year = 10000\n"
-              f'SHOW GLOBAL PARAMS SAVE "{out.as_posix()}"')
+              f'FIND PARAMETER "" TOP 5 SAVE "{out.as_posix()}"')
+    assert s.interpreter.runtime.last_list["kind"] == "PARAMETER"
     assert r.ok, r.errors
     assert ["parts_per_year", "10000", "global", ""] in _csv(out)
 

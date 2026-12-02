@@ -676,7 +676,7 @@ def test_if_takes_three_values(s):
     refused(s.run("PRINT IF(1 = 1; 2)"), "IF( takes 3 values")
 
 
-def test_show_global_params_finds_globals_behind_many_process_params(
+def test_find_parameter_finds_globals_behind_many_process_params(
         s, client):
     """On a large database openLCA lists process parameters among the
     parameter descriptors first; a cap taken before picking out the
@@ -688,7 +688,7 @@ def test_show_global_params_finds_globals_behind_many_process_params(
     client.put(o.Parameter(id="zz-global", name="factory_lifetime",
                            value=20.0,
                            parameter_scope=o.ParameterScope.GLOBAL_SCOPE))
-    r = s.run("SHOW GLOBAL PARAMS")
+    r = s.run('FIND PARAMETER ""')
     assert r.ok and "factory_lifetime" in r.text
     assert "composite_p1" not in r.text
 

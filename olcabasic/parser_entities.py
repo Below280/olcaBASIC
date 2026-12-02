@@ -168,6 +168,9 @@ class EntitiesParserMixin:
             stmt.term = self.parse_string_or_expr()
         if self.match_keyword("IN"):
             stmt.folder = self.parse_string_or_expr()
+        if self.match_keyword("TOP"):
+            stmt.top = self.parse_expr()
+        stmt.save_to = self._save_clause()
         self.expect_newline()
         return stmt
 

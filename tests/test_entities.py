@@ -95,6 +95,9 @@ def test_there_are_eighteen_types():
 def test_find_works_for_every_type(session, word):
     said = {"UNITS": "UNIT GROUP", "PROPERTY": "FLOW PROPERTY"}.get(word, word)
     r = ok(session, f"FIND {said}")
+    if word == "PARAMETER":       # with values and formulas
+        assert r.data[-1]["call"] == "get_global_parameters"
+        return
     assert r.data[-1]["call"] == "find_entities"
     assert r.data[-1]["result"]["type"] == word
 

@@ -14,7 +14,7 @@ from .ast_nodes import StringLiteral
 from .errors import BasicError
 from .formatting import (
     format_dq_systems,
-    format_entities, format_entity, format_project_results,
+    format_entities, format_entity, format_project_results, format_table,
 )
 
 FOREIGN_BACKUP = (
@@ -71,11 +71,50 @@ class EntitiesInterpMixin:
         self._refuse_flow_map(stmt)
         term = self._text(stmt.term) or ""
         folder = self._text(stmt.folder)
-        result = self.bridge.find_entities(stmt.entity_type, term, folder)
+        top = self._top(stmt.top, stmt.line)
+        if stmt.entity_type == "PARAMETER" and folder is None:
+            return self._find_parameters(term, top, stmt)
+        result = self.bridge.find_entities(stmt.entity_type, term, folder,
+                                           top or 200)
         self._emit("find_entities", result)
         if "error" in result:
             self._engine_fail(result, stmt.line)
-        self.out.write(format_entities(result))
+        rows = result.get("entities") or []
+        self._keep_list(stmt.entity_type, rows, stmt.line)
+        self.out.write(format_entities(result, numbered=True))
+        if stmt.save_to is not None:
+            extra = next((k for k in ("location", "unit")
+                          if rows and k in rows[0]), None)
+            keys = ["name"] + ([extra] if extra else []) + ["folder", "id"]
+            self._save_table(stmt.save_to, ["#"] + keys,
+                             [[n] + [str(r.get(k, "") or "") for k in keys]
+                              for n, r in enumerate(rows, 1)], stmt.line)
+
+    def _find_parameters(self, term: str, top: int, stmt):
+        """FIND PARAMETER: the global parameters, with their values and
+        formulas, numbered."""
+        result = self.bridge.get_global_parameters(term, top or 100000)
+        self._emit("get_global_parameters", result)
+        if "error" in result:
+            self._engine_fail(result, stmt.line)
+        params = result.get("parameters", [])
+        self._keep_list("PARAMETER", params, stmt.line)
+        if not params:
+            self.out.write(f"  No global parameter matches '{term}'."
+                           if term else "  This database has no global "
+                                        "parameters.")
+        else:
+            rows = [[str(n), q["name"],
+                     format(float(q["value"]), ".10g")
+                     if isinstance(q.get("value"), (int, float)) else "",
+                     q.get("formula") or ""]
+                    for n, q in enumerate(params, 1)]
+            total = result.get("total_matches", len(params))
+            self.out.write(f"  {len(params)} global parameters"
+                           + (f" (of {total})" if total > len(params) else ""))
+            self.out.write(format_table(["#", "Name", "Value", "Formula"],
+                                        rows, max_widths=[5, 45, 14, 60]))
+        self._save_globals(stmt.save_to, result, stmt.line)
 
     # ── SHOW ─────────────────────────────────────────────────
 

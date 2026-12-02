@@ -549,7 +549,7 @@ class ShowStmt(Statement):
     entity_type: str = ""   # PROCESS, FLOW, PARAMETER
     ref: Expr = None
     sub_command: str = ""   # INPUTS, OUTPUTS, LOCATION, DESCRIPTION, UNITS, VALUE, or empty (all)
-    filter: Expr = None     # text filter (SHOW SYSTEM ... LINKS "text", SHOW GLOBAL PARAMS "text")
+    filter: Expr = None     # text filter (SHOW SYSTEM ... LINKS "text" or PARAMS "text")
     limit: int = 0          # SHOW FLOW ... USAGE LIMIT n
     from_csv: Expr = None   # PARAMS FROM "names.csv": the names to look up
     save_to: Expr = None    # PARAMS ... SAVE "values.csv"
@@ -734,6 +734,8 @@ class EntityFindStmt(Statement):
     entity_type: str = ""
     term: Expr = None
     folder: Expr = None
+    top: Expr = None       # TOP n
+    save_to: Expr = None   # SAVE "file.csv"
 
 
 @dataclass

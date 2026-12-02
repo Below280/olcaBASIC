@@ -249,18 +249,6 @@ COMMANDS: List[Command] = [
               "can go at the end of the line or on the line after it.",
         statements=("ShowStmt",)),
     Command(
-        name="SHOW GLOBAL PARAMS", topic="EXPLORE",
-        usage='SHOW GLOBAL PARAMS ["text"] [SAVE "file.csv"]',
-        summary="List global parameters, optionally those whose name contains a text",
-        example='SHOW GLOBAL PARAMS "cement"',
-        statements=("ShowStmt",)),
-    Command(
-        name="SHOW PARAMETER", topic="EXPLORE",
-        usage='SHOW PARAMETER "name" [VALUE|DESCRIPTION]',
-        summary="Show a global parameter",
-        example='SHOW PARAMETER "cement_mass"',
-        statements=("ShowStmt",)),
-    Command(
         name="DATABASE INFO", aliases=("DATABASE",),
         topic="EXPLORE",
         usage="DATABASE INFO",
@@ -697,7 +685,7 @@ END EDIT''',
     # ── ENTITIES ─────────────────────────────────────────────
     Command(
         name="FIND <TYPE>", topic="ENTITIES",
-        usage='FIND <type> ["text"] [IN "folder"]',
+        usage='FIND <type> ["text"] [IN "folder"] [TOP n] [SAVE "file.csv"]',
         summary="List entities of any type, by part of a name",
         example='FIND ACTOR "Example"\nFIND CURRENCY\nFIND LOCATION "United" '
                 'IN "Countries"\nFIND DQ SYSTEM',
@@ -707,8 +695,13 @@ END EDIT''',
               "SOCIAL INDICATOR, PROJECT, RESULT (stored result) and EPD. "
               "FIND PROCESS, FIND FLOW, FIND SYSTEM, FIND METHOD and FIND "
               "UNIT have their own entries. Without text every entity of "
-              "the type is listed. FLOW PROPERTY, UNIT GROUP, IMPACT "
-              "CATEGORY and STORED RESULT are accepted as longer forms.\n"
+              "the type is listed. IMPACT CATEGORY and STORED RESULT are "
+              "accepted as longer forms.\n"
+              "Lines are numbered, so INPUT ... FROM LIST can pick one. TOP "
+              "n gives the first n, and SAVE \"file.csv\" writes the list. "
+              "FIND PARAMETER lists the global parameters with their values "
+              "and formulas (and SAVE writes name, value, scope and "
+              "formula).\n"
               "Flow maps are the one type openLCA's IPC server cannot "
               "reach: FIND FLOW MAP says so.",
         statements=("EntityFindStmt",)),
@@ -733,6 +726,9 @@ END EDIT''',
               "asked directly. SHOW PROCESS ... USAGE and SHOW SYSTEM ... "
               "USAGE need that method; openLCA 2.7.0 does not have it. "
               "SHOW FLOW ... USAGE has its own entry.\n"
+              "SHOW PARAMETER \"name\" gives a global parameter as name = "
+              "value, or its formula; SHOW PARAMETER \"name\" DESCRIPTION "
+              "its description.\n"
               "SHOW DQ SYSTEM \"name\" lists the system's indicators "
               "numbered in position order: PEDIGREE (...) takes one score "
               "per indicator, in that order. FIND DQ SYSTEM \"\" lists the "
@@ -2227,8 +2223,6 @@ IPC_USE: Dict[str, Tuple[str, ...]] = {
     "SHOW PROCESS": _READ + ("data/get/descriptor",),
     "SHOW FLOW": _READ + ("data/get/providers",),
     "SHOW SYSTEM": _READ + ("data/get/parameters",),
-    "SHOW GLOBAL PARAMS": ("data/get/all",),
-    "SHOW PARAMETER": ("data/get/all",),
     "DATABASE INFO": ("data/get/descriptors",),
     "MAKE PROCESS": _READ + ("data/put", "data/get/providers"),
     "MAKE FLOW": _READ + ("data/put",),

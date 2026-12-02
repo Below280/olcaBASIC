@@ -1027,7 +1027,7 @@ def format_system_fields(fields: Dict, part: str = "") -> str:
 
 # ── Every entity type ────────────────────────────────────
 
-def format_entities(result: Dict) -> str:
+def format_entities(result: Dict, numbered: bool = False) -> str:
     """FIND <type>: a table of names, folders and UUIDs."""
     rows = result.get("entities") or []
     label = result.get("label", "entity")
@@ -1041,6 +1041,8 @@ def format_entities(result: Dict) -> str:
     table = [[r["name"]] + ([r.get(extra, "")] if extra else [])
              + [r.get("folder", ""), r["id"]] for r in rows]
     widths = [50] + ([12] if extra else []) + [40, 36]
+    if numbered:
+        headers, table, widths = _number_rows(headers, table, widths)
     lines = [format_table(headers, table, max_widths=widths)]
     if result.get("total", 0) > len(rows):
         lines.append(f"\n  Showing {len(rows)} of {result['total']}: add "

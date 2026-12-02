@@ -805,8 +805,6 @@ SET FLOW FOLDER "path"
 | `SHOW PROCESS` | olcaBASIC | Show a process: exchanges, parameters, data quality, and its other fields |
 | `SHOW FLOW` | olcaBASIC | Show a flow: type, folder, units, or where it is used |
 | `SHOW SYSTEM` | olcaBASIC | Show a product system, its parameters, links, parameter sets or groups |
-| `SHOW GLOBAL PARAMS` | olcaBASIC | List global parameters, optionally those whose name contains a text |
-| `SHOW PARAMETER` | olcaBASIC | Show a global parameter |
 | `DATABASE INFO` / `DATABASE` | olcaBASIC | Count what is in the database and name its family |
 | `DATABASE FAMILY` | olcaBASIC | Say which flow property names the database uses |
 
@@ -821,8 +819,6 @@ SHOW PROCESS "name" [INPUTS|OUTPUTS|PARAMS|QUALITY|LOCATION|DESCRIPTION|
                      FIELDS|DOCUMENT|ALLOCATION|SOCIAL]
 SHOW FLOW "name" [UNITS|DESCRIPTION|FIELDS|USAGE [LIMIT n]]
 SHOW SYSTEM "name" [PARAMS ["text"] [FROM "names.csv"] [SAVE "values.csv"] | LINKS ["text"] | SETS | GROUPS]
-SHOW GLOBAL PARAMS ["text"] [SAVE "file.csv"]
-SHOW PARAMETER "name" [VALUE|DESCRIPTION]
 DATABASE INFO
 DATABASE FAMILY "ecoinvent"|"flcac"
 ```
@@ -989,7 +985,7 @@ PARAMETERISE PROCESS "name" [LOCATION "code"] [ALL] CONFIRM
 | `EDIT METHOD` | olcaBASIC | Change the categories, factors and NW sets of an impact method |
 
 ```basic
-FIND <type> ["text"] [IN "folder"]
+FIND <type> ["text"] [IN "folder"] [TOP n] [SAVE "file.csv"]
 SHOW <type> "name or uuid" [JSON | USAGE]
 MAKE ACTOR "name" [FOLDER "path"]
     ADDRESS "text"

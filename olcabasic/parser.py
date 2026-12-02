@@ -2093,21 +2093,17 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
 
     def parse_show(self, line: int) -> ShowStmt:
         """SHOW PROCESS|FLOW|SYSTEM|PARAMETER "name" [sub-command]
-        SHOW GLOBAL PARAMS ["text"]"""
+        (SHOW GLOBAL PARAMS was removed in 0.5.1: FIND PARAMETER)"""
         self.advance()  # SHOW
         entity_type = ""
         if self.at_word("GLOBAL") and self.peek_at(1).upper() == "PARAMS":
-            self.advance()
-            self.advance()
-            flt = None
-            if self.peek().type not in (TokenType.NEWLINE, TokenType.EOF,
-                                        TokenType.COMMENT) \
-                    and not self.at_keyword("SAVE"):
-                flt = self.parse_string_or_expr()
-            save_to = self._save_clause()
-            self.expect_newline()
-            return ShowStmt(line=line, entity_type="GLOBAL_PARAMS",
-                            ref=flt, filter=flt, save_to=save_to)
+            text = (f'"{self.peek_at(2).value}"'
+                    if self.peek_at(2).type == TokenType.STRING else '""')
+            raise ParseError(
+                "SHOW GLOBAL PARAMS was removed in 0.5.1.", line,
+                hint=f"Type: FIND PARAMETER {text} (it takes TOP n and "
+                     f"SAVE \"file.csv\" too). FIND searches, SHOW gives "
+                     f"the detail of one thing.")
         etype, _n = self.peek_entity_type()
         if etype is not None and etype not in ("PROCESS", "FLOW", "SYSTEM",
                                                "PARAMETER"):

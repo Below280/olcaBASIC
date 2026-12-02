@@ -533,12 +533,15 @@ def test_show_system_forms(session):
     assert "Product system not found" in err(session.run('SHOW SYSTEM "zz"'))["message"]
 
 
-def test_show_global_params(session):
+def test_find_parameter_lists_the_globals(session):
     session.run("UPDATE PARAMETER alpha_rate = 1\nUPDATE PARAMETER beta_rate = 2")
-    r = session.run("SHOW GLOBAL PARAMS")
+    r = session.run('FIND PARAMETER ""')
     assert "alpha_rate" in r.text and "beta_rate" in r.text
-    only = session.run('SHOW GLOBAL PARAMS "alpha"').data[0]["result"]
+    only = session.run('FIND PARAMETER "alpha"').data[0]["result"]
     assert [p["name"] for p in only["parameters"]] == ["alpha_rate"]
+    e = session.run('SHOW GLOBAL PARAMS "alpha"').errors[0]
+    assert "removed in 0.5.1" in e["message"]
+    assert 'FIND PARAMETER "alpha"' in e["hint"]
 
 
 def test_show_process_quality(session):
