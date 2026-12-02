@@ -261,3 +261,24 @@ def test_below(s):
     r = s.run("Below")
     assert r.ok and r.text == "  280"
     assert s.run("below = 3\nPRINT below").text == "  3"
+
+
+# ── the spec's checks: a copy calculates, a rename keeps links ─────
+
+def test_a_copied_process_builds_and_calculates_the_same(s, c):
+    assert s.run(WIDGET + 'MAKE SYSTEM "Widget"').ok
+    a = s.run('CALCULATE "Widget" USING "EF v3.1"\nRESULT IMPACTS')
+    assert a.ok, a.errors
+    r = s.run('COPY PROCESS "Widget" AS "Widget B"\nMAKE SYSTEM "Widget B"\n'
+              'CALCULATE "Widget B" USING "EF v3.1"\nRESULT IMPACTS')
+    assert r.ok, r.errors
+    assert r.data[-1]["result"]["rows"] == a.data[-1]["result"]["rows"]
+
+
+def test_a_renamed_process_keeps_its_system(s, c):
+    assert s.run(WIDGET + 'MAKE SYSTEM "Widget"').ok
+    before = s.run('CALCULATE "Widget" USING "EF v3.1"\nRESULT IMPACTS')
+    r = s.run('RENAME PROCESS "Widget" AS "Widget v2"\nVALIDATE "Widget"\n'
+              'CALCULATE "Widget" USING "EF v3.1"\nRESULT IMPACTS')
+    assert r.ok, r.errors
+    assert r.data[-1]["result"]["rows"] == before.data[-1]["result"]["rows"]

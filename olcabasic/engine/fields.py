@@ -681,8 +681,8 @@ class FieldsMixin:
                 raise _Refused(
                     "PROCESS PEDIGREE needs a data quality system for the "
                     "process.", fields.get("process_pedigree_where"),
-                    hint="Add PROCESS SCHEMA \"name\" to the block (PRINT "
-                         "DQ SYSTEMS lists the names).")
+                    hint="Add PROCESS SCHEMA \"name\" to the block (FIND "
+                         "DQ SYSTEM \"\" lists the names).")
             if schema is not None:
                 names = self._dq_indicator_names(schema)
                 scores = [s for s in entry.strip("()").split(";") if s]

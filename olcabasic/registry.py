@@ -947,7 +947,8 @@ END DQ SYSTEM''',
               "type. Only the lines given change; the rest stays. UNIT "
               "lines (unit groups) and INDICATOR and SCORE lines (data "
               "quality systems) replace the whole list. To move an "
-              "entity use MOVE; to rename one, make a new one.",
+              "entity use MOVE, to rename one RENAME (it keeps the UUID, so "
+              "links to it hold), and to start a variant COPY.",
         statements=("MakeEntityStmt",)),
     Command(
         name="MAKE METHOD", topic="ENTITIES",
