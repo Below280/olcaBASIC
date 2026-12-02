@@ -68,8 +68,8 @@ The aliases that stay: `CAT`/`LS`, `DIR`/`CD`, `PARAM`, `QUIT`, `LET` (optional)
 ## New: `COPY`, `RENAME` and `IMPORT`
 
 - **`COPY <type> "x" AS "y" [FOLDER "path"]`** writes a copy with a new UUID, in the `FOLDER` on the line, else the build folder, else beside the original. A copy of background data always goes in your own folder. A copied impact method brings copies of its categories and is tagged olcaBASIC, so `EDIT METHOD` changes the copy and leaves the licensed method alone; a copied process says that two processes now make its product.
-- **`RENAME <type> "x" AS "y"`** keeps the UUID, so whatever links to it still finds it. Refused on background data (the error suggests `COPY`), on a name that is taken, and on a global parameter that formulas use.
-- **`IMPORT "file.json"` or `IMPORT "file.zip"`** reads openLCA JSON-LD and writes each object with its UUID and folder, what others point at first. Objects already in the database and the same are left alone. If any differ, nothing is written and the error names them; `IMPORT ... CONFIRM` writes over them. Background data in the database is never written over.
+- **`RENAME <type> "x" AS "y"`** keeps the UUID, so whatever links to it still finds it. Renaming a global parameter changes every formula and parameter redefinition that names it, as openLCA does, and says where (a process or category with a parameter of its own of that name is left alone). Refused on background data (the error suggests `COPY`), on a name that is taken, and on a global parameter that background data uses.
+- **`IMPORT "file.json"` or `IMPORT "file.zip"`** reads openLCA JSON-LD and writes each object with its UUID and folder, what others point at first. As in openLCA's import, the database wins where an object is there already (a NOTE names those that differ from the file), and `IMPORT ... OVERWRITE` makes the file win. Background data in the database is never written over.
 
 `HELP COPY`, `HELP RENAME` and `HELP IMPORT`, the README's "Copying, renaming and importing", and the notes of `MAKE METHOD` and `EDIT METHOD` cover them.
 

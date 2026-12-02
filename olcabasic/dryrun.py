@@ -36,7 +36,7 @@ NO_CONNECTION_NEEDED = (
     ast.CommentStmt, ast.LetStmt, ast.PrintExprStmt, ast.PrintResultsStmt,
     ast.DataStmt, ast.InputStmt, ast.IfStmt, ast.ForStmt, ast.ForEachStmt,
     ast.WhileStmt, ast.SubDef, ast.SubCall, ast.FunctionDef, ast.RunFileStmt,
-    ast.IncludeStmt, ast.ScenarioStmt, ast.SaveResultsStmt,
+    ast.IncludeStmt, ast.ScenarioStmt, ast.SaveResultsStmt, ast.BelowStmt,
     ast.SetFolderStmt, ast.NavigateStmt, ast.PwdStmt,
     ast.UpStmt, ast.BackStmt, ast.CdirStmt, ast.MkdirStmt, ast.HelpStmt,
     ast.ClearStmt, ast.ConfirmDeleteStmt, ast.ExitStmt, ast.SaveProgramStmt,

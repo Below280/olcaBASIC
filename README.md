@@ -419,20 +419,22 @@ END EDIT
 
 A copied method brings copies of its categories with it, so editing the
 copy leaves the licensed method alone. `RENAME` keeps the UUID, so
-everything that links to the entity still finds it; it is refused on
-background data:
+everything that links to the entity still finds it, and renaming a global
+parameter changes the formulas that name it, as openLCA does. It is
+refused on background data:
 
 ```basic
 RENAME PROCESS "Concrete block" AS "Concrete block, C30/37"
 ```
 
-`IMPORT` reads openLCA JSON-LD, as `EXPORT` and openLCA write it. Objects
-already in the database and unchanged are left alone; if any differ,
-nothing is written until you add `CONFIRM`:
+`IMPORT` reads openLCA JSON-LD, as `EXPORT` and openLCA write it. Where
+an object is in the database already, the database wins and a note names
+those that differ; `OVERWRITE` makes the file win, as openLCA's import
+does with "overwrite all existing data sets":
 
 ```basic
 IMPORT "Concrete block.zip"
-IMPORT "Concrete block.zip" CONFIRM
+IMPORT "Concrete block.zip" OVERWRITE
 ```
 
 ### Flow properties
@@ -962,7 +964,7 @@ LINK PROCESS "source" TO PROCESS "target" WITH amount, unit
 MOVE <type> "name" TO "folder"
 COPY <type> "name" AS "new name" [FOLDER "folder"]
 RENAME <type> "name" AS "new name"
-IMPORT "file.json" | "file.zip" [CONFIRM]
+IMPORT "file.json" | "file.zip" [OVERWRITE]
 DELETE <type> "name or uuid" [CONFIRM]
 CONFIRM DELETE ON|OFF
 ```

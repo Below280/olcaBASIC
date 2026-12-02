@@ -4,7 +4,7 @@ COPY, RENAME and IMPORT (0.5.1).
 COPY <type> "x" AS "y" writes a new entity with a new UUID; a copy of
 background data goes in the build folder. RENAME keeps the UUID and is
 refused on background data. IMPORT reads openLCA JSON-LD and does not
-write over anything that differs without CONFIRM.
+write over anything that differs without OVERWRITE.
 """
 
 import json
@@ -44,16 +44,17 @@ def named(c, cls, name):
 
 def test_the_forms_parse():
     a, b, i = parse('COPY UNIT GROUP "Units of mass" AS "Mass 2" FOLDER '
-                    '"00: X"\nRENAME FLOW "a" AS "b"\nIMPORT "m.zip" CONFIRM')
+                    '"00: X"\nRENAME FLOW "a" AS "b"\nIMPORT "m.zip" OVERWRITE')
     assert (a.entity_type, a.folder.value) == ("UNITS", "00: X")
     assert b.entity_type == "FLOW" and b.new_name.value == "b"
-    assert i.filename.value == "m.zip" and i.confirm
+    assert i.filename.value == "m.zip" and i.overwrite
 
 
 @pytest.mark.parametrize("code, words", [
     ('COPY PROCESS "a"', "COPY needs AS"),
     ('RENAME PROCESS "a" "b"', "RENAME needs AS"),
     ('COPY UNITS "a" AS "b"', "renamed UNIT GROUP"),
+    ('IMPORT "m.zip" CONFIRM', "takes OVERWRITE"),
 ])
 def test_parse_errors(code, words):
     with pytest.raises(ParseError, match=words):
@@ -157,14 +158,30 @@ def test_rename_refuses_a_name_that_is_taken(s, c):
     assert not r.ok and "exists already" in r.errors[0]["message"]
 
 
-def test_a_global_parameter_used_in_a_formula_is_not_renamed(s, c):
+def test_renaming_a_global_parameter_renames_it_in_formulas(s, c):
     assert s.run(SETUP + BRIDGES + f'''PARAMETER steel_kg = 2
+PARAMETER double_steel = steel_kg * 2
 MAKE PROCESS "P"
   OUTPUT MAKE FLOW "P", 1, kg, PRODUCT
+  INPUT USE PROCESS "{B_STEEL}", STEEL_KG + double_steel, kg
+END PROCESS
+MAKE PROCESS "Q"
+  PARAMETER steel_kg = 5
+  OUTPUT MAKE FLOW "Q", 1, kg, PRODUCT
   INPUT USE PROCESS "{B_STEEL}", steel_kg, kg
 END PROCESS''').ok
     r = s.run('RENAME PARAMETER "steel_kg" AS "steel_mass"')
-    assert not r.ok and "formulas name it" in r.errors[0]["message"]
+    assert r.ok, r.errors
+    p, = named(c, o.Process, "P")
+    assert [x.amount_formula for x in p.exchanges
+            if "steel" in (x.amount_formula or "")] == ["(steel_mass + double_steel)"]
+    g, = named(c, o.Parameter, "double_steel")
+    assert g.formula == "(steel_mass * 2)"
+    # Q has a steel_kg of its own: its formula means that one
+    q, = named(c, o.Process, "Q")
+    assert any(x.amount_formula == "steel_kg" for x in q.exchanges)
+    assert "The formulas that name it were changed to match, in 2" in r.text
+    assert named(c, o.Parameter, "steel_mass")
 
 
 # ── IMPORT ───────────────────────────────────────────────────
@@ -182,23 +199,23 @@ def test_import_a_json_file(s, c, tmp_path):
     assert r.ok, r.errors
     assert named(c, o.Actor, "Importer Ltd")
     assert "1 actor" in r.text
-    # the same again changes nothing and needs no CONFIRM
+    # the same again changes nothing
     r = s.run(f'IMPORT "{path.as_posix()}"')
     assert r.ok, r.errors
     assert "1 already in the database and unchanged" in r.text
 
 
-def test_import_does_not_write_over_without_confirm(s, c, tmp_path):
+def test_the_database_wins_unless_overwrite(s, c, tmp_path):
     path = tmp_path / "actor.json"
     path.write_text(json.dumps(_actor()))
     assert s.run(f'IMPORT "{path.as_posix()}"').ok
     path.write_text(json.dumps(_actor("Importer plc")))
     r = s.run(f'IMPORT "{path.as_posix()}"')
-    assert not r.ok
-    assert "would write over 1 object" in r.errors[0]["message"]
-    assert "CONFIRM" in r.errors[0]["hint"]
+    assert r.ok, r.errors
+    assert "1 differ from what is in the database" in r.text
+    assert "OVERWRITE" in r.text
     assert named(c, o.Actor, "Importer Ltd")
-    r = s.run(f'IMPORT "{path.as_posix()}" CONFIRM')
+    r = s.run(f'IMPORT "{path.as_posix()}" OVERWRITE')
     assert r.ok, r.errors
     assert named(c, o.Actor, "Importer plc")
 
@@ -225,7 +242,7 @@ def test_import_never_writes_over_background_data(s, c, tmp_path):
     d["description"] = "changed"
     path = tmp_path / "steel.json"
     path.write_text(json.dumps(d))
-    r = s.run(f'IMPORT "{path.as_posix()}" CONFIRM')
+    r = s.run(f'IMPORT "{path.as_posix()}" OVERWRITE')
     assert r.ok, r.errors
     assert "does not change background data" in r.text
     assert named(c, o.Process, STEEL)[0].description != "changed"
@@ -238,3 +255,9 @@ def test_import_never_writes_over_background_data(s, c, tmp_path):
 def test_import_refusals(s, tmp_path, name, words):
     r = s.run(f'IMPORT "{(tmp_path / name).as_posix()}"')
     assert not r.ok and words in r.errors[0]["message"]
+
+
+def test_below(s):
+    r = s.run("Below")
+    assert r.ok and r.text == "  280"
+    assert s.run("below = 3\nPRINT below").text == "  3"

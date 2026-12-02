@@ -367,6 +367,14 @@ class EntitiesInterpMixin:
         self.out.write(f"  Renamed {result['label']} '{result['from']}' to "
                        f"'{result['name']}' (same UUID, so whatever links "
                        f"to it is unchanged)")
+        users = result.get("formulas_in") or []
+        if users:
+            shown = ", ".join(users[:5]) + (
+                f" and {len(users) - 5} more" if len(users) > 5 else "")
+            self.out.write(f"  The formulas that name it were changed to "
+                           f"match, in {len(users)} "
+                           f"entit{'ies' if len(users) != 1 else 'y'}: "
+                           f"{shown}")
         if stmt.entity_type == "PROCESS" and result.get("product"):
             self.out.write(f"  Its product keeps its name, "
                            f"'{result['product']}': RENAME FLOW changes it.")
@@ -397,19 +405,9 @@ class EntitiesInterpMixin:
         background = [p for p in differ if is_background_folder(
             getattr(p[2], "category", "") or "")]
         changed = [p for p in differ if p not in background]
-        if changed and not stmt.confirm:
-            names = ", ".join(f"'{d.get('name', d['@id'])}'"
-                              for _, d, _ in changed[:5])
-            more = (f" and {len(changed) - 5} more"
-                    if len(changed) > 5 else "")
-            raise BasicError(
-                f"IMPORT would write over {len(changed)} "
-                f"object{'s' if len(changed) != 1 else ''} in the database "
-                f"that differ from the file: {names}{more}.", stmt.line,
-                hint=f'Nothing was written. To write over them: IMPORT '
-                     f'"{path}" CONFIRM.')
-        write = [(cls, d) for cls, d in plan["new"]] + \
-                [(cls, d) for cls, d, _ in changed]
+        write = [(cls, d) for cls, d in plan["new"]]
+        if stmt.overwrite:
+            write += [(cls, d) for cls, d, _ in changed]
         if write:
             result = self.bridge.import_objects(write)
             if "error" in result:
@@ -421,11 +419,21 @@ class EntitiesInterpMixin:
             listed = ", ".join(plural(cls, counts[cls])
                                for cls in IMPORT_ORDER if cls in counts)
             self.out.write(f"  Imported from {full}: {listed}")
-            if changed:
+            if changed and stmt.overwrite:
                 self.out.write(f"  ({len(changed)} of them written over "
                                f"what was in the database.)")
         else:
             self.out.write(f"  Nothing to import from {full}.")
+        if changed and not stmt.overwrite:
+            names = ", ".join(f"'{d.get('name', d['@id'])}'"
+                              for _, d, _ in changed[:5])
+            more = (f" and {len(changed) - 5} more"
+                    if len(changed) > 5 else "")
+            self.out.write(
+                f"  NOTE: {len(changed)} differ from what is in the "
+                f"database and were left as the database has them: "
+                f"{names}{more}. IMPORT \"{path}\" OVERWRITE writes the "
+                f"file's version over them.")
         if plan["same"]:
             self.out.write(f"  {len(plan['same'])} already in the database "
                            f"and unchanged.")

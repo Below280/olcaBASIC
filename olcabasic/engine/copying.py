@@ -12,6 +12,7 @@ the engine only reads and writes.
 
 import json
 import os
+import re
 import uuid
 import zipfile
 from typing import Any, Dict, List, Optional, Tuple
@@ -21,6 +22,7 @@ import olca_schema as o
 from .entities import ENTITY_TYPES, OWN_TAG, _plural
 from .fields import _Refused
 from .validators import validate_category as _validate_category
+from ..background import is_background_folder
 
 # The order IMPORT writes in, so that what a thing points at is there
 # first. Unit groups and flow properties point at each other: unit
@@ -180,17 +182,26 @@ class CopyingMixin:
                                  f"already.",
                         "hint": "Two of the same name can only be told "
                                 "apart by UUID: choose another name."}
+            rewritten = []
             if word == "PARAMETER":
-                usage = self.entity_usage(word, entity.id, entity.name,
-                                          max_hits=5)
-                if usage.get("in_use"):
+                users = self._formula_users(entity)
+                background = [(e, folder) for e, d, folder in users
+                              if is_background_folder(folder)]
+                if background:
+                    e, folder = background[0]
                     return {"error": f"The global parameter "
                                      f"'{entity.name}' is used by "
-                                     f"{', '.join(usage['users'])}, and "
-                                     f"formulas name it: renaming it would "
-                                     f"break them.",
-                            "hint": "Change the formulas first, or make a "
-                                    "new PARAMETER with the new name."}
+                                     f"background data ('{e.name}', in "
+                                     f"'{folder}'), whose formulas "
+                                     f"olcaBASIC does not change.",
+                            "hint": "Make a new PARAMETER with the new "
+                                    "name for your own processes instead."}
+                # as openLCA does: the formulas that name it follow it
+                for e, d, _ in users:
+                    _rename_in(d, entity.name, new_name)
+                    self.client.put(type(e).from_dict(d))
+                    self._cache.pop(type(e).__name__, None)
+                    rewritten.append(f"{e.name} ({type(e).__name__})")
             old = entity.name
             entity.name = new_name
             self.client.put(entity)
@@ -198,6 +209,8 @@ class CopyingMixin:
             out = {"renamed": True, "type": word, "label": label,
                    "id": entity.id, "from": old, "name": new_name,
                    "folder": getattr(entity, "category", "") or ""}
+            if rewritten:
+                out["formulas_in"] = rewritten
             if word == "PROCESS":
                 out["product"] = next(
                     (x.flow.name for x in entity.exchanges or []
@@ -207,6 +220,51 @@ class CopyingMixin:
             return {"error": e.message, "hint": e.hint}
         except Exception as ex:
             return {"error": str(ex)}
+
+    def _formula_users(self, param) -> List[Tuple[Any, Dict, str]]:
+        """[(entity, its JSON, its folder)] for every entity whose
+        formulas or parameter redefinitions name a global parameter.
+        A process or category with a parameter of its own of that name
+        is left out: its formulas mean its own."""
+        pattern = _name_pattern(param.name)
+        low = param.name.lower()
+        found = []
+
+        def check(e):
+            if e is None or e.id == param.id:
+                return
+            d = e.to_dict()
+            own = [q for q in d.get("parameters") or []
+                   if isinstance(q, dict) and "parameterScope" in q
+                   and (q.get("name") or "").lower() == low]
+            if own:
+                return
+            if _names(d, pattern, low):
+                found.append((e, d, d.get("category") or ""))
+
+        url = getattr(self.client, "url", None)
+        import threading
+        local = threading.local()
+
+        def get_process(desc):
+            client = self.client
+            if url is not None:
+                if not hasattr(local, "c"):
+                    from .ipc_client import Client
+                    local.c = Client(url)
+                client = local.c
+            return client.get(o.Process, desc.id)
+
+        descs = list(self.client.get_descriptors(o.Process))
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=8 if url else 1) as pool:
+            for proc in pool.map(get_process, descs):
+                check(proc)
+        for cls in (o.ImpactCategory, o.Parameter, o.ProductSystem,
+                    o.Project):
+            for e in self.client.get_all(cls):
+                check(e)
+        return found
 
     # ── IMPORT ───────────────────────────────────────────────
 
@@ -287,6 +345,71 @@ class CopyingMixin:
             self._cache.pop(cls, None)
         self._unit_cache_built = False
         return {"imported": True, "written": counts}
+
+
+def _name_pattern(name: str):
+    """A parameter's name as a whole word in a formula. openLCA does
+    not tell parameter names apart by case."""
+    return re.compile(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])",
+                      re.IGNORECASE)
+
+
+_FORMULA_KEYS = ("formula", "amountFormula", "costFormula")
+
+
+def _redefs(d: Dict):
+    """The parameter redefinitions in an entity's JSON: a product
+    system's parameter sets, a project's variants, anything's
+    parameterRedefs."""
+    for key, value in d.items():
+        if key == "parameterRedefs" and isinstance(value, list):
+            yield from (r for r in value if isinstance(r, dict))
+        elif key == "parameterSets" and isinstance(value, list):
+            for ps in value:
+                if isinstance(ps, dict):
+                    yield from (r for r in ps.get("parameters") or []
+                                if isinstance(r, dict))
+        elif isinstance(value, dict):
+            yield from _redefs(value)
+        elif isinstance(value, list):
+            for v in value:
+                if isinstance(v, dict):
+                    yield from _redefs(v)
+
+
+def _formulas(d, out):
+    """(dict, key) for each formula in an entity's JSON."""
+    if isinstance(d, dict):
+        for key, value in d.items():
+            if key in _FORMULA_KEYS and isinstance(value, str):
+                out.append((d, key))
+            else:
+                _formulas(value, out)
+    elif isinstance(d, list):
+        for v in d:
+            _formulas(v, out)
+    return out
+
+
+def _global_redef(r: Dict, low: str) -> bool:
+    return (r.get("name") or "").lower() == low and not r.get("context")
+
+
+def _names(d: Dict, pattern, low: str) -> bool:
+    return (any(pattern.search(holder[key])
+                for holder, key in _formulas(d, []))
+            or any(_global_redef(r, low) for r in _redefs(d)))
+
+
+def _rename_in(d: Dict, old: str, new: str) -> None:
+    """Rename a global parameter in an entity's formulas and in its
+    redefinitions of it, in place."""
+    pattern = _name_pattern(old)
+    for holder, key in _formulas(d, []):
+        holder[key] = pattern.sub(new, holder[key])
+    for r in _redefs(d):
+        if _global_redef(r, old.lower()):
+            r["name"] = new
 
 
 def type_label(cls) -> str:

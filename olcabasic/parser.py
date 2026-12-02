@@ -466,6 +466,11 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         if word in ("COPY", "RENAME") and self.at_entity_type_word(1):
             return (self.parse_copy(line) if word == "COPY"
                     else self.parse_rename(line))
+        if word == "BELOW" and self.peek_at(1).type in (
+                TokenType.NEWLINE, TokenType.EOF):
+            self.advance()
+            self.expect_newline()
+            return BelowStmt(line=line)
         if word == "IMPORT" and self.peek_at(1).type in (
                 TokenType.STRING, TokenType.IDENTIFIER):
             return self.parse_import(line)

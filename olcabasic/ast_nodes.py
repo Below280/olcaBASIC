@@ -784,9 +784,15 @@ class RenameStmt(Statement):
 
 @dataclass
 class ImportStmt(Statement):
-    """IMPORT "file.json" | "file.zip" [CONFIRM] (0.5.1): JSON-LD"""
+    """IMPORT "file.json" | "file.zip" [OVERWRITE] (0.5.1): JSON-LD.
+    The database wins a conflict unless OVERWRITE says the file does."""
     filename: Expr = None
-    confirm: bool = False
+    overwrite: bool = False
+
+
+@dataclass
+class BelowStmt(Statement):
+    """Below"""
 
 
 @dataclass

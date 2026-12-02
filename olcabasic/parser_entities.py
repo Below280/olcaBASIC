@@ -258,14 +258,20 @@ class EntitiesParserMixin:
                           new_name=new_name)
 
     def parse_import(self, line: int) -> ImportStmt:
-        """IMPORT "file.json" | "file.zip" [CONFIRM]"""
+        """IMPORT "file.json" | "file.zip" [OVERWRITE]"""
         self.advance()  # IMPORT
         filename = self._name_after(
             "IMPORT", 'IMPORT "model.zip" (openLCA JSON-LD, as EXPORT '
                       'writes it)')
         stmt = ImportStmt(line=line, filename=filename)
-        if self.match_keyword("CONFIRM"):
-            stmt.confirm = True
+        if self.at_word("OVERWRITE"):
+            self.advance()
+            stmt.overwrite = True
+        elif self.at_keyword("CONFIRM"):
+            raise self._err(
+                "IMPORT takes OVERWRITE, not CONFIRM.",
+                hint="Without it the database wins where the file differs; "
+                     "with OVERWRITE the file does.")
         self.expect_newline()
         return stmt
 

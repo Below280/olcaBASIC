@@ -476,6 +476,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         elif isinstance(stmt, PrintResultsStmt):
             self._exec_print_results()
 
+        elif isinstance(stmt, BelowStmt):
+            self.out.write("  280")
+
         elif isinstance(stmt, PrintExprStmt):
             self._print_items([self._eval(stmt.expr)], [], False)
 

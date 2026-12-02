@@ -566,23 +566,28 @@ END SYSTEM''',
         example='RENAME PROCESS "Concrete block" AS "Concrete block, C30/37"',
         notes="Links in openLCA are by UUID, so whatever uses the entity "
               "still finds it. Renaming a process leaves its product flow's "
-              "name as it was: RENAME FLOW changes that. A global parameter "
-              "that formulas use is refused, since formulas name it. "
-              "Background data is not renamed: COPY it under the new name "
-              "instead.",
+              "name as it was: RENAME FLOW changes that. Formulas name a "
+              "global parameter, so, as in openLCA, renaming one changes "
+              "every formula and parameter redefinition that names it "
+              "(not in a process or category with a parameter of its own "
+              "of that name), and says where. One that background data "
+              "uses is refused. Background data is not renamed: COPY it "
+              "under the new name instead.",
         statements=("RenameStmt",)),
     Command(
         name="IMPORT", topic="BUILD",
-        usage='IMPORT "file.json" | "file.zip" [CONFIRM]',
+        usage='IMPORT "file.json" | "file.zip" [OVERWRITE]',
         summary="Read openLCA JSON-LD into the database",
         example='IMPORT "Concrete block.zip"',
         notes="A .json file holds one object (or a list); a .zip is laid "
               "out as openLCA and EXPORT write it. Each object keeps its "
               "UUID and folder, and what others point at is written first. "
-              "An object that is in the database already and the same is "
-              "left as it is. If any differ, nothing is written and the "
-              "error names them: IMPORT ... CONFIRM writes over them. "
-              "Background data in the database is never written over.",
+              "Where an object is in the database already, the database "
+              "wins, as with openLCA's 'never update existing data sets': "
+              "a NOTE names those that differ from the file. With "
+              "OVERWRITE the file wins, as with 'overwrite all existing "
+              "data sets'. Background data in the database is never "
+              "written over.",
         statements=("ImportStmt",)),
     Command(
         name="DELETE", topic="BUILD",
@@ -2453,9 +2458,15 @@ def by_topic(topic: str) -> List[Command]:
     return [c for c in COMMANDS if c.topic == topic]
 
 
+# Statements left out of HELP and the README on purpose: Below, which
+# prints 280.
+UNLISTED = {"BelowStmt"}
+
+
 def documented_statements() -> set:
-    """Names of every AST statement class that has an entry."""
-    return {s for c in COMMANDS for s in c.statements}
+    """Names of every AST statement class that has an entry (or is
+    left out on purpose)."""
+    return {s for c in COMMANDS for s in c.statements} | UNLISTED
 
 
 # ── renderers ────────────────────────────────────────────────
