@@ -119,9 +119,9 @@ Save as `mymodel.baslca` and run with `python -m olcabasic run mymodel.baslca`:
 ```basic
 REM Concrete block model
 
-LET cement_mass = 300
-LET aggregate_ratio = 2.667
-LET sand_mass = cement_mass * aggregate_ratio
+PARAMETER cement_mass = 300
+PARAMETER aggregate_ratio = 2.667
+PARAMETER sand_mass = cement_mass * aggregate_ratio
 
 SET PROCESS FOLDER "00: My Project"
 SET FLOW FOLDER "00: My Project/Flows"
@@ -148,7 +148,7 @@ SCENARIO "Baseline"
 END SCENARIO
 
 SCENARIO "Low cement"
-  LET cement_mass = 240
+  PARAMETER cement_mass = 240
 END SCENARIO
 
 RUN SCENARIOS ON "Concrete block; at plant" USING "IPCC"
@@ -291,7 +291,7 @@ in the order `PRINT DQ SYSTEMS` lists them:
 ### Uncertainty, costs and allocation
 
 ```basic
-LET kiln_kwh = 55 UNCERTAINTY TRIANGLE 45, 55, 70
+PARAMETER kiln_kwh = 55 UNCERTAINTY TRIANGLE 45, 55, 70
 
 MAKE PROCESS "Kilning"
   OUTPUT MAKE FLOW "Kiln-dried timber", 1, m3, PRODUCT COST 320 CURRENCY "EUR"
@@ -309,7 +309,7 @@ END PROCESS
 ```
 
 `UNCERTAINTY` takes `LOGNORMAL gm, gsd`, `NORMAL mean, sd`, `TRIANGLE
-min, mode, max` or `UNIFORM min, max`, on an exchange or a `LET`, and
+min, mode, max` or `UNIFORM min, max`, on an exchange or a `PARAMETER`, and
 is what `MONTECARLO` samples. `AVOIDED` marks a co-product as an avoided
 product. `COST` needs a currency that exists (`FIND CURRENCY`, `MAKE
 CURRENCY`); `CALCULATE ... WITH COSTS` then gives `RESULT COSTS`. The
@@ -415,23 +415,29 @@ folders.
 
 ## Parameters
 
-Variables defined with `LET` become openLCA parameters. Use them in
-exchange amounts and they flow through to scenarios and sensitivity
-analysis.
+`PARAMETER` makes an openLCA parameter; `LET` makes a program variable,
+as in any BASIC, and never writes to openLCA. Use parameters in exchange
+amounts and they flow through to scenarios and sensitivity analysis.
 
-A `LET` at the top of a program becomes a global parameter, shared by
-every process that uses it, so one scenario change applies to the whole
-model. A `LET` defined from other variables becomes a formula parameter,
-which openLCA recalculates whenever its inputs change:
+A `PARAMETER` at the top of a program becomes a global parameter, shared
+by every process that uses it, so one scenario change applies to the
+whole model. A parameter defined from other parameters becomes a formula
+parameter, which openLCA recalculates whenever its inputs change:
 
 ```basic
-LET cement_mass = 300
-LET aggregate_ratio = 2.667
-LET sand_mass = cement_mass * aggregate_ratio   ' follows cement_mass
+PARAMETER cement_mass = 300
+PARAMETER aggregate_ratio = 2.667
+PARAMETER sand_mass = cement_mass * aggregate_ratio   ' follows cement_mass
 ```
 
-A `LET` inside a `PROCESS` block is local to that process, and takes
-priority over a global of the same name.
+A `PARAMETER` inside a `PROCESS` or `BRIDGE` block is a parameter of
+that process, and takes priority over a global of the same name. `PARAM`
+is the short form.
+
+A `LET` variable (a loop counter, a helper value) used in an amount goes
+to openLCA as its value, a fixed number, and a NOTE says so; a loop that
+builds processes never makes a parameter by accident. `LET` is refused
+inside `MAKE PROCESS`, `BRIDGE` and `SCENARIO`, which take `PARAMETER`.
 
 `UPDATE PARAMETER cement_mass = 280` writes the new value to the
 database straight away. `SHOW PARAMETER "sand_mass"` shows a parameter,
@@ -448,11 +454,11 @@ SCENARIO "Baseline"
 END SCENARIO
 
 SCENARIO "Low cement"
-  LET cement_mass = 240
+  PARAMETER cement_mass = 240
 END SCENARIO
 
 SCENARIO "High cement"
-  LET cement_mass = 380
+  PARAMETER cement_mass = 380
 END SCENARIO
 
 RUN SCENARIOS ON "My System" USING "IPCC"
@@ -636,14 +642,14 @@ variant can flip it without rebuilding anything. Its condition is a
 comparison, joined with `AND`, `OR` or `NOT`. In the program a
 comparison is 1 or 0, but in a formula it can only be the condition of
 `IF`: openLCA does not take true or false as a number, and keeps the old
-amount. A `LET` inside a `PROCESS` block is a parameter of that process,
+amount. A `PARAMETER` inside a `PROCESS` block is a parameter of that process,
 and one that uses another parameter keeps its formula:
 
 ```basic
 MAKE PROCESS "electricity_switch"
-  LET composite_part_electricity_switch = 0
-  LET grid = IF(composite_part_electricity_switch = 0; 1; 0)
-  LET solar = IF(composite_part_electricity_switch = 1; 1; 0)
+  PARAMETER composite_part_electricity_switch = 0
+  PARAMETER grid = IF(composite_part_electricity_switch = 0; 1; 0)
+  PARAMETER solar = IF(composite_part_electricity_switch = 1; 1; 0)
   OUTPUT MAKE FLOW "electricity (bridge)", 1, MJ, PRODUCT
   INPUT USE PROCESS "BRIDGE | Electricity grid | MJ", grid, MJ
   INPUT USE PROCESS "BRIDGE | Electricity solar | MJ", solar, MJ
@@ -1387,7 +1393,7 @@ from olcabasic import Session
 
 s = Session(port=8080)            # Session(offline=True) needs no openLCA
 r = s.run('''
-    LET cement_mass = 300
+    PARAMETER cement_mass = 300
     CALCULATE "Concrete block" USING "EF v3.1"
 ''')
 
