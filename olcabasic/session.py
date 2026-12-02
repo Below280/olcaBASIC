@@ -225,6 +225,7 @@ class Session:
                                                  err["hint"]) if p)
                     sink.write(f"  Error: Line {line}: {shown}")
                     break
+            interp._flush_print()   # a last PRINT ...; is still written
             interp.deadline, interp.time_limit = outer_limit
             if not errors and not all(
                     type(st).__name__ in ("SaveProgramStmt", "HelpStmt",

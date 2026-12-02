@@ -902,19 +902,31 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         if tok.type == TokenType.KEYWORD and tok.upper() in removed:
             self._removed_print(line)
 
-        # PRINT expression
-        expr = self.parse_expr()
-        more = []
-        while self.peek().type == TokenType.COMMA:
-            self.advance()
-            more.append(self.parse_expr())
+        # PRINT on its own ends the line (an empty line if none is open)
+        if tok.type in (TokenType.NEWLINE, TokenType.EOF):
+            self.expect_newline()
+            return PrintStmt(line=line, sub_command="EXPR")
+
+        # PRINT items: , puts two spaces between them and ; nothing, as in
+        # BBC BASIC; a ; at the end keeps the line open for the next PRINT
+        args, seps, keep_open = [self.parse_expr()], [], False
+        while self.peek().type in (TokenType.COMMA, TokenType.SEMICOLON):
+            sep = self.advance().value
+            if self.peek().type in (TokenType.NEWLINE, TokenType.EOF):
+                if sep == ",":
+                    raise ParseError("PRINT ends with a comma.", line,
+                                     hint="End it with ; to keep the line "
+                                          "open for the next PRINT.")
+                keep_open = True
+                break
+            seps.append(sep)
+            args.append(self.parse_expr())
 
         self.expect_newline()
-        if more:
-            # Multiple expressions — store as first expr + args in PrintStmt
-            return PrintStmt(line=line, sub_command="EXPR",
-                             args=[expr] + more)
-        return PrintExprStmt(line=line, expr=expr)
+        if len(args) > 1 or keep_open:
+            return PrintStmt(line=line, sub_command="EXPR", args=args,
+                             seps=seps, keep_open=keep_open)
+        return PrintExprStmt(line=line, expr=args[0])
 
     def parse_input_prompt(self, line: int) -> InputStmt:
         self.advance()  # consume INPUT

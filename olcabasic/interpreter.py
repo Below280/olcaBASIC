@@ -142,6 +142,12 @@ def _command_word(stmt) -> str:
 # MCP) nothing else can run until it ends.
 LOOP_LIMIT = 1_000_000
 
+# Statements that write nothing of their own, so a line left open by
+# PRINT ...; stays open across them (a loop that prints along one line).
+_KEEPS_PRINT_OPEN = (PrintExprStmt, PrintStmt, LetStmt, CommentStmt,
+                     IfStmt, ForStmt, ForEachStmt, WhileStmt, SubDef,
+                     SubCall, FunctionDef)
+
 
 def read_program_file(path: str, what: str = "Include file") -> str:
     """The text of a program file: UTF-8 (with or without a byte order
@@ -256,6 +262,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self.unattended = False
         self._line = 0                     # line being executed
         self._command = ""                 # command word of that line
+        self._print_open = ""              # a line PRINT ...; left open
 
         # Register built-in math functions
         # openLCA's functions, with openLCA's meanings (maths.py)
@@ -293,6 +300,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self._stop_requested = False
         try:
             self._execute_block(statements)
+            self._flush_print()
         finally:
             # the end of a RUN: nothing is left open in openLCA
             self.close_results()
@@ -354,6 +362,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 failed = True
                 message, hint = explain_connection(str(e))
                 self.out.write(f"  Error: {' '.join(p for p in (message, hint) if p)}")
+        self._flush_print()
         if not failed and not all(isinstance(st, PROGRAM_COMMANDS)
                                   for st in statements):
             self.runtime.program_history.append(text)
@@ -426,11 +435,17 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self._line = stmt.line or self._line
         self._command = _command_word(stmt)
         self.out.line = self._line
+        if self._print_open and not isinstance(stmt, _KEEPS_PRINT_OPEN):
+            self._flush_print()
         try:
             self._dispatch(stmt)
         except BasicError as e:
+            self._flush_print()
             if not e.line and self._line:
                 raise e.at(self._line) from None
+            raise
+        except BaseException:
+            self._flush_print()
             raise
         finally:
             self._line, self._command = outer
@@ -460,8 +475,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self._exec_print_results()
 
         elif isinstance(stmt, PrintExprStmt):
-            val = self._eval(stmt.expr)
-            self.out.write(f"  {_fmt_num(val)}")
+            self._print_items([self._eval(stmt.expr)], [], False)
 
         elif isinstance(stmt, DataStmt):
             self._exec_data(stmt)
@@ -1389,6 +1403,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
     def _exec_print(self, stmt: PrintStmt):
         sub = stmt.sub_command.upper()
+        if sub != "EXPR":
+            self._flush_print()
 
         if sub == "DATABASE":
             self._require_bridge(stmt.line)
@@ -1405,12 +1421,34 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self.out.write(format_generic(result))
 
         elif sub == "EXPR":
-            # Multiple comma-separated expressions
-            vals = [self._eval(a) for a in stmt.args]
-            self.out.write("  " + "  ".join(_fmt_num(v) for v in vals))
+            self._print_items([self._eval(a) for a in stmt.args],
+                              stmt.seps, stmt.keep_open)
 
         else:
             self.out.write(f"  Unknown PRINT sub-command: {sub}")
+
+    def _print_items(self, vals, seps, keep_open: bool):
+        """PRINT a, b; c: a comma puts two spaces between items and a
+        semicolon nothing. A line that ends with ; stays open, and the
+        next PRINT carries on along it."""
+        text = self._print_open or "  "
+        for i, v in enumerate(vals):
+            if i:
+                text += "" if seps[i - 1] == ";" else "  "
+            text += _fmt_num(v)
+        self._print_open = ""
+        if keep_open:
+            self._print_open = text
+        else:
+            self.out.write(text.rstrip() if not vals and text == "  "
+                           else text)
+
+    def _flush_print(self):
+        """Write a line a PRINT ...; left open, before anything else
+        is written."""
+        if self._print_open:
+            text, self._print_open = self._print_open, ""
+            self.out.write(text)
 
     def _exec_print_results(self):
         results = self.runtime.last_results

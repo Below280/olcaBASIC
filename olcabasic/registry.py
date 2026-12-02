@@ -2022,9 +2022,15 @@ END BRIDGE''',
     # ── PROGRAMMING ──────────────────────────────────────────
     Command(
         name="PRINT", dialect=BASIC, topic="PROGRAMMING",
-        usage="PRINT expression [, expression]",
+        usage="PRINT expression [, | ; expression] [;]",
         summary="Print text or values",
-        example='PRINT "Cement:", cement_mass',
+        example='PRINT "Cement:", cement_mass\nPRINT "Total: "; total; " kg"',
+        notes=("A comma puts two spaces between items and a semicolon "
+               "nothing, as in BBC BASIC. A semicolon at the end keeps "
+               "the line open, so the next PRINT carries on along it; "
+               "PRINT on its own ends the line. PRINT only prints: FIND "
+               "lists things, SHOW gives the detail of one thing, and "
+               "PRINT RESULTS shows the last results."),
         statements=("PrintExprStmt", "PrintStmt")),
     Command(
         name="REM", aliases=("'",), dialect=BASIC, topic="PROGRAMMING",

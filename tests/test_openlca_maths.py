@@ -129,7 +129,7 @@ def refused(r, *words):
     ("PRINT MIN(3, 2)", ("separated with ;", "MIN(a; b)")),
     ("PRINT LEFT$(\"abc\", 2)", ("separated with ;",)),
     ("FUNCTION F(a, b)\n  F = a\nEND FUNCTION", ("separated with ;",)),
-    ("PRINT 1; 2", ("use , to separate PRINT items",)),
+    ("LET a = 1; 2", ("Unexpected ';'",)),
     ("PRINT - -2", ("Two signs in a row",)),
     ("LET a = 1\nPRINT IF(a = 1 AND a < 2; 1; 0)", ("written & or &&",)),
     ("LET a = 1\nPRINT IF(a = 1 OR a < 2; 1; 0)", ("written | or ||",)),

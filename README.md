@@ -1378,7 +1378,7 @@ SAVE PROGRAM "file.baslca"
 | `LIST` | BASIC | Show the program in memory |
 
 ```basic
-PRINT expression [, expression]
+PRINT expression [, | ; expression] [;]
 REM text
 IF condition THEN
   statements

@@ -50,7 +50,7 @@ class TokenType(Enum):
     LESS_EQ = auto()      # <=
     GREATER_EQ = auto()   # >=
     NOT_EQ = auto()       # <> (also != , as in openLCA)
-    SEMICOLON = auto()    # ; between the values of a function: MIN(a; b)
+    SEMICOLON = auto()    # ; between the values of a function, MIN(a; b), and between PRINT items
 
     # Special
     NEWLINE = auto()
@@ -286,7 +286,7 @@ def tokenise_line(text: str, line_number: int = 0) -> List[Token]:
             tokens.append(Token(TokenType.RPAREN, ch, line_number, pos))
             pos += 1
             continue
-        elif ch == ";" and depth > 0:
+        elif ch == ";":
             # inside brackets ; separates values, as in openLCA
             tokens.append(Token(TokenType.SEMICOLON, ch, line_number, pos))
             pos += 1
@@ -353,7 +353,6 @@ def tokenise_line(text: str, line_number: int = 0) -> List[Token]:
             "|": "inside brackets | is OR; elsewhere write OR",
             "!": "!= is <>; elsewhere write NOT",
             ":": "put each statement on its own line",
-            ";": "use , to separate PRINT items",
         }
         hint = hints.get(ch)
         raise TokeniseError(

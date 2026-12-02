@@ -557,3 +557,16 @@ def test_include_statement():
 def test_statement_line_numbers():
     stmts = parse('PRINT 1\n\nPRINT 2\nMAKE PROCESS "P"\n INPUT "a", 1, kg\nEND PROCESS')
     assert [s.line for s in stmts] == [1, 3, 4]
+
+
+# ── PRINT with ; (0.5.1) ─────────────────────────────────────
+
+def test_print_semicolon_and_comma():
+    s = one('PRINT "a"; b, c;')
+    assert s.sub_command == "EXPR" and len(s.args) == 3
+    assert s.seps == [";", ","] and s.keep_open
+
+
+def test_print_ending_with_a_comma_is_refused():
+    with pytest.raises(ParseError, match="PRINT ends with a comma"):
+        one("PRINT 1,")

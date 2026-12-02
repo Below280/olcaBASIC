@@ -88,7 +88,6 @@ def test_dotdot_for_cd():
 @pytest.mark.parametrize("ch,hint", [
     ("&", "use + to join strings"),
     (":", "put each statement on its own line"),
-    (";", "use , to separate PRINT items"),
 ])
 def test_unexpected_characters_carry_a_hint(ch, hint):
     with pytest.raises(TokeniseError) as e:

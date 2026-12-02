@@ -104,6 +104,8 @@ class PrintStmt(Statement):
     args: List[Expr] = field(default_factory=list)
     top: Expr = None       # TOP n on a list
     save_to: Expr = None   # SAVE "file.csv"
+    seps: List[str] = field(default_factory=list)  # "," or ";" between args
+    keep_open: bool = False  # the line ended with ;
 
 
 @dataclass
