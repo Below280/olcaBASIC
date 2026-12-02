@@ -526,7 +526,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             return self.parse_link(line)
 
         if kw == "EDIT":
-            if self.peek_at(1).upper() == "FLOW":
+            if self.peek_at(1).upper() == "FLOW" \
+                    and self.peek_at(2).upper() not in ("PROPERTY", "MAP"):
                 return self.parse_edit_flow(line)
             if self.peek_at(1).upper() == "SYSTEM":
                 return self.parse_edit_system(line)

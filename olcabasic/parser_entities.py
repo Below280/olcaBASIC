@@ -27,12 +27,14 @@ TWO_WORD_TYPES = {
     ("PRODUCT", "SYSTEM"): "SYSTEM",
     ("STORED", "RESULT"): "RESULT",
 }
-ONE_WORD_TYPES = ("PROCESS", "SYSTEM", "FLOW", "PROPERTY", "UNITS",
-                  "PARAMETER", "METHOD", "CATEGORY", "LOCATION", "ACTOR",
-                  "SOURCE", "CURRENCY", "PROJECT", "RESULT", "EPD")
-TYPE_LIST = ("PROCESS, SYSTEM, FLOW, PROPERTY, UNITS, PARAMETER, METHOD, "
-             "CATEGORY, LOCATION, DQ SYSTEM, ACTOR, SOURCE, CURRENCY, "
-             "SOCIAL INDICATOR, PROJECT, RESULT, EPD or FLOW MAP")
+ONE_WORD_TYPES = ("PROCESS", "SYSTEM", "FLOW", "PARAMETER", "METHOD",
+                  "CATEGORY", "LOCATION", "ACTOR", "SOURCE", "CURRENCY",
+                  "PROJECT", "RESULT", "EPD")
+# One-word types renamed in 0.5.1 to openLCA's own names
+RENAMED_TYPES = {"UNITS": "UNIT GROUP", "PROPERTY": "FLOW PROPERTY"}
+TYPE_LIST = ("PROCESS, SYSTEM, FLOW, FLOW PROPERTY, UNIT GROUP, PARAMETER, "
+             "METHOD, CATEGORY, LOCATION, DQ SYSTEM, ACTOR, SOURCE, "
+             "CURRENCY, SOCIAL INDICATOR, PROJECT, RESULT, EPD or FLOW MAP")
 
 # MAKE blocks made of one field per line: type -> {words: (key, kind)}.
 # kind: text, number, yesno, word (one of a few words).
@@ -130,6 +132,13 @@ class EntitiesParserMixin:
                 return word, 2
         if first in ONE_WORD_TYPES:
             return first, 1
+        if first in RENAMED_TYPES and tok.type == TokenType.KEYWORD \
+                or first in RENAMED_TYPES and nxt.type == TokenType.STRING:
+            word = RENAMED_TYPES[first]
+            raise self._err(
+                f"{first} as a type was renamed {word} in 0.5.1, openLCA's "
+                f"own name.",
+                hint=f"Type: {word} (for example FIND {word} \"\").")
         return None, 0
 
     def take_entity_type(self, verb: str, example: str) -> str:
@@ -226,19 +235,21 @@ class EntitiesParserMixin:
         with END EDIT; END <type> is accepted for both."""
         if not self.at_keyword("END"):
             return False
-        words = etype.split()
+        said = {"UNITS": "UNIT GROUP", "PROPERTY": "FLOW PROPERTY"}.get(
+            etype, etype)
+        words = said.split()
         nxt = [self.peek_at(i + 1).upper() for i in range(len(words))]
         if editing and nxt[0] == "EDIT":
             self.advance()
             self.advance()
             self.expect_newline()
             return True
-        if nxt == words or (etype == "UNITS" and nxt[0] == "UNITS"):
+        if nxt == words:
             for _ in range(len(words) + 1):
                 self.advance()
             self.expect_newline()
             return True
-        closing = "END EDIT" if editing else f"END {etype}"
+        closing = "END EDIT" if editing else f"END {said}"
         raise self._err(
             f"Expected {closing}, got END {self.peek_at(1).value}.",
             hint=f"The block opened on line {opened} closes with {closing}.")

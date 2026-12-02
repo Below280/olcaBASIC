@@ -804,7 +804,7 @@ class EntitiesMixin:
             if group is not None:
                 d = self._field("units", self._one_by_name, o.UnitGroup,
                                 str(group), "unit group",
-                                "Make one with MAKE UNITS.")
+                                "Make one with MAKE UNIT GROUP.")
                 e.unit_group = o.Ref(id=d.id, name=d.name,
                                      ref_type=o.RefType.UnitGroup)
             elif not editing:

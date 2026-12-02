@@ -350,8 +350,8 @@ class BuildMixin:
                     "hint": f'Name it: PROPERTY "{names[0]}".'}
         return {"error": f"olcaBASIC found no flow property for the unit "
                          f"{unit_name} in this database.",
-                "hint": "FIND UNIT shows the units there are; MAKE UNITS and "
-                        "MAKE PROPERTY make new ones; PROPERTY \"...\" names "
+                "hint": "FIND UNIT shows the units there are; MAKE UNIT GROUP and "
+                        "MAKE FLOW PROPERTY make new ones; PROPERTY \"...\" names "
                         "the property."}
 
     def _get_fp_ref(self, unit_name: str, prefer: Optional[str] = None):
@@ -408,7 +408,7 @@ class BuildMixin:
 
     def _fp_of_own_unit(self, unit_name: str):
         """The flow property of a unit the built-in table does not
-        know (one made with MAKE UNITS): the unit must be in exactly
+        know (one made with MAKE UNIT GROUP): the unit must be in exactly
         one unit group, and that group must have a default flow
         property or be used by exactly one."""
         groups = [g for g in self.client.get_all(o.UnitGroup)
@@ -578,7 +578,7 @@ class BuildMixin:
             if flow_property:
                 return {"error": f"'{flow_property}' is not a flow property "
                                  f"with the unit {unit_name}.",
-                        "hint": "FIND PROPERTY shows the flow properties; "
+                        "hint": "FIND FLOW PROPERTY shows the flow properties; "
                                 "each has the units of one unit group."}
             return self.fp_problem(unit_name)
 

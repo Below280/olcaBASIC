@@ -546,7 +546,7 @@ END SYSTEM''',
               "hold it as out of date (which folder a process is in "
               "decides whether it is the program's own): build them again "
               "and VALIDATE before calculating.\n"
-              "The type is any of: PROCESS, SYSTEM, FLOW, PROPERTY (flow property), UNITS (unit group), PARAMETER (global parameter), METHOD, CATEGORY (impact category), LOCATION, DQ SYSTEM, ACTOR, SOURCE, CURRENCY, SOCIAL INDICATOR, PROJECT, RESULT (stored result), EPD and FLOW MAP. Flow maps cannot be "
+              "The type is any of: PROCESS, SYSTEM, FLOW, FLOW PROPERTY, UNIT GROUP, PARAMETER (global parameter), METHOD, CATEGORY (impact category), LOCATION, DQ SYSTEM, ACTOR, SOURCE, CURRENCY, SOCIAL INDICATOR, PROJECT, RESULT (stored result), EPD and FLOW MAP. Flow maps cannot be "
               "reached through openLCA's IPC server, so MOVE FLOW MAP is "
               "refused.",
         statements=("MoveStmt", "EntityMoveStmt")),
@@ -577,7 +577,7 @@ END SYSTEM''',
               "uses the flow (slow on a large database) and refuses if "
               "anything does, naming it. Delete the system, then the "
               "process, then its flows.\n"
-              "The type is any of: PROCESS, SYSTEM, FLOW, PROPERTY (flow property), UNITS (unit group), PARAMETER (global parameter), METHOD, CATEGORY (impact category), LOCATION, DQ SYSTEM, ACTOR, SOURCE, CURRENCY, SOCIAL INDICATOR, PROJECT, RESULT (stored result), EPD and FLOW MAP. Every type is "
+              "The type is any of: PROCESS, SYSTEM, FLOW, FLOW PROPERTY, UNIT GROUP, PARAMETER (global parameter), METHOD, CATEGORY (impact category), LOCATION, DQ SYSTEM, ACTOR, SOURCE, CURRENCY, SOCIAL INDICATOR, PROJECT, RESULT (stored result), EPD and FLOW MAP. Every type is "
               "checked the same way: an actor, source, currency, location, "
               "data quality system, social indicator or global parameter "
               "that a process still points at is not deleted (every process "
@@ -701,8 +701,8 @@ END EDIT''',
         summary="List entities of any type, by part of a name",
         example='FIND ACTOR "Example"\nFIND CURRENCY\nFIND LOCATION "United" '
                 'IN "Countries"\nFIND DQ SYSTEM',
-        notes="The type is any of: PROPERTY (flow property), UNITS (unit "
-              "group), PARAMETER (global parameter), CATEGORY (impact "
+        notes="The type is any of: FLOW PROPERTY, UNIT GROUP, "
+              "PARAMETER (global parameter), CATEGORY (impact "
               "category), LOCATION, DQ SYSTEM, ACTOR, SOURCE, CURRENCY, "
               "SOCIAL INDICATOR, PROJECT, RESULT (stored result) and EPD. "
               "FIND PROCESS, FIND FLOW, FIND SYSTEM, FIND METHOD and FIND "
@@ -719,7 +719,7 @@ END EDIT''',
         example='SHOW ACTOR "Example Consulting"\nSHOW METHOD "My method"\n'
                 'SHOW LOCATION "United Kingdom" JSON\n'
                 'SHOW SOURCE "Synthetic report 2024" USAGE\nSHOW PROCESS "Concrete block" JSON',
-        notes="Works for every type: PROCESS, SYSTEM, FLOW, PROPERTY (flow property), UNITS (unit group), PARAMETER (global parameter), METHOD, CATEGORY (impact category), LOCATION, DQ SYSTEM, ACTOR, SOURCE, CURRENCY, SOCIAL INDICATOR, PROJECT, RESULT (stored result), EPD and FLOW MAP.\n"
+        notes="Works for every type: PROCESS, SYSTEM, FLOW, FLOW PROPERTY, UNIT GROUP, PARAMETER (global parameter), METHOD, CATEGORY (impact category), LOCATION, DQ SYSTEM, ACTOR, SOURCE, CURRENCY, SOCIAL INDICATOR, PROJECT, RESULT (stored result), EPD and FLOW MAP.\n"
               "JSON prints the entity as openLCA stores it (JSON-LD). It "
               "is read only: no command writes JSON into the database, "
               "because that would let a program put anything in, past "
@@ -821,36 +821,36 @@ END LOCATION''',
               "exactly one feature), used by regionalised calculation.",
         statements=("MakeEntityStmt",)),
     Command(
-        name="MAKE UNITS", aliases=("MAKE UNIT GROUP",), topic="ENTITIES",
-        usage='MAKE UNITS "name" [FOLDER "path"] ... END UNITS',
+        name="MAKE UNIT GROUP", topic="ENTITIES",
+        usage='MAKE UNIT GROUP "name" [FOLDER "path"] ... END UNIT GROUP',
         summary="Make a unit group: units and their conversion factors",
-        syntax='''MAKE UNITS "name" [FOLDER "path"]
+        syntax='''MAKE UNIT GROUP "name" [FOLDER "path"]
     UNIT "name", factor [REFERENCE] [SYNONYMS "a; b"]
     ...
     DESCRIPTION "text"
-END UNITS''',
-        example='MAKE UNITS "Units of test"\n    UNIT "tu", 1 REFERENCE\n'
-                '    UNIT "ktu", 1000 SYNONYMS "kilotest"\nEND UNITS',
+END UNIT GROUP''',
+        example='MAKE UNIT GROUP "Units of test"\n    UNIT "tu", 1 REFERENCE\n'
+                '    UNIT "ktu", 1000 SYNONYMS "kilotest"\nEND UNIT GROUP',
         notes="Exactly one unit is the REFERENCE, with factor 1; every "
               "other factor says how many reference units one of that "
               "unit is. A unit group is used through a flow property: "
-              "MAKE PROPERTY. EDIT UNITS replaces the list of units and "
+              "MAKE FLOW PROPERTY. EDIT UNIT GROUP replaces the list of units and "
               "keeps the identity of units whose names stay.",
         statements=("MakeEntityStmt",)),
     Command(
-        name="MAKE PROPERTY", aliases=("MAKE FLOW PROPERTY",),
+        name="MAKE FLOW PROPERTY",
         topic="ENTITIES",
-        usage='MAKE PROPERTY "name" [FOLDER "path"] ... END PROPERTY',
+        usage='MAKE FLOW PROPERTY "name" [FOLDER "path"] ... END FLOW PROPERTY',
         summary="Make a flow property: a quantity measured in a unit group",
-        syntax='''MAKE PROPERTY "name" [FOLDER "path"]
+        syntax='''MAKE FLOW PROPERTY "name" [FOLDER "path"]
     UNITS "unit group"
     TYPE PHYSICAL|ECONOMIC
     DESCRIPTION "text"
-END PROPERTY''',
-        example='MAKE PROPERTY "Test quantity"\n    UNITS "Units of mass"\n'
-                'END PROPERTY',
+END FLOW PROPERTY''',
+        example='MAKE FLOW PROPERTY "Test quantity"\n    UNITS "Units of mass"\n'
+                'END FLOW PROPERTY',
         notes="UNITS is required. TYPE is PHYSICAL unless ECONOMIC is "
-              "given. A unit made with MAKE UNITS can be used in MAKE FLOW "
+              "given. A unit made with MAKE UNIT GROUP can be used in MAKE FLOW "
               "once exactly one flow property uses its unit group.",
         statements=("MakeEntityStmt",)),
     Command(
@@ -893,7 +893,7 @@ END DQ SYSTEM''',
         statements=("MakeEntityStmt",)),
     Command(
         name="EDIT <TYPE>", topic="ENTITIES",
-        usage='EDIT ACTOR|SOURCE|CURRENCY|LOCATION|UNITS|PROPERTY|SOCIAL INDICATOR|DQ SYSTEM "name" ... END EDIT',
+        usage='EDIT ACTOR|SOURCE|CURRENCY|LOCATION|UNIT GROUP|FLOW PROPERTY|SOCIAL INDICATOR|DQ SYSTEM "name" ... END EDIT',
         summary="Change an actor, source, currency, location, unit group, flow property, social indicator or data quality system",
         example='EDIT ACTOR "Example Consulting"\n    CITY "York"\nEND EDIT',
         notes="The block takes the same lines as the MAKE block of the "
@@ -2253,8 +2253,8 @@ IPC_USE: Dict[str, Tuple[str, ...]] = {
     "MAKE SOURCE": _READ + ("data/put", "data/put/source-file"),
     "MAKE CURRENCY": _READ + ("data/put", "data/get/all"),
     "MAKE LOCATION": _READ + ("data/put",),
-    "MAKE UNITS": _READ + ("data/put",),
-    "MAKE PROPERTY": _READ + ("data/put",),
+    "MAKE UNIT GROUP": _READ + ("data/put",),
+    "MAKE FLOW PROPERTY": _READ + ("data/put",),
     "MAKE SOCIAL INDICATOR": _READ + ("data/put",),
     "MAKE DQ SYSTEM": _READ + ("data/put",),
     "EDIT <TYPE>": _READ + ("data/put",),

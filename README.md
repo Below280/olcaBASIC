@@ -581,8 +581,8 @@ SHOW DQ SYSTEM "US EPA - Flow Pedigree Matrix"   ' indicators in PEDIGREE order
 ## Everything else in the database
 
 `FIND`, `SHOW`, `DELETE` and `MOVE` work on every type openLCA has:
-processes, systems, flows, flow properties (`PROPERTY`), unit groups
-(`UNITS`), parameters, impact methods and categories, locations, data
+processes, systems, flows, flow properties (`FLOW PROPERTY`), unit
+groups (`UNIT GROUP`), parameters, impact methods and categories, locations, data
 quality systems, actors, sources, currencies, social indicators,
 projects, stored results and EPDs.
 
@@ -980,8 +980,8 @@ PARAMETERISE PROCESS "name" [LOCATION "code"] [ALL] CONFIRM
 | `MAKE SOURCE` | olcaBASIC | Make a source: a report, standard or dataset reference |
 | `MAKE CURRENCY` | olcaBASIC | Make a currency, for costs on exchanges |
 | `MAKE LOCATION` | olcaBASIC | Make a location, with coordinates or a GeoJSON shape |
-| `MAKE UNITS` / `MAKE UNIT GROUP` | olcaBASIC | Make a unit group: units and their conversion factors |
-| `MAKE PROPERTY` / `MAKE FLOW PROPERTY` | olcaBASIC | Make a flow property: a quantity measured in a unit group |
+| `MAKE UNIT GROUP` | olcaBASIC | Make a unit group: units and their conversion factors |
+| `MAKE FLOW PROPERTY` | olcaBASIC | Make a flow property: a quantity measured in a unit group |
 | `MAKE SOCIAL INDICATOR` | olcaBASIC | Make a social indicator, for SOCIAL lines on a process |
 | `MAKE DQ SYSTEM` | olcaBASIC | Make a data quality system: indicators and their scores |
 | `EDIT <TYPE>` | olcaBASIC | Change an actor, source, currency, location, unit group, flow property, social indicator or data quality system |
@@ -1022,16 +1022,16 @@ MAKE LOCATION "name" [FOLDER "path"]
     GEOMETRY "file.geojson"
     DESCRIPTION "text"
 END LOCATION
-MAKE UNITS "name" [FOLDER "path"]
+MAKE UNIT GROUP "name" [FOLDER "path"]
     UNIT "name", factor [REFERENCE] [SYNONYMS "a; b"]
     ...
     DESCRIPTION "text"
-END UNITS
-MAKE PROPERTY "name" [FOLDER "path"]
+END UNIT GROUP
+MAKE FLOW PROPERTY "name" [FOLDER "path"]
     UNITS "unit group"
     TYPE PHYSICAL|ECONOMIC
     DESCRIPTION "text"
-END PROPERTY
+END FLOW PROPERTY
 MAKE SOCIAL INDICATOR "name" [FOLDER "path"]
     ACTIVITY VARIABLE "text"
     ACTIVITY QUANTITY "flow property"
@@ -1048,7 +1048,7 @@ MAKE DQ SYSTEM "name" [FOLDER "path"]
     ...
     DESCRIPTION "text"
 END DQ SYSTEM
-EDIT ACTOR|SOURCE|CURRENCY|LOCATION|UNITS|PROPERTY|SOCIAL INDICATOR|DQ SYSTEM "name" ... END EDIT
+EDIT ACTOR|SOURCE|CURRENCY|LOCATION|UNIT GROUP|FLOW PROPERTY|SOCIAL INDICATOR|DQ SYSTEM "name" ... END EDIT
 MAKE METHOD "name" [FOLDER "path"]
     DESCRIPTION "text"
     SOURCE "source"

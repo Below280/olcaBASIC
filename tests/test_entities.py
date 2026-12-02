@@ -76,6 +76,14 @@ END METHOD
 
 # ── the type words ───────────────────────────────────────────
 
+@pytest.mark.parametrize("old, new", [("FIND UNITS", "UNIT GROUP"),
+                                      ('SHOW PROPERTY "Mass"', "FLOW PROPERTY"),
+                                      ('MAKE UNITS "U"', "UNIT GROUP")])
+def test_units_and_property_are_renamed(session, old, new):
+    e = err(session, old)
+    assert f"renamed {new} in 0.5.1" in e["message"]
+
+
 def test_there_are_eighteen_types():
     assert len(ENTITY_TYPES) == 18
     assert sum(1 for cls, _ in ENTITY_TYPES.values() if cls is None) == 1
@@ -85,7 +93,8 @@ def test_there_are_eighteen_types():
                                   if w not in ("PROCESS", "FLOW", "SYSTEM",
                                                "METHOD", "FLOW MAP")])
 def test_find_works_for_every_type(session, word):
-    r = ok(session, f"FIND {word}")
+    said = {"UNITS": "UNIT GROUP", "PROPERTY": "FLOW PROPERTY"}.get(word, word)
+    r = ok(session, f"FIND {said}")
     assert r.data[-1]["call"] == "find_entities"
     assert r.data[-1]["result"]["type"] == word
 
@@ -107,7 +116,7 @@ def test_the_old_find_commands_are_unchanged(session):
 
 
 def test_find_by_part_of_a_name_and_folder(session):
-    r = ok(session, 'FIND PROPERTY "mass"')
+    r = ok(session, 'FIND FLOW PROPERTY "mass"')
     names = [e["name"] for e in r.data[-1]["result"]["entities"]]
     assert names == ["Mass", "Mass transport"]
     ok(session, 'MAKE ACTOR "Synthetic Ltd"\nEND ACTOR')
@@ -166,8 +175,8 @@ def test_show_json_is_the_entity_as_openlca_stores_it(session, client):
     ('SHOW FLOW "test steel, low-alloyed" JSON', "Flow"),
     ('SHOW METHOD "EF v3.1" JSON', "ImpactMethod"),
     ('SHOW DQ SYSTEM "Test Pedigree Matrix" JSON', "DQSystem"),
-    ('SHOW UNITS "Units of mass" JSON', "UnitGroup"),
-    ('SHOW PROPERTY "Mass" JSON', "FlowProperty")])
+    ('SHOW UNIT GROUP "Units of mass" JSON', "UnitGroup"),
+    ('SHOW FLOW PROPERTY "Mass" JSON', "FlowProperty")])
 def test_show_json_for_other_types(session, line, kind):
     r = ok(session, line)
     assert json.loads(r.text[r.text.index("{"):])["@type"] == kind
@@ -442,14 +451,14 @@ def test_a_location_used_by_a_process_cannot_be_deleted(session, client):
 # ── unit groups and flow properties ──────────────────────────
 
 UNITS = '''
-MAKE UNITS "Units of test"
+MAKE UNIT GROUP "Units of test"
     UNIT "tu", 1 REFERENCE
     UNIT "ktu", 1000 SYNONYMS "kilotest; thousand tu"
     UNIT mtu, 0.001
-END UNITS
-MAKE PROPERTY "Test quantity"
+END UNIT GROUP
+MAKE FLOW PROPERTY "Test quantity"
     UNITS "Units of test"
-END PROPERTY
+END FLOW PROPERTY
 '''
 
 
@@ -464,7 +473,7 @@ def test_make_units_and_property(session, client):
     prop = one(client, o.FlowProperty, "Test quantity")
     assert prop.unit_group.id == group.id
     assert prop.flow_property_type == o.FlowPropertyType.PHYSICAL_QUANTITY
-    text = ok(session, 'SHOW UNITS "Units of test"').text
+    text = ok(session, 'SHOW UNIT GROUP "Units of test"').text
     assert "ktu" in text and "kilotest" in text
 
 
@@ -485,30 +494,30 @@ def test_economic_property(session, client):
 
 
 def test_unit_group_refusals(session, client):
-    e = err(session, 'MAKE UNITS "U"\nEND UNITS')
+    e = err(session, 'MAKE UNIT GROUP "U"\nEND UNIT GROUP')
     assert "needs units" in e["message"]
-    e = err(session, 'MAKE UNITS "U"\n  UNIT "xa", 1\n  UNIT "xb", 2\n'
-                     'END UNITS')
+    e = err(session, 'MAKE UNIT GROUP "U"\n  UNIT "xa", 1\n  UNIT "xb", 2\n'
+                     'END UNIT GROUP')
     assert "exactly one reference unit; this one has 0" in e["message"]
-    e = err(session, 'MAKE UNITS "U"\n  UNIT "xa", 1 REFERENCE\n'
-                     '  UNIT "xb", 2 REFERENCE\nEND UNITS')
+    e = err(session, 'MAKE UNIT GROUP "U"\n  UNIT "xa", 1 REFERENCE\n'
+                     '  UNIT "xb", 2 REFERENCE\nEND UNIT GROUP')
     assert "has 2" in e["message"] and e["line"] == 3
-    e = err(session, 'MAKE UNITS "U"\n  UNIT "xa", 2 REFERENCE\nEND UNITS')
+    e = err(session, 'MAKE UNIT GROUP "U"\n  UNIT "xa", 2 REFERENCE\nEND UNIT GROUP')
     assert "its factor is 1, not 2" in e["message"]
-    e = err(session, 'MAKE UNITS "U"\n  UNIT "xa", 1 REFERENCE\n'
-                     '  UNIT "xb", -1\nEND UNITS')
+    e = err(session, 'MAKE UNIT GROUP "U"\n  UNIT "xa", 1 REFERENCE\n'
+                     '  UNIT "xb", -1\nEND UNIT GROUP')
     assert "must be above 0" in e["message"] and e["line"] == 3
-    e = err(session, 'MAKE UNITS "U"\n  UNIT "xa", 1 REFERENCE\n'
-                     '  UNIT "xa", 2\nEND UNITS')
+    e = err(session, 'MAKE UNIT GROUP "U"\n  UNIT "xa", 1 REFERENCE\n'
+                     '  UNIT "xa", 2\nEND UNIT GROUP')
     assert "given twice" in e["message"]
-    e = err(session, 'MAKE UNITS "U"\n  UNIT "xa"\nEND UNITS')
+    e = err(session, 'MAKE UNIT GROUP "U"\n  UNIT "xa"\nEND UNIT GROUP')
     assert "conversion factor" in e["message"]
     assert not client.by_name(o.UnitGroup, "U")
 
 
 def test_a_unit_name_belongs_to_one_group_only(session, client):
-    e = err(session, 'MAKE UNITS "U"\n  UNIT "x", 1 REFERENCE\n'
-                     '  UNIT "kg", 5\nEND UNITS')
+    e = err(session, 'MAKE UNIT GROUP "U"\n  UNIT "x", 1 REFERENCE\n'
+                     '  UNIT "kg", 5\nEND UNIT GROUP')
     assert "The unit 'kg' exists already, in the unit group 'Units of mass'" \
         in e["message"]
     assert e["line"] == 3
@@ -516,26 +525,26 @@ def test_a_unit_name_belongs_to_one_group_only(session, client):
 
 
 def test_property_refusals(session, client):
-    e = err(session, 'MAKE PROPERTY "P"\nEND PROPERTY')
+    e = err(session, 'MAKE FLOW PROPERTY "P"\nEND FLOW PROPERTY')
     assert "needs a unit group" in e["message"]
-    e = err(session, 'MAKE PROPERTY "P"\n  UNITS "Units of nothing"\n'
-                     'END PROPERTY')
+    e = err(session, 'MAKE FLOW PROPERTY "P"\n  UNITS "Units of nothing"\n'
+                     'END FLOW PROPERTY')
     assert "No unit group is called 'Units of nothing'" in e["message"]
-    assert "MAKE UNITS" in e["hint"] and e["line"] == 2
-    e = err(session, 'MAKE PROPERTY "P"\n  UNITS "Units of mass"\n'
-                     '  TYPE SOCIAL\nEND PROPERTY')
+    assert "MAKE UNIT GROUP" in e["hint"] and e["line"] == 2
+    e = err(session, 'MAKE FLOW PROPERTY "P"\n  UNITS "Units of mass"\n'
+                     '  TYPE SOCIAL\nEND FLOW PROPERTY')
     assert "TYPE PHYSICAL or TYPE ECONOMIC" in e["hint"]
     assert not client.by_name(o.FlowProperty, "P")
 
 
 def test_units_and_properties_in_use_cannot_be_deleted(session, client):
-    e = err(session, 'DELETE UNITS "Units of mass"')
+    e = err(session, 'DELETE UNIT GROUP "Units of mass"')
     assert "still used by Mass (FlowProperty)" in e["message"]
-    e = err(session, 'DELETE PROPERTY "Mass"')
+    e = err(session, 'DELETE FLOW PROPERTY "Mass"')
     assert "still used by" in e["message"] and "(Flow)" in e["message"]
     ok(session, UNITS)
-    ok(session, 'DELETE PROPERTY "Test quantity"')
-    ok(session, 'DELETE UNITS "Units of test"')
+    ok(session, 'DELETE FLOW PROPERTY "Test quantity"')
+    ok(session, 'DELETE UNIT GROUP "Units of test"')
     assert not client.by_name(o.UnitGroup, "Units of test")
 
 
@@ -543,7 +552,7 @@ def test_edit_units_keeps_the_ids_of_units_that_stay(session, client):
     ok(session, UNITS)
     before = {u.name: u.id for u in
               one(client, o.UnitGroup, "Units of test").units}
-    ok(session, 'EDIT UNITS "Units of test"\n  UNIT "tu", 1 REFERENCE\n'
+    ok(session, 'EDIT UNIT GROUP "Units of test"\n  UNIT "tu", 1 REFERENCE\n'
                 '  UNIT "ktu", 1000\n  UNIT "Mtu", 1000000\nEND EDIT')
     after = {u.name: u.id for u in
              one(client, o.UnitGroup, "Units of test").units}
@@ -1301,12 +1310,12 @@ EDIT METHOD "Test method"
         "Test climate", 2
     END NW SET
 END EDIT
-MAKE UNITS "Units of test"
+MAKE UNIT GROUP "Units of test"
     UNIT "tu", 1 REFERENCE
-END UNITS
+END UNIT GROUP
 MAKE FLOW PROPERTY "Test quantity"
     UNITS "Units of test"
-END PROPERTY
+END FLOW PROPERTY
 """)
     assert one(client, o.Project, "Test project").nw_set.name == "Test world"
     assert [s.name for s in one(client, o.ImpactMethod,
