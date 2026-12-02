@@ -81,6 +81,20 @@ and every other entity type, from actors to impact methods
 See [docs/CHANGELOG-0.4.0.md](docs/CHANGELOG-0.4.0.md) for the list and
 the fix for each change in behaviour.
 
+## What 0.5 changed
+
+`PARAMETER` makes an openLCA parameter, and `LET` is a program variable
+that never writes to openLCA ([Parameters](#parameters)). Programs that
+used `LET` for parameters change `LET` to `PARAMETER` on those lines;
+olcaBASIC refuses `LET` inside `MAKE PROCESS`, `BRIDGE` and `SCENARIO`
+and says so. Lists are numbered and take `TOP n` and `SAVE`, `INPUT`
+runs unattended with a `DEFAULT` and picks from a list, parameter values
+can be read from a file and saved, `VARY ALL IN PROCESS` varies a
+process's parameters, and `RESULT("category")` puts a result into a
+variable ([Lists, questions and results in a
+program](#lists-questions-and-results-in-a-program)). See
+[docs/CHANGELOG-0.5.0.md](docs/CHANGELOG-0.5.0.md).
+
 ### What the language refuses
 
 A model that is built or calculated wrongly without an error is worse
@@ -478,6 +492,11 @@ SENSITIVITY ON "My System" USING "IPCC" BY 20%
 END SENSITIVITY
 ```
 
+`VARY ALL IN PROCESS "name"` varies every parameter of that process in
+the system, and `VARY ALL "text"` those whose names contain the text.
+Parameters at 0 are left out, because a percentage of 0 is 0; a NOTE
+names them.
+
 `MONTECARLO "My System" USING "IPCC" RUNS 1000` runs an uncertainty
 analysis, and `CONTRIBUTION` and `INVENTORY` break results down by
 process and by flow. `ALLOCATE PHYSICAL`, `ECONOMIC`, `CAUSAL`, `NONE`
@@ -608,8 +627,9 @@ there too. `GOTO` and line numbers aren't; olcaBASIC says so if you
 try them. A loop stops after 1,000,000 passes, and a SUB that calls
 itself without end is an error, not a hang.
 
-An amount that uses a variable is written into openLCA as a formula, so
-that a scenario or a sensitivity run can change it. olcaBASIC uses
+An amount that uses a parameter is written into openLCA as a formula, so
+that a scenario or a sensitivity run can change it; a `LET` variable in
+it goes in as its value. olcaBASIC uses
 openLCA's maths: the same function names, the same meanings and the
 same order of working. A formula can be copied from a `.baslca` file
 into openLCA's parameter tab, or the other way, and gives the same
@@ -655,6 +675,53 @@ MAKE PROCESS "electricity_switch"
   INPUT USE PROCESS "BRIDGE | Electricity solar | MJ", solar, MJ
 END PROCESS
 ```
+
+### Lists, questions and results in a program
+
+`FIND` and the `PRINT` lists number their lines. `TOP n` gives the
+first n, and `SAVE "file.csv"` writes the list:
+
+```basic
+FIND PROCESS "" TOP 5
+INPUT "Pick a process (number)", choice FROM LIST DEFAULT 1
+SYSTEM choice
+```
+
+`INPUT ... FROM LIST` takes a number on the last list or a name on it,
+and gives the variable the item's name. At the terminal it asks, and a
+wrong answer is asked again. Run from a file, a Session or the MCP,
+nobody is there to ask: `INPUT` takes its `DEFAULT` and says so, and
+without one it stops with an error.
+
+A system's parameter values can be read for a list of names and saved:
+
+```basic
+SHOW SYSTEM "Production of composite part" PARAMS FROM "parameters.csv"
+  SAVE "parameters_values.csv"
+```
+
+The names are the first column of the file, under a header row. Each
+is looked up in the system's parameters and then the global ones, and a
+name found in neither is listed as `NOT FOUND`. The saved file has
+`name,value,scope,formula`.
+
+`RESULT("category")` is the amount of an impact category in the last
+`CALCULATE`, or in the scenario of the last `RUN SCENARIOS`, so a loop
+can use what it has just calculated. `RESULT("category"; name)` reads a
+result kept with `CALCULATE ... AS name`, or a scenario by name.
+
+```basic
+FOR EACH e IN 170, 200
+  SCENARIO "Run"
+    PARAMETER composite_part_electricity = e
+  END SCENARIO
+  RUN SCENARIOS ON "Production of composite part" USING "IPCC" CATEGORY "AR6-100"
+  LET gwp = RESULT("AR6-100")
+  PRINT e, gwp
+NEXT
+```
+
+### The program in memory
 
 The program in memory works as it did on a BBC Micro. `LOAD "file"`
 puts a program there without running it, `LIST` shows it, `RUN` on its
@@ -1031,7 +1098,7 @@ EDIT METHOD "name" [CONFIRM]
 END EDIT
 ```
 
-### Parameters: variables that become openlca parameters
+### Parameters: PARAMETER for openLCA parameters, LET for the program
 
 | Command | Dialect | What it does |
 |---|---|---|
@@ -1191,7 +1258,7 @@ AUDIT [FOLDER] "folder"
 EXTRACT [FOLDER] "folder"
 ```
 
-### Epd: environmental product declarations (en 15804+a2)
+### EPD: environmental product declarations (EN 15804+A2)
 
 | Command | Dialect | What it does |
 |---|---|---|
@@ -1321,7 +1388,7 @@ EXPORT <type> "name or uuid" TO "file.zip"
 SAVE PROGRAM "file.baslca"
 ```
 
-### Programming: basic: variables, loops, conditions, subroutines
+### Programming: BASIC: variables, loops, conditions, subroutines
 
 | Command | Dialect | What it does |
 |---|---|---|

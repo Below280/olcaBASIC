@@ -30,7 +30,7 @@ TOPICS: Dict[str, str] = {
     "EDIT": "Changing what already exists",
     "ENTITIES": "Actors, sources, units, locations, methods and every "
                 "other type",
-    "PARAMETERS": "Variables that become openLCA parameters",
+    "PARAMETERS": "PARAMETER for openLCA parameters, LET for the program",
     "CALCULATE": "Impact results and where they come from",
     "RESULT": "Reading more from a result that is open",
     "SCENARIOS": "Scenarios and sensitivity analysis",
@@ -2696,7 +2696,12 @@ def render_markdown() -> str:
         commands = by_topic(topic)
         if not commands:
             continue
-        out.append(f"### {topic.capitalize()}: {title.lower()}")
+        name = "EPD" if topic == "EPD" else topic.capitalize()
+        # lower-case the first letter only of an ordinary word, so that
+        # BASIC, PARAMETER and openLCA keep their spelling
+        if title[:1].isupper() and title[1:2].islower():
+            title = title[0].lower() + title[1:]
+        out.append(f"### {name}: {title}")
         out.append("")
         out.append("| Command | Dialect | What it does |")
         out.append("|---|---|---|")
