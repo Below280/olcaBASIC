@@ -205,8 +205,8 @@ def check(statements, runtime, connected: bool = True,
             functions.add(stmt.name)
             known.update(stmt.params)
             known.add(stmt.name)
-        elif isinstance(stmt, (ast.ProcessStmt,)):
-            known.update(l.name for l in stmt.local_params)
+        elif isinstance(stmt, (ast.ProcessStmt, ast.BridgeStmt)):
+            known.update(l.name for l in stmt.local_params or [])
         elif isinstance(stmt, ast.EditProcessStmt):
             known.update(l.name for l in stmt.add_params)
         elif isinstance(stmt, ast.ScenarioStmt):
@@ -216,7 +216,8 @@ def check(statements, runtime, connected: bool = True,
     derived = {k.lower() for k in derived}
     # top-level variables defined from other variables are calculated
     for stmt in statements:
-        if isinstance(stmt, (ast.LetStmt, ast.UpdateParamStmt)):
+        if isinstance(stmt, ast.UpdateParamStmt) or (
+                isinstance(stmt, ast.LetStmt) and stmt.parameter):
             if _uses_variables(stmt.expr, known):
                 derived.add(stmt.name.lower())
             else:

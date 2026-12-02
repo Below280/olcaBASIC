@@ -202,7 +202,7 @@ class BridgeStmt(Statement):
     provider_amount: Expr = None
     provider_unit: str = ""
     own_amount: Expr = None
-    local_params: List = field(default_factory=list)   # LET in the block
+    local_params: List = field(default_factory=list)   # PARAMETER in the block
     bridge_flow: Expr = None   # FLOW "name": a flow several bridges share
 
 

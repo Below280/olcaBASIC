@@ -237,3 +237,14 @@ def test_a_mistyped_name_gets_a_suggestion(s):
     r = s.run('SHOW FLOW "Practise part"')
     said = r.errors[0]["message"] + " " + r.errors[0].get("hint", "")
     assert "Did you mean 'Practice part'?" in said
+
+
+def test_a_dry_run_knows_the_parameters_of_a_bridge_block():
+    """Found running the course's rebuild scripts dry (02/12/2026)."""
+    from olcabasic import Session
+    r = Session(offline=True).run(f'''BRIDGE "Heat", MJ
+  PROVIDER "{GAS}"
+  PARAMETER gas_lhv_mj_per_m3 = 35.4
+  INPUT 1 / gas_lhv_mj_per_m3 m3
+END BRIDGE''', dry_run=True)
+    assert r.ok, r.errors
