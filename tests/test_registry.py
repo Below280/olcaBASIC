@@ -200,7 +200,7 @@ def _named_in(text: str, name: str) -> bool:
         for part in listed.split("; "):
             for piece in part.split(", "):
                 head, _, tail = piece.partition(" ")
-                if head != first:
+                if head.split("/")[0] != first:     # CAT/LS
                     continue
                 if (not rest and not tail) or (rest and rest in
                                                tail.split("|")):

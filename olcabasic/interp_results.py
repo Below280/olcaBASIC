@@ -247,32 +247,36 @@ class ResultsInterpMixin:
                 f". Available: {', '.join(extra)}" if extra else ""),
                 stmt.line)
         result["result"] = stmt.result_name or "(current)"
-        self._emit("upstream_tree", result)
+        rows = []
+
+        def walk(node, level):
+            rows.append({"level": level, "process": node.get("name"),
+                         "location": node.get("location", ""),
+                         "amount": node.get("amount"),
+                         "share_pct": node.get("share"),
+                         "pedigree": node.get("dq_entry") or ""})
+            for k in node.get("children", []):
+                walk(k, level + 1)
+            if node.get("other"):
+                o = node["other"]
+                rows.append({"level": level + 1,
+                             "process": f"({o['count']} others)",
+                             "location": "", "amount": o["amount"],
+                             "share_pct": o["share"], "pedigree": ""})
+
+        walk(result["root"], 0)
+        # the same shape as every other RESULT query, plus the tree
+        result.update({
+            "query": "tree", "subject": result.get("category", ""),
+            "title": f"Upstream tree of {result.get('category', '')}",
+            "columns": ["level", "process", "location", "amount",
+                        "share_pct", "pedigree"],
+            "rows": rows, "row_count": len(rows)})
+        self._emit("result_query", result)
         self.runtime.store_results(result, "tree")
         self.out.write(format_tree(result, True))
         if stmt.save is not None:
-            rows = []
-
-            def walk(node, level):
-                rows.append({"level": level, "process": node.get("name"),
-                             "location": node.get("location", ""),
-                             "amount": node.get("amount"),
-                             "share_pct": node.get("share"),
-                             "pedigree": node.get("dq_entry") or ""})
-                for k in node.get("children", []):
-                    walk(k, level + 1)
-                if node.get("other"):
-                    o = node["other"]
-                    rows.append({"level": level + 1,
-                                 "process": f"({o['count']} others)",
-                                 "location": "", "amount": o["amount"],
-                                 "share_pct": o["share"], "pedigree": ""})
-
-            walk(result["root"], 0)
-            self._save_query({"columns": ["level", "process", "location",
-                                          "amount", "share_pct", "pedigree"],
-                              "rows": rows, "query": "tree"},
-                             self._eval_str(stmt.save), stmt.line)
+            self._save_query(result, self._eval_str(stmt.save), stmt.line)
 
     @staticmethod
     def _cut(result: Dict, top: int):

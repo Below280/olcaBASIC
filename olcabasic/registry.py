@@ -2617,6 +2617,10 @@ def overview_names(commands: List[Command]) -> str:
     groups: Dict[str, List[str]] = {}
     for c in commands:
         first, _, rest = c.name.partition(" ")
+        # a one-word command shows its one-word aliases: CAT/LS
+        if not rest:
+            first = "/".join([first] + [a for a in c.aliases
+                                        if " " not in a])
         groups.setdefault(first, []).append(rest)
     parts = []
     for first, rests in groups.items():
