@@ -9,8 +9,10 @@ Part of olcabasic.parser.Parser.
 """
 
 from .ast_nodes import (
-    CalculateProjectStmt, EntityDeleteStmt, EntityExportStmt, EntityFindStmt,
-    EntityMoveStmt, EntityShowStmt, MakeEntityStmt, MethodStmt, ProjectStmt,
+    CalculateProjectStmt, CopyStmt, EntityDeleteStmt, EntityExportStmt,
+    EntityFindStmt,
+    EntityMoveStmt, EntityShowStmt, ImportStmt, MakeEntityStmt, MethodStmt,
+    ProjectStmt, RenameStmt,
     SaveResultAsStmt, ShutdownStmt,
 )
 from .tokeniser import TokenType
@@ -210,6 +212,62 @@ class EntitiesParserMixin:
         self.expect_newline()
         return EntityMoveStmt(line=line, entity_type=etype, ref=ref,
                               destination=dest)
+
+    def at_entity_type_word(self, offset: int = 0) -> bool:
+        """Whether the word at the cursor (plus offset) starts a type
+        word, without consuming or refusing anything."""
+        tok = self.peek_at(offset) if offset else self.peek()
+        if tok.type not in (TokenType.KEYWORD, TokenType.IDENTIFIER):
+            return False
+        word = tok.upper()
+        return (word in ONE_WORD_TYPES or word in RENAMED_TYPES
+                or any(word == first for first, _ in TWO_WORD_TYPES))
+
+    def parse_copy(self, line: int) -> CopyStmt:
+        """COPY <type> "name" AS "new name" [FOLDER "path"]"""
+        self.advance()  # COPY
+        example = 'COPY PROCESS "name" AS "new name"'
+        etype = self.take_entity_type("COPY", example)
+        example = f'COPY {etype} "name" AS "new name"'
+        ref = self._name_after(f"COPY {etype}", example)
+        if not self.match_keyword("AS"):
+            raise self._err("COPY needs AS and the name of the copy.",
+                            hint=example)
+        new_name = self._name_after("COPY ... AS", example)
+        stmt = CopyStmt(line=line, entity_type=etype, ref=ref,
+                        new_name=new_name)
+        if self.match_keyword("FOLDER"):
+            stmt.folder = self._name_after("FOLDER",
+                                           example + ' FOLDER "folder"')
+        self.expect_newline()
+        return stmt
+
+    def parse_rename(self, line: int) -> RenameStmt:
+        """RENAME <type> "name" AS "new name" """
+        self.advance()  # RENAME
+        example = 'RENAME PROCESS "name" AS "new name"'
+        etype = self.take_entity_type("RENAME", example)
+        example = f'RENAME {etype} "name" AS "new name"'
+        ref = self._name_after(f"RENAME {etype}", example)
+        if not self.match_keyword("AS"):
+            raise self._err("RENAME needs AS and the new name.",
+                            hint=example)
+        new_name = self._name_after("RENAME ... AS", example)
+        self.expect_newline()
+        return RenameStmt(line=line, entity_type=etype, ref=ref,
+                          new_name=new_name)
+
+    def parse_import(self, line: int) -> ImportStmt:
+        """IMPORT "file.json" | "file.zip" [CONFIRM]"""
+        self.advance()  # IMPORT
+        filename = self._name_after(
+            "IMPORT", 'IMPORT "model.zip" (openLCA JSON-LD, as EXPORT '
+                      'writes it)')
+        stmt = ImportStmt(line=line, filename=filename)
+        if self.match_keyword("CONFIRM"):
+            stmt.confirm = True
+        self.expect_newline()
+        return stmt
 
     def parse_entity_export(self, line: int) -> EntityExportStmt:
         etype = self.take_entity_type("EXPORT",

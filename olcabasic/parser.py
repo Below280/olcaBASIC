@@ -460,6 +460,16 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             self.advance()
             return self.parse_save_result_as(line)
 
+        # COPY, RENAME and IMPORT (0.5.1) are not reserved words either:
+        # they are recognised by what follows them
+        word = tok.upper() if tok.type == TokenType.IDENTIFIER else ""
+        if word in ("COPY", "RENAME") and self.at_entity_type_word(1):
+            return (self.parse_copy(line) if word == "COPY"
+                    else self.parse_rename(line))
+        if word == "IMPORT" and self.peek_at(1).type in (
+                TokenType.STRING, TokenType.IDENTIFIER):
+            return self.parse_import(line)
+
         # EPD workflow. EPD and MODULE are not reserved words (so they
         # stay usable as variable names); they are recognised here.
         if tok.type == TokenType.IDENTIFIER and tok.upper() == "EPD":

@@ -95,6 +95,21 @@ variable ([Lists, questions and results in a
 program](#lists-questions-and-results-in-a-program)). See
 [docs/CHANGELOG-0.5.0.md](docs/CHANGELOG-0.5.0.md).
 
+## What 0.5.1 changed
+
+One command for each job. `FIND` searches, `SHOW` gives the detail of
+one thing, and `PRINT` prints values: the `PRINT PROCESSES`, `PRINT
+DETAILS` and other list forms are gone, and each says what replaces it.
+`CONTRIBUTION`, `TREE` and `INVENTORY` are now `CALCULATE` followed by
+`RESULT CONTRIBUTION`, `RESULT TREE` (with pedigree scores) and `RESULT
+FLOWS`. Everything that creates something in openLCA starts with `MAKE`:
+`MAKE PROCESS`, `MAKE FLOW`, `MAKE BRIDGE`, `MAKE SYSTEM`. `STORE RESULT`
+writes a result into the database (`SAVE` always writes a file), and
+`UNIT GROUP` and `FLOW PROPERTY` are the type words. `PRINT` takes `;`
+as BBC BASIC did, and `COPY`, `RENAME` and `IMPORT` are new ([Copying,
+renaming and importing](#copying-renaming-and-importing)). See
+[docs/CHANGELOG-0.5.1.md](docs/CHANGELOG-0.5.1.md).
+
 ### What the language refuses
 
 A model that is built or calculated wrongly without an error is worse
@@ -385,6 +400,40 @@ declarations changes no result and leaves the systems as they are.)
 Running a `MAKE PROCESS` block again does not change a process that
 exists: if the block now differs from the process, that is an error
 which lists the differences.
+
+### Copying, renaming and importing
+
+`COPY` makes a new entity of any type from one you have, with a new
+UUID. A copy of background data goes in your build folder, so you can
+change your own version of an ecoinvent process without touching the
+original:
+
+```basic
+SET PROCESS FOLDER "00: My model"
+COPY PROCESS "Cement, background dataset" AS "Cement, my supplier"
+COPY METHOD "EF v3.1" AS "EF v3.1, my factors"
+EDIT METHOD "EF v3.1, my factors"
+  ...
+END EDIT
+```
+
+A copied method brings copies of its categories with it, so editing the
+copy leaves the licensed method alone. `RENAME` keeps the UUID, so
+everything that links to the entity still finds it; it is refused on
+background data:
+
+```basic
+RENAME PROCESS "Concrete block" AS "Concrete block, C30/37"
+```
+
+`IMPORT` reads openLCA JSON-LD, as `EXPORT` and openLCA write it. Objects
+already in the database and unchanged are left alone; if any differ,
+nothing is written until you add `CONFIRM`:
+
+```basic
+IMPORT "Concrete block.zip"
+IMPORT "Concrete block.zip" CONFIRM
+```
 
 ### Flow properties
 
@@ -833,6 +882,9 @@ DATABASE FAMILY "ecoinvent"|"flcac"
 | `MAKE SYSTEM` | olcaBASIC | Create the product system for a process |
 | `LINK` | olcaBASIC | Add the source's product as an input of the target |
 | `MOVE` | olcaBASIC | Move an entity of any type to another folder |
+| `COPY` | olcaBASIC | Copy an entity of any type under a new name |
+| `RENAME` | olcaBASIC | Give an entity a new name, keeping its UUID |
+| `IMPORT` | olcaBASIC | Read openLCA JSON-LD into the database |
 | `DELETE` | olcaBASIC | Delete an entity of any type that nothing else uses, or an empty folder |
 | `CONFIRM DELETE` | olcaBASIC | Let a program delete without being asked each time |
 
@@ -908,6 +960,9 @@ MAKE SYSTEM "process name"
 END SYSTEM
 LINK PROCESS "source" TO PROCESS "target" WITH amount, unit
 MOVE <type> "name" TO "folder"
+COPY <type> "name" AS "new name" [FOLDER "folder"]
+RENAME <type> "name" AS "new name"
+IMPORT "file.json" | "file.zip" [CONFIRM]
 DELETE <type> "name or uuid" [CONFIRM]
 CONFIRM DELETE ON|OFF
 ```

@@ -974,7 +974,7 @@ def test_a_foreign_method_is_refused_without_confirm(session, client):
 def test_a_foreign_method_cannot_be_edited_through_a_session(session, client):
     e = err(session, FOREIGN_EDIT.replace("__CONFIRM__", " CONFIRM"))
     assert "olcaBASIC terminal" in e["hint"]
-    assert "MAKE METHOD" in e["hint"]
+    assert "COPY METHOD" in e["hint"]
     assert _foreign_untouched(client)
 
 

@@ -43,6 +43,7 @@ from .build import BuildMixin
 from .calculate import CalculateMixin
 from .compare import CompareMixin
 from .core import CoreMixin
+from .copying import CopyingMixin
 from .entities import EntitiesMixin
 from .explore import ExploreMixin
 from .fields import FieldsMixin
@@ -56,7 +57,8 @@ logger = logging.getLogger(__name__)
 
 class Engine(CoreMixin, ExploreMixin, BuildMixin, AuditMixin, CalculateMixin,
              AnalysisMixin, ResolveMixin, ResultsMixin, FieldsMixin,
-             EntitiesMixin, ModelMixin, CompareMixin, SoundnessMixin):
+             EntitiesMixin, CopyingMixin, ModelMixin, CompareMixin,
+             SoundnessMixin):
     """One connection's worth of openLCA operations.
 
     Methods return plain dictionaries. A failure is reported as

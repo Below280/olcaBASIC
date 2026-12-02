@@ -107,6 +107,8 @@ _ENTITY_HANDLERS = {
     "CalculateProjectStmt": "_exec_calculate_project",
     "SaveResultAsStmt": "_exec_save_result_as",
     "ShutdownStmt": "_exec_shutdown",
+    "CopyStmt": "_exec_copy", "RenameStmt": "_exec_rename",
+    "ImportStmt": "_exec_import",
 }
 
 _ENTITY_COMMANDS = {

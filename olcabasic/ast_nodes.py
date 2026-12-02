@@ -766,6 +766,30 @@ class EntityExportStmt(Statement):
 
 
 @dataclass
+class CopyStmt(Statement):
+    """COPY <type> "name" AS "new name" [FOLDER "path"] (0.5.1)"""
+    entity_type: str = ""
+    ref: Expr = None
+    new_name: Expr = None
+    folder: Expr = None
+
+
+@dataclass
+class RenameStmt(Statement):
+    """RENAME <type> "name" AS "new name" (0.5.1): same UUID"""
+    entity_type: str = ""
+    ref: Expr = None
+    new_name: Expr = None
+
+
+@dataclass
+class ImportStmt(Statement):
+    """IMPORT "file.json" | "file.zip" [CONFIRM] (0.5.1): JSON-LD"""
+    filename: Expr = None
+    confirm: bool = False
+
+
+@dataclass
 class MakeEntityStmt(Statement):
     """MAKE or EDIT ACTOR | SOURCE | CURRENCY | LOCATION | UNITS |
     PROPERTY | SOCIAL INDICATOR | DQ SYSTEM "name" ... END.

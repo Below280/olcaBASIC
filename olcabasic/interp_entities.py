@@ -1,6 +1,6 @@
 """
 Every entity type, in the language: the generic FIND, SHOW, DELETE,
-MOVE and EXPORT, the MAKE and EDIT blocks, methods, projects, stored
+MOVE, EXPORT, COPY, RENAME and IMPORT, the MAKE and EDIT blocks, methods, projects, stored
 results and SHUTDOWN SERVER.
 
 Part of olcabasic.interpreter.Interpreter.
@@ -8,9 +8,12 @@ Part of olcabasic.interpreter.Interpreter.
 
 import json
 import os
+import zipfile
 from typing import Dict, List, Optional
 
 from .ast_nodes import StringLiteral
+from .background import REFUSAL_HINT as BACKGROUND_HINT, is_background_folder
+from .engine.copying import IMPORT_ORDER, plural
 from .errors import BasicError
 from .formatting import (
     format_dq_systems,
@@ -25,8 +28,8 @@ FOREIGN_BACKUP = (
 FOREIGN_NEEDS_A_PERSON = (
     "Changing a method that olcaBASIC did not make needs a person at the "
     "olcaBASIC terminal to answer YES; it cannot be done through a "
-    "Session or the MCP. Copy the method in openLCA and make your own "
-    "with MAKE METHOD if you need different factors.")
+    "Session or the MCP. COPY METHOD \"name\" AS \"new name\" makes a "
+    "copy of your own, which EDIT METHOD changes freely.")
 
 
 class EntitiesInterpMixin:
@@ -284,6 +287,156 @@ class EntitiesInterpMixin:
         self._emit("move_any", result)
         label = self.bridge.entity_label(stmt.entity_type)
         self.out.write(f"  Moved {label} '{result['name']}' to '{dest}'")
+        self.bridge.refresh_caches()
+
+    # ── COPY, RENAME, IMPORT (0.5.1) ─────────────────────────
+
+    def _copy_folder(self, stmt, info: Dict):
+        """Where a copy goes: the FOLDER on the line, else the build
+        folder (the flow folder for a flow), else beside the original.
+        A copy of background data never goes beside it."""
+        if stmt.folder is not None:
+            return self._build_folder(stmt.folder, stmt.line)
+        rt = self.runtime
+        folder = (rt.flow_folder if stmt.entity_type == "FLOW" else "") \
+            or rt.process_folder
+        if folder:
+            self._default("FOLDER", folder)
+            return folder
+        if is_background_folder(info.get("folder") or ""):
+            raise BasicError(
+                f"'{info['name']}' is background data, in "
+                f"'{info['folder']}', so its copy goes in your build folder, "
+                f"and none is set.", stmt.line,
+                hint='Add FOLDER "00: My model" to the line, or SET PROCESS '
+                     'FOLDER first.')
+        return None
+
+    def _exec_copy(self, stmt):
+        self._require_bridge(stmt.line)
+        self._refuse_flow_map(stmt)
+        ref = self._eval_str(stmt.ref)
+        new_name = self._eval_str(stmt.new_name)
+        info = self.bridge.resolve_one(stmt.entity_type, ref)
+        if "id" not in info:
+            self._engine_fail(info, stmt.line)
+        folder = self._copy_folder(stmt, info)
+        result = self.bridge.copy_entity(stmt.entity_type, info["id"],
+                                         new_name, folder)
+        if "error" in result:
+            self._engine_fail(result, stmt.line)
+        self._emit("copy_entity", result)
+        where = f" in '{result['folder']}'" if result["folder"] else ""
+        self.out.write(f"  Copied {result['label']} '{result['from']}' to "
+                       f"'{result['name']}'{where} (a new UUID)")
+        if result.get("categories"):
+            self.out.write(
+                f"  Its {result['categories']} impact categories were "
+                f"copied with it, so EDIT METHOD \"{result['name']}\" "
+                f"changes the copy and leaves '{result['from']}' alone.")
+        if stmt.entity_type == "PROCESS":
+            self.runtime.built_processes.add(result["id"])
+            if result.get("product"):
+                self.out.write(
+                    f"  NOTE: the copy makes the same product as the "
+                    f"original, '{result['product']}', so two processes now "
+                    f"provide it. Name the one you mean in INPUT USE PROCESS "
+                    f"and MAKE SYSTEM.")
+        self.bridge.refresh_caches()
+
+    def _exec_rename(self, stmt):
+        self._require_bridge(stmt.line)
+        self._refuse_flow_map(stmt)
+        ref = self._eval_str(stmt.ref)
+        new_name = self._eval_str(stmt.new_name)
+        info = self.bridge.resolve_one(stmt.entity_type, ref)
+        if "id" not in info:
+            self._engine_fail(info, stmt.line)
+        if is_background_folder(info.get("folder") or ""):
+            raise BasicError(
+                f"RENAME refused: '{info['name']}' is background data, in "
+                f"'{info['folder']}'.", stmt.line,
+                hint=f"COPY {stmt.entity_type} \"{info['name']}\" AS "
+                     f"\"{new_name}\" makes a copy of your own under the "
+                     f"new name. " + BACKGROUND_HINT)
+        result = self.bridge.rename_entity(stmt.entity_type, info["id"],
+                                           new_name)
+        if "error" in result:
+            self._engine_fail(result, stmt.line)
+        self._emit("rename_entity", result)
+        self.out.write(f"  Renamed {result['label']} '{result['from']}' to "
+                       f"'{result['name']}' (same UUID, so whatever links "
+                       f"to it is unchanged)")
+        if stmt.entity_type == "PROCESS" and result.get("product"):
+            self.out.write(f"  Its product keeps its name, "
+                           f"'{result['product']}': RENAME FLOW changes it.")
+        self.bridge.refresh_caches()
+
+    def _exec_import(self, stmt):
+        self._require_bridge(stmt.line)
+        path = self._eval_str(stmt.filename)
+        if not path.lower().endswith((".json", ".zip")):
+            raise BasicError(
+                f"'{path}' is not a .json or .zip file. IMPORT reads "
+                f"openLCA JSON-LD: one object in a .json file, or a .zip as "
+                f"EXPORT and openLCA write it.", stmt.line)
+        full = os.path.abspath(path)
+        if not os.path.isfile(full):
+            raise BasicError(f"There is no file '{full}'.", stmt.line)
+        try:
+            objects, skipped = self.bridge.read_json_ld(full)
+        except (ValueError, OSError, zipfile.BadZipFile) as e:
+            raise BasicError(f"'{full}' could not be read as JSON-LD: {e}",
+                             stmt.line)
+        if not objects:
+            raise BasicError(
+                f"'{full}' holds no openLCA objects (each needs an @type "
+                f"and an @id).", stmt.line)
+        plan = self.bridge.import_plan(objects)
+        differ = plan["differ"]
+        background = [p for p in differ if is_background_folder(
+            getattr(p[2], "category", "") or "")]
+        changed = [p for p in differ if p not in background]
+        if changed and not stmt.confirm:
+            names = ", ".join(f"'{d.get('name', d['@id'])}'"
+                              for _, d, _ in changed[:5])
+            more = (f" and {len(changed) - 5} more"
+                    if len(changed) > 5 else "")
+            raise BasicError(
+                f"IMPORT would write over {len(changed)} "
+                f"object{'s' if len(changed) != 1 else ''} in the database "
+                f"that differ from the file: {names}{more}.", stmt.line,
+                hint=f'Nothing was written. To write over them: IMPORT '
+                     f'"{path}" CONFIRM.')
+        write = [(cls, d) for cls, d in plan["new"]] + \
+                [(cls, d) for cls, d, _ in changed]
+        if write:
+            result = self.bridge.import_objects(write)
+            if "error" in result:
+                self._engine_fail(result, stmt.line)
+            self._emit("import_json_ld", result)
+            counts = {}
+            for cls, _ in write:
+                counts[cls] = counts.get(cls, 0) + 1
+            listed = ", ".join(plural(cls, counts[cls])
+                               for cls in IMPORT_ORDER if cls in counts)
+            self.out.write(f"  Imported from {full}: {listed}")
+            if changed:
+                self.out.write(f"  ({len(changed)} of them written over "
+                               f"what was in the database.)")
+        else:
+            self.out.write(f"  Nothing to import from {full}.")
+        if plan["same"]:
+            self.out.write(f"  {len(plan['same'])} already in the database "
+                           f"and unchanged.")
+        if background:
+            self.out.write(
+                f"  NOTE: {len(background)} differ from background data in "
+                f"the database and were not written: olcaBASIC does not "
+                f"change background data.")
+        if skipped:
+            self.out.write(f"  NOTE: {len(skipped)} entries of the file are "
+                           f"not openLCA objects and were skipped.")
         self.bridge.refresh_caches()
 
     # ── EXPORT ───────────────────────────────────────────────

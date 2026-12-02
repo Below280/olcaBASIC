@@ -539,6 +539,52 @@ END SYSTEM''',
               "refused.",
         statements=("MoveStmt", "EntityMoveStmt")),
     Command(
+        name="COPY", topic="BUILD",
+        usage='COPY <type> "name" AS "new name" [FOLDER "folder"]',
+        summary="Copy an entity of any type under a new name",
+        example='SET PROCESS FOLDER "00: My model"\n'
+                'COPY PROCESS "Concrete block" AS "Concrete block, low cement"\n'
+                'COPY METHOD "EF v3.1" AS "EF v3.1, my factors"',
+        notes="The copy has a new UUID and is otherwise the same. It goes "
+              "in the FOLDER on the line, else the build folder (SET PROCESS "
+              "FOLDER; SET FLOW FOLDER for a flow), else beside the "
+              "original. A copy of background data always goes in your own "
+              "folder: give one if none is set. A copied process makes the "
+              "same product as the original, so name the one you mean where "
+              "you use it. A copied impact method gets copies of its "
+              "categories and is tagged olcaBASIC, so EDIT METHOD changes "
+              "the copy and leaves the original alone.\n"
+              "The type is any of: PROCESS, SYSTEM, FLOW, FLOW PROPERTY, "
+              "UNIT GROUP, PARAMETER, METHOD, CATEGORY, LOCATION, DQ SYSTEM, "
+              "ACTOR, SOURCE, CURRENCY, SOCIAL INDICATOR, PROJECT, RESULT and "
+              "EPD.",
+        statements=("CopyStmt",)),
+    Command(
+        name="RENAME", topic="BUILD",
+        usage='RENAME <type> "name" AS "new name"',
+        summary="Give an entity a new name, keeping its UUID",
+        example='RENAME PROCESS "Concrete block" AS "Concrete block, C30/37"',
+        notes="Links in openLCA are by UUID, so whatever uses the entity "
+              "still finds it. Renaming a process leaves its product flow's "
+              "name as it was: RENAME FLOW changes that. A global parameter "
+              "that formulas use is refused, since formulas name it. "
+              "Background data is not renamed: COPY it under the new name "
+              "instead.",
+        statements=("RenameStmt",)),
+    Command(
+        name="IMPORT", topic="BUILD",
+        usage='IMPORT "file.json" | "file.zip" [CONFIRM]',
+        summary="Read openLCA JSON-LD into the database",
+        example='IMPORT "Concrete block.zip"',
+        notes="A .json file holds one object (or a list); a .zip is laid "
+              "out as openLCA and EXPORT write it. Each object keeps its "
+              "UUID and folder, and what others point at is written first. "
+              "An object that is in the database already and the same is "
+              "left as it is. If any differ, nothing is written and the "
+              "error names them: IMPORT ... CONFIRM writes over them. "
+              "Background data in the database is never written over.",
+        statements=("ImportStmt",)),
+    Command(
         name="DELETE", topic="BUILD",
         usage='DELETE <type> "name or uuid" [CONFIRM]',
         summary="Delete an entity of any type that nothing else uses, or an empty folder",
@@ -942,7 +988,9 @@ END METHOD''',
               "and categories olcaBASIC makes are tagged olcaBASIC, which "
               "is how EDIT METHOD and DELETE METHOD tell them from a "
               "licensed method pack. Making a method that exists changes "
-              "nothing.",
+              "nothing. To start from a method you have, COPY METHOD "
+              "\"name\" AS \"new name\" gives a copy of your own, with "
+              "copies of its categories, to change with EDIT METHOD.",
         statements=("MethodStmt",)),
     Command(
         name="EDIT METHOD", topic="ENTITIES",
@@ -979,8 +1027,10 @@ END EDIT''',
               "the database up first. With CONFIRM a person at the "
               "terminal has to answer YES; through a Session or the MCP "
               "it is refused. Such methods are licensed and shared by "
-              "every model in the database: copy the method in openLCA, "
-              "or make your own with MAKE METHOD.",
+              "every model in the database: COPY METHOD \"name\" AS "
+              "\"new name\" makes a copy of your own (its categories are "
+              "copied too, and the copy is tagged olcaBASIC), which EDIT "
+              "METHOD changes without CONFIRM.",
         statements=("MethodStmt",)),
     Command(
         name="PARAMETERISE PROCESS", aliases=("PARAMETERIZE PROCESS",),
@@ -2249,6 +2299,9 @@ IPC_USE: Dict[str, Tuple[str, ...]] = {
     "MAKE SYSTEM": _READ + ("data/create/system", "data/put"),
     "LINK": _READ + ("data/put",),
     "MOVE": _READ + ("data/put",),
+    "COPY": _READ + ("data/put",),
+    "RENAME": _READ + ("data/put",),
+    "IMPORT": ("data/get", "data/put"),
     "DELETE": _READ + ("data/delete", "data/get/usage", "data/get/all"),
     "EPD DQ SHEET": _READ + ("result/calculate", "result/dispose"),
     "EPD DQ TABLE": _READ + ("result/calculate", "result/dispose"),
