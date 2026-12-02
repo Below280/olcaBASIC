@@ -239,6 +239,30 @@ class CompareMixin:
         except Exception as ex:
             return {"error": str(ex)}
 
+    @staticmethod
+    def _pair_rows(stored: List[Dict], block: List[Dict]) -> List[tuple]:
+        """Pair a flow's exchanges in the database with the block's. The
+        order of exchanges means nothing in openLCA, so a flow that is
+        there more than once is matched as a set: equal rows first, then
+        each remaining block row with the stored row it differs from
+        least (ties by position)."""
+        if len(stored) <= 1:
+            return list(zip(stored, block))
+        s_left = list(range(len(stored)))
+        pairs, b_left = [], []
+        for b in block:
+            hit = next((i for i in s_left if _same(stored[i], b)), None)
+            if hit is None:
+                b_left.append(b)
+            else:
+                s_left.remove(hit)
+        for b in b_left:
+            i = min(s_left, key=lambda i: sum(
+                not _same(stored[i][k], b[k]) for k in b))
+            s_left.remove(i)
+            pairs.append((stored[i], b))
+        return pairs
+
     def _differences(self, have: Dict, want: Dict, given_doc: set) -> List[str]:
         """have: the stored process; want: what the block describes."""
         out: List[str] = []
@@ -261,7 +285,7 @@ class CompareMixin:
                     out.append(f"{label} is there {len(stored)} times in "
                                f"the database and {len(block)} in the block.")
                 continue
-            for s_row, b_row in zip(stored, block):
+            for s_row, b_row in self._pair_rows(stored, block):
                 for what in s_row:
                     a, b = s_row[what], b_row[what]
                     if _same(a, b):

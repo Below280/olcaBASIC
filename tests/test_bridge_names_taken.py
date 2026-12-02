@@ -72,8 +72,9 @@ MAKE PROCESS "Steel bracket production"
   INPUT USE PROCESS "BRIDGE | Steel | kg", 2, kg
 END PROCESS''')
     assert r.ok, r.errors
-    assert ("BRIDGE | Steel | kg already exists in 00: Training/microalgae "
-            "example/bridges/materials, with the same provider. Using it."
+    assert ("Bridge exists: BRIDGE | Steel | kg (kg), in 00: Training/"
+            "microalgae example/bridges/materials, with the same provider. "
+            "Using it."
             in r.text)
     assert len(_named(c, "BRIDGE | Steel | kg")) == 1
 

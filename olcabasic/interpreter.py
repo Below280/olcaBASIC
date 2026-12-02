@@ -1754,8 +1754,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             # the same bridge, in another model's folder: used, and left
             # as it is
             self.out.write(
-                f"  {name} already exists in {result['category']}, with the "
-                f"same provider. Using it.")
+                f"  Bridge exists: {name} ({stmt.unit}), in "
+                f"{result['category']}, with the same provider. Using it.")
             if epd is not None:
                 epd._reset_progress()
             return
@@ -2255,7 +2255,14 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self._emit("create_global_parameter", result)
         if "error" in result:
             raise BasicError(f"Global parameter '{name}': "
-                             f"{result['error']}", line)
+                             f"{result['error']}", line,
+                             hint=result.get("hint", ""))
+        if result.get("renamed_from") is not None:
+            self.out.write(
+                f"  NOTE: the global parameter '{result['renamed_from']}' "
+                f"is now spelt '{name}', as the program spells it (openLCA "
+                f"ignores case, and a space at the end of a name is easy to "
+                f"miss). The same parameter: its id is unchanged.")
 
         # Warn when overwriting a global this session didn't create:
         # it may belong to another model in the same database

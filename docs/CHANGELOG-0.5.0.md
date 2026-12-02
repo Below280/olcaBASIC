@@ -83,3 +83,9 @@ NEXT
 ## Smaller
 
 - A dry run no longer says `PRINT a, b` needs a connection, and counts `VARY ALL` as something to vary.
+
+## From the live run of the course's rebuild scripts (02/12/2026)
+
+- **A flow that is in a process twice is compared as a set.** `PMMA production` takes grid electricity twice (polymerisation and extrusion); the database held the two exchanges in the other order, and the block was refused as changed. Equal exchanges are now paired first, then each remaining one with the stored exchange it differs from least, so a real change is still reported as one difference.
+- **A global parameter is found whatever its case, and with a space at the end of its name.** The course database's `factory_impact_per_part ` (typed with a trailing space) was not matched by the program's `factory_impact_per_part`, and a second global of that name was made. Now the existing one is updated and given the program's spelling, with a NOTE; its id stays. Two globals that match one name are refused, with their ids, because a formula could mean either.
+- **One wording for a bridge that is there already:** `Bridge exists: BRIDGE | Steel | kg (kg)`, and for one in another model's folder `Bridge exists: BRIDGE | Steel | kg (kg), in 00: Training/..., with the same provider. Using it.`

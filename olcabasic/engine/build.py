@@ -73,19 +73,35 @@ class BuildMixin:
                 return {"error": f"Formula for '{name}' refers to itself."}
 
         try:
-            existing = None
+            # openLCA ignores case in parameter names, and a name typed in
+            # its editor can keep a space at the end: 'mass ' is mass
+            key = name.strip().lower()
+            matches = []
             for desc in self._get_descriptors(o.Parameter):
-                if desc.name == name:
+                if (desc.name or "").strip().lower() == key:
                     found = self.client.get(o.Parameter, desc.id)
                     if found is not None and self._is_global(found):
-                        existing = found
-                        break
+                        matches.append(found)
+            if len(matches) > 1:
+                listed = "; ".join(f"'{q.name}' ({q.id})" for q in matches)
+                return {"error": f"The database has {len(matches)} global "
+                                 f"parameters called {name}: {listed}. A "
+                                 f"formula that uses {name} could mean any "
+                                 f"of them.",
+                        "hint": "Delete the ones that are not used (CONFIRM "
+                                "DELETE ON, DELETE PARAMETER \"id\"), then "
+                                "run this again."}
+            existing = matches[0] if matches else None
+            renamed_from = None
 
             if existing:
                 previous = {"value": existing.value,
                             "formula": existing.formula or None,
                             "is_input": bool(existing.is_input_parameter)}
                 param = existing
+                if existing.name != name:
+                    renamed_from = existing.name
+                    param.name = name
             else:
                 previous = None
                 param = o.Parameter()
@@ -116,6 +132,8 @@ class BuildMixin:
                 "formula": formula or None,
                 "already_existed": existing is not None,
             }
+            if renamed_from is not None:
+                result["renamed_from"] = renamed_from
             if previous:
                 result["previous"] = previous
                 # openLCA stores a calculated value on formula
