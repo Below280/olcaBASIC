@@ -3,7 +3,7 @@
 import pytest
 
 from olcabasic import ast_nodes as ast
-from olcabasic.parser import parse
+from olcabasic.parser import ParseError, parse
 
 
 def one(source):
@@ -49,24 +49,26 @@ def test_print_results():
     assert isinstance(one("PRINT RESULTS"), ast.PrintResultsStmt)
 
 
-@pytest.mark.parametrize("source,sub,nargs", [
-    ("PRINT DATABASE", "DATABASE", 0),
-    ('PRINT PROCESSES("cement")', "PROCESSES", 1),
-    ('PRINT PROCESSES("cement", "C:", "GB")', "PROCESSES", 3),
-    ('PRINT METHODS("EF")', "METHODS", 1),
-    ("PRINT SYSTEMS", "SYSTEMS", 0),
-    ('PRINT PARAMS("sys")', "PARAMS", 1),
-    ('PRINT GLOBAL PARAMS("x")', "GLOBAL_PARAMS", 1),
-    ('PRINT DETAILS("proc")', "DETAILS", 1),
-    ('PRINT QUALITY("proc")', "QUALITY", 1),
-    ('PRINT LINKS("sys", "steel")', "LINKS", 2),
-    ('PRINT UNITS("kWh")', "UNITS", 1),
-    ("PRINT DQ SYSTEMS", "DQ_SYSTEMS", 0),
+@pytest.mark.parametrize("source,instead", [
+    ("PRINT DATABASE", "Type: DATABASE INFO"),
+    ('PRINT PROCESSES("cement")', 'Type: FIND PROCESS "cement"'),
+    ('PRINT PROCESSES("cement", "C:")', 'Type: FIND PROCESS "cement" IN "C:"'),
+    ('PRINT METHODS("EF")', 'Type: FIND METHOD "EF"'),
+    ("PRINT SYSTEMS", 'Type: FIND SYSTEM ""'),
+    ("PRINT FLOWS", 'Type: FIND FLOW'),
+    ('PRINT PARAMS("sys")', 'Type: SHOW SYSTEM "sys" PARAMS'),
+    ('PRINT GLOBAL PARAMS("x")', 'Type: FIND PARAMETER "x"'),
+    ('PRINT DETAILS("proc")', 'Type: SHOW PROCESS "proc"'),
+    ('PRINT QUALITY("proc")', 'Type: SHOW PROCESS "proc" QUALITY'),
+    ('PRINT LINKS("sys", "steel")', 'Type: SHOW SYSTEM "sys" LINKS "steel"'),
+    ('PRINT UNITS("kWh")', 'Type: FIND UNIT "kWh"'),
+    ("PRINT DQ SYSTEMS", 'Type: SHOW DQ SYSTEM "name"'),
 ])
-def test_print_sub_commands(source, sub, nargs):
-    s = one(source)
-    assert isinstance(s, ast.PrintStmt)
-    assert s.sub_command == sub and len(s.args) == nargs
+def test_removed_print_lists_say_what_to_type(source, instead):
+    with pytest.raises(ParseError) as e:
+        one(source)
+    assert "was removed in 0.5.1" in str(e.value)
+    assert instead in str(e.value)
 
 
 @pytest.mark.parametrize("source,sub,nargs", [

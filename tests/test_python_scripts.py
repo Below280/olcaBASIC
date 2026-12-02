@@ -53,8 +53,8 @@ def test_find_process_top_numbers_the_first_n(s):
     assert kept["kind"] == "PROCESS" and len(kept["items"]) == 3
 
 
-def test_print_methods_and_systems_are_numbered(s):
-    r = s.run(WIDGET + "PRINT METHODS TOP 2\nPRINT SYSTEMS")
+def test_find_method_and_system_lists_are_numbered(s):
+    r = s.run(WIDGET + 'FIND METHOD "" TOP 2\nFIND SYSTEM ""')
     assert r.ok, r.errors
     assert "2 methods (of 7)" in r.text
     assert any(ln.split()[:2] == ["1", "Widget"] for ln in r.text.splitlines())
@@ -283,3 +283,13 @@ def test_result_goes_into_a_let_not_a_parameter(s):
 def test_result_with_nothing_calculated(s):
     r = s.run('PRINT RESULT("x")')
     assert not r.ok and "there is none yet" in r.errors[0]["message"]
+
+
+# ── 0.5.1: SHOW DQ SYSTEM has the PEDIGREE order ─────────────
+
+def test_show_dq_system_numbers_its_indicators(s):
+    r = s.run('SHOW DQ SYSTEM "Test Process Quality System"')
+    assert r.ok, r.errors
+    assert "    1. Indicator 1" in r.text and "    4. Indicator 4" in r.text
+    assert "PEDIGREE (...) takes one score per indicator" in r.text
+    assert "Indicator 5" not in r.text

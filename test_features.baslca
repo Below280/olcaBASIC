@@ -45,8 +45,9 @@ PRINT "=== SEARCH ==="
 FIND PROCESS "Portland cement"
 FIND PROCESS "ready-mix"
 FIND FLOW "Carbon dioxide"
-PRINT METHODS
-PRINT DQ SYSTEMS
+FIND METHOD ""
+FIND DQ SYSTEM ""
+SHOW DQ SYSTEM "Flow Pedigree"
 
 PRINT "=== CONTROL FLOW ==="
 FOR i = 1 TO 3
@@ -182,7 +183,7 @@ DELETE PROCESS "Test concrete; at plant"
 
 PRINT "=== PEDIGREE ON OUR OWN LINES ==="
 REM Uses the first data quality system whose name contains "Flow
-REM Pedigree" (PRINT DQ SYSTEMS above lists yours). If yours is named
+REM Pedigree" (FIND DQ SYSTEM "" above lists yours). If yours is named
 REM differently, change the FLOW SCHEMA line.
 SET PROCESS FOLDER "00: Test"
 MAKE PROCESS "Test pedigree check"

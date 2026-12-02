@@ -668,14 +668,14 @@ def test_cdir_creates_and_enters(run, interp):
 
 
 def test_database_info_and_family(run):
-    out = run("PRINT DATABASE")
+    out = run("DATABASE INFO")
     assert "Family:          ecoinvent" in out
     out = run('DATABASE FAMILY "flcac"')
     assert "database_family: flcac" in out
 
 
 def test_refresh_clears_caches(run, engine):
-    run("PRINT DATABASE")
+    run("DATABASE INFO")
     assert engine._cache
     assert "Caches cleared." in run("REFRESH")
     assert not engine._cache

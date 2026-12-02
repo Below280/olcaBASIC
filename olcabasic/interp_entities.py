@@ -13,6 +13,7 @@ from typing import Dict, List, Optional
 from .ast_nodes import StringLiteral
 from .errors import BasicError
 from .formatting import (
+    format_dq_systems,
     format_entities, format_entity, format_project_results,
 )
 
@@ -131,6 +132,21 @@ class EntitiesInterpMixin:
             self._engine_fail(result, stmt.line)
         self._emit("show_entity", result)
         self.out.write(format_entity(result))
+        if stmt.entity_type == "DQ SYSTEM" and not stmt.mode:
+            self._show_dq_layout(result.get("name") or ref, stmt.line)
+
+    def _show_dq_layout(self, name: str, line: int):
+        """The indicators in position order: the order of the scores in
+        PEDIGREE (1;2;4;1;3)."""
+        listed = self.bridge.list_dq_systems()
+        if "error" in listed:
+            self._engine_fail(listed, line)
+        mine = [d for d in listed.get("dq_systems", [])
+                if d.get("name", "").lower() == name.lower()]
+        if mine:
+            text = format_dq_systems({"dq_systems": mine})
+            # the count line is for a list; one system needs no count
+            self.out.write("\n".join(text.splitlines()[2:]))
 
     # ── DELETE ───────────────────────────────────────────────
 

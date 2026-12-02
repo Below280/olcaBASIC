@@ -722,6 +722,46 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
 
     # ── Individual statement parsers ─────────────────────
 
+    def _removed_print(self, line: int):
+        """The error for a PRINT list removed in 0.5.1, with what to type."""
+        word = self.advance().upper()
+        if word == "GLOBAL" and self.at_keyword("PARAMS"):
+            self.advance()
+            word = "GLOBAL PARAMS"
+        elif word == "DQ" and self.at_keyword("SYSTEMS"):
+            self.advance()
+            word = "DQ SYSTEMS"
+        args = []
+        if self.peek().type == TokenType.LPAREN:
+            self.advance()
+            while self.peek().type not in (TokenType.RPAREN,
+                                           TokenType.NEWLINE, TokenType.EOF):
+                tok = self.advance()
+                if tok.type == TokenType.STRING:
+                    args.append(tok.value)
+        q = lambda i, d="text": f'"{args[i]}"' if len(args) > i else f'"{d}"'
+        instead = {
+            "PROCESSES": f"FIND PROCESS {q(0)}"
+                         + (f" IN {q(1)}" if len(args) > 1 else ""),
+            "METHODS": f"FIND METHOD {q(0, '')}",
+            "SYSTEMS": f"FIND SYSTEM {q(0, '')}",
+            "FLOWS": f"FIND FLOW {q(0)}",
+            "DETAILS": f"SHOW PROCESS {q(0, 'process')}",
+            "QUALITY": f"SHOW PROCESS {q(0, 'process')} QUALITY",
+            "PARAMS": f"SHOW SYSTEM {q(0, 'system')} PARAMS",
+            "GLOBAL PARAMS": f"FIND PARAMETER {q(0, '')}",
+            "LINKS": f"SHOW SYSTEM {q(0, 'system')} LINKS"
+                     + (f" {q(1)}" if len(args) > 1 else ""),
+            "UNITS": f"FIND UNIT {q(0, 'unit')}",
+            "DATABASE": "DATABASE INFO",
+            "DQ SYSTEMS": 'SHOW DQ SYSTEM "name" (FIND DQ SYSTEM "" lists '
+                          'the names)',
+        }[word]
+        raise ParseError(
+            f"PRINT {word} was removed in 0.5.1.", line,
+            hint=f"Type: {instead}. FIND searches, SHOW gives the detail of "
+                 f"one thing, and PRINT prints values.")
+
     def _save_clause(self):
         """SAVE "file" at the end of the line, or on the line after it
         (indented, as a continuation). None if there is neither."""
@@ -788,47 +828,13 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             self.expect_newline()
             return PrintResultsStmt(line=line)
 
-        # PRINT sub-commands: DATABASE, PROCESSES, METHODS, etc.
-        sub_cmds = {
-            "DATABASE", "PROCESSES", "METHODS", "SYSTEMS",
-            "FLOWS", "PARAMS", "DETAILS", "QUALITY",
-            "LINKS", "UNITS", "GLOBAL", "DQ",
-        }
-        if tok.type == TokenType.KEYWORD and tok.upper() in sub_cmds:
-            sub = self.advance().upper()
-
-            # Handle PRINT GLOBAL PARAMS
-            if sub == "GLOBAL" and self.at_keyword("PARAMS"):
-                self.advance()
-                sub = "GLOBAL_PARAMS"
-
-            # Handle PRINT DQ SYSTEMS
-            if sub == "DQ" and self.at_keyword("SYSTEMS"):
-                self.advance()
-                sub = "DQ_SYSTEMS"
-
-            # Parse optional arguments in parentheses
-            args = []
-            if self.peek().type == TokenType.LPAREN:
-                self.advance()
-                while self.peek().type != TokenType.RPAREN:
-                    args.append(self.parse_expr())
-                    if self.peek().type == TokenType.COMMA:
-                        self.advance()
-                if self.peek().type == TokenType.RPAREN:
-                    self.advance()
-
-            top = None
-            if sub in ("PROCESSES", "METHODS", "SYSTEMS", "FLOWS") \
-                    and self.match_keyword("TOP"):
-                top = self.parse_expr()
-            save_to = None
-            if sub in ("PROCESSES", "METHODS", "SYSTEMS", "PARAMS",
-                       "GLOBAL_PARAMS"):
-                save_to = self._save_clause()
-            self.expect_newline()
-            return PrintStmt(line=line, sub_command=sub, args=args, top=top,
-                             save_to=save_to)
+        # PRINT lists and details were removed in 0.5.1: FIND searches,
+        # SHOW gives the detail of one thing, PRINT prints values
+        removed = {"DATABASE", "PROCESSES", "METHODS", "SYSTEMS", "FLOWS",
+                   "PARAMS", "DETAILS", "QUALITY", "LINKS", "UNITS",
+                   "GLOBAL", "DQ"}
+        if tok.type == TokenType.KEYWORD and tok.upper() in removed:
+            self._removed_print(line)
 
         # PRINT expression
         expr = self.parse_expr()

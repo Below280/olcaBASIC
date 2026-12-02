@@ -261,7 +261,7 @@ COMMANDS: List[Command] = [
         example='SHOW PARAMETER "cement_mass"',
         statements=("ShowStmt",)),
     Command(
-        name="DATABASE INFO", aliases=("PRINT DATABASE", "DATABASE"),
+        name="DATABASE INFO", aliases=("DATABASE",),
         topic="EXPLORE",
         usage="DATABASE INFO",
         summary="Count what is in the database and name its family",
@@ -275,75 +275,6 @@ COMMANDS: List[Command] = [
         notes="The family is detected when olcaBASIC connects. ecoinvent "
               "covers ecoinvent, EN15804GD, HiQLCD and BAFU; flcac covers "
               "the US LCA Commons, US LCI and USEEIO.",
-        statements=("PrintStmt",)),
-    Command(
-        name="PRINT PROCESSES", topic="EXPLORE",
-        usage='PRINT PROCESSES("text" [, "folder"]) [TOP n] [SAVE "file.csv"]',
-        summary="Search processes (same as FIND PROCESS)",
-        example='PRINT PROCESSES("cement")',
-        notes="Lines are numbered, so INPUT ... FROM LIST can pick one. TOP n "
-              "gives the first n, in the order openLCA returns them. SAVE "
-              "\"file.csv\" writes the list.",
-        statements=("PrintStmt",)),
-    Command(
-        name="PRINT METHODS", topic="EXPLORE",
-        usage='PRINT METHODS(["text"]) [TOP n] [SAVE "file.csv"]',
-        summary="List impact methods",
-        example='PRINT METHODS("EF")',
-        notes="Lines are numbered, so INPUT ... FROM LIST can pick one. TOP n "
-              "gives the first n, in the order openLCA returns them. SAVE "
-              "\"file.csv\" writes the list.",
-        statements=("PrintStmt",)),
-    Command(
-        name="PRINT SYSTEMS", topic="EXPLORE",
-        usage='PRINT SYSTEMS(["text"]) [TOP n] [SAVE "file.csv"]',
-        summary="List product systems",
-        example="PRINT SYSTEMS",
-        notes="Lines are numbered, so INPUT ... FROM LIST can pick one. TOP n "
-              "gives the first n, in the order openLCA returns them. SAVE "
-              "\"file.csv\" writes the list.",
-        statements=("PrintStmt",)),
-    Command(
-        name="PRINT DETAILS", topic="EXPLORE",
-        usage='PRINT DETAILS("process")',
-        summary="Show a process (same as SHOW PROCESS)",
-        example='PRINT DETAILS("Concrete block")',
-        statements=("PrintStmt",)),
-    Command(
-        name="PRINT PARAMS", topic="EXPLORE",
-        usage='PRINT PARAMS("system") [SAVE "file.csv"]',
-        summary="List the parameters a product system can redefine",
-        example='PRINT PARAMS("Concrete block")',
-        statements=("PrintStmt",)),
-    Command(
-        name="PRINT GLOBAL PARAMS", topic="EXPLORE",
-        usage='PRINT GLOBAL PARAMS(["text"]) [SAVE "file.csv"]',
-        summary="List global parameters",
-        example='PRINT GLOBAL PARAMS("cement")',
-        statements=("PrintStmt",)),
-    Command(
-        name="PRINT LINKS", topic="EXPLORE",
-        usage='PRINT LINKS("system" [, "text"])',
-        summary="Show which provider supplies each input in a product system",
-        example='PRINT LINKS("Concrete block", "electricity")',
-        statements=("PrintStmt",)),
-    Command(
-        name="PRINT QUALITY", topic="EXPLORE",
-        usage='PRINT QUALITY("process")',
-        summary="Show the data quality (pedigree) entries of a process",
-        example='PRINT QUALITY("Concrete block")',
-        statements=("PrintStmt",)),
-    Command(
-        name="PRINT UNITS", topic="EXPLORE",
-        usage='PRINT UNITS("unit")',
-        summary="Look up a unit (same as FIND UNIT)",
-        example='PRINT UNITS("kWh")',
-        statements=("PrintStmt",)),
-    Command(
-        name="PRINT DQ SYSTEMS", topic="EXPLORE",
-        usage="PRINT DQ SYSTEMS",
-        summary="List the data quality systems that can be used as schemas",
-        example="PRINT DQ SYSTEMS",
         statements=("PrintStmt",)),
 
     # ── BUILD ────────────────────────────────────────────────
@@ -801,7 +732,11 @@ END EDIT''',
               "A later openLCA whose server answers data/get/usage will be "
               "asked directly. SHOW PROCESS ... USAGE and SHOW SYSTEM ... "
               "USAGE need that method; openLCA 2.7.0 does not have it. "
-              "SHOW FLOW ... USAGE has its own entry.",
+              "SHOW FLOW ... USAGE has its own entry.\n"
+              "SHOW DQ SYSTEM \"name\" lists the system's indicators "
+              "numbered in position order: PEDIGREE (...) takes one score "
+              "per indicator, in that order. FIND DQ SYSTEM \"\" lists the "
+              "names.",
         statements=("EntityShowStmt", "ShowStmt")),
     Command(
         name="MAKE ACTOR", topic="ENTITIES",
@@ -2223,7 +2158,7 @@ IF condition THEN statement [ELSE statement]''',
               "and a NOTE says so, and without a DEFAULT it stops with an "
               "error. A program that runs unattended never waits.\n"
               "FROM LIST picks from the last numbered list (FIND, PRINT "
-              "PROCESSES, PRINT SYSTEMS, PRINT METHODS): the answer is a "
+              "PROCESS, FIND SYSTEM, FIND METHOD): the answer is a "
               "number on the list or a name on it, and the variable gets "
               "the item's name (its UUID if the list holds the name "
               "twice), ready for SYSTEM, CALCULATE or USING. At the "
@@ -2326,8 +2261,6 @@ IPC_USE: Dict[str, Tuple[str, ...]] = {
     "SHOW GLOBAL PARAMS": ("data/get/all",),
     "SHOW PARAMETER": ("data/get/all",),
     "DATABASE INFO": ("data/get/descriptors",),
-    "PRINT UNITS": ("data/get/all",),
-    "PRINT DQ SYSTEMS": ("data/get/all",),
     "MAKE PROCESS": _READ + ("data/put", "data/get/providers"),
     "MAKE FLOW": _READ + ("data/put",),
     "BRIDGE": _READ + ("data/put",),

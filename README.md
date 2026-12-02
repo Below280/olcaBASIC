@@ -291,7 +291,7 @@ END PROCESS
 The scores are written as openLCA's own data quality entries, so they
 also appear in the openLCA app. A process with scored lines needs a
 `FLOW SCHEMA`, and each line needs one score from 1 to 5 per indicator,
-in the order `PRINT DQ SYSTEMS` lists them:
+in the order `SHOW DQ SYSTEM "name"` lists them:
 
 ```
   US EPA - Flow Pedigree Matrix
@@ -573,7 +573,7 @@ SHOW PROCESS "Concrete block; at plant"          ' exchanges and parameters
 SHOW PROCESS "Concrete block; at plant" INPUTS
 SHOW FLOW "Concrete block" UNITS
 SHOW PARAMETER "cement_mass"
-PRINT DQ SYSTEMS
+SHOW DQ SYSTEM "US EPA - Flow Pedigree Matrix"   ' indicators in PEDIGREE order
 ```
 
 ## Everything else in the database
@@ -805,18 +805,8 @@ SET FLOW FOLDER "path"
 | `SHOW SYSTEM` | olcaBASIC | Show a product system, its parameters, links, parameter sets or groups |
 | `SHOW GLOBAL PARAMS` | olcaBASIC | List global parameters, optionally those whose name contains a text |
 | `SHOW PARAMETER` | olcaBASIC | Show a global parameter |
-| `DATABASE INFO` / `PRINT DATABASE` / `DATABASE` | olcaBASIC | Count what is in the database and name its family |
+| `DATABASE INFO` / `DATABASE` | olcaBASIC | Count what is in the database and name its family |
 | `DATABASE FAMILY` | olcaBASIC | Say which flow property names the database uses |
-| `PRINT PROCESSES` | olcaBASIC | Search processes (same as FIND PROCESS) |
-| `PRINT METHODS` | olcaBASIC | List impact methods |
-| `PRINT SYSTEMS` | olcaBASIC | List product systems |
-| `PRINT DETAILS` | olcaBASIC | Show a process (same as SHOW PROCESS) |
-| `PRINT PARAMS` | olcaBASIC | List the parameters a product system can redefine |
-| `PRINT GLOBAL PARAMS` | olcaBASIC | List global parameters |
-| `PRINT LINKS` | olcaBASIC | Show which provider supplies each input in a product system |
-| `PRINT QUALITY` | olcaBASIC | Show the data quality (pedigree) entries of a process |
-| `PRINT UNITS` | olcaBASIC | Look up a unit (same as FIND UNIT) |
-| `PRINT DQ SYSTEMS` | olcaBASIC | List the data quality systems that can be used as schemas |
 
 ```basic
 FIND PROCESS "text" [AT "location"] [IN "folder"] [TOP n] [SAVE "file.csv"]
@@ -833,16 +823,6 @@ SHOW GLOBAL PARAMS ["text"] [SAVE "file.csv"]
 SHOW PARAMETER "name" [VALUE|DESCRIPTION]
 DATABASE INFO
 DATABASE FAMILY "ecoinvent"|"flcac"
-PRINT PROCESSES("text" [, "folder"]) [TOP n] [SAVE "file.csv"]
-PRINT METHODS(["text"]) [TOP n] [SAVE "file.csv"]
-PRINT SYSTEMS(["text"]) [TOP n] [SAVE "file.csv"]
-PRINT DETAILS("process")
-PRINT PARAMS("system") [SAVE "file.csv"]
-PRINT GLOBAL PARAMS(["text"]) [SAVE "file.csv"]
-PRINT LINKS("system" [, "text"])
-PRINT QUALITY("process")
-PRINT UNITS("unit")
-PRINT DQ SYSTEMS
 ```
 
 ### Build: creating flows, processes, bridges and product systems

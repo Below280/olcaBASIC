@@ -153,7 +153,7 @@ class Runtime:
         self.var_uncertainty: Dict[str, Any] = {}
         self.synced_uncertainty: Dict[str, Any] = {}
 
-        # The last numbered list (FIND, PRINT PROCESSES and so on):
+        # The last numbered list (FIND PROCESS, FIND SYSTEM and so on):
         # {"kind": "PROCESS", "items": [{"name", "id", ...}], "line": n}.
         # INPUT ... FROM LIST picks from it.
         self.last_list: Optional[Dict] = None

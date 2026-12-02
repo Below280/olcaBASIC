@@ -74,7 +74,7 @@ END SCENARIO
 RUN SCENARIOS ON "Widget" USING "IPCC 2021"
 TREE "Widget" USING "EF v3.1" CATEGORY "Climate change"
 SHOW PROCESS "Widget"
-PRINT DATABASE
+DATABASE INFO
 FIND FLOW "test water"''')
     assert r.ok, r.errors
     assert [d["command"] for d in r.data] == [
@@ -161,7 +161,7 @@ def test_session_exposes_engine_and_client(session, client):
 def test_session_without_openlca_reports_not_connected():
     s = Session(port=1)          # nothing listens there
     assert not s.connected
-    r = s.run('PRINT DATABASE')
+    r = s.run('DATABASE INFO')
     assert not r.ok and r.errors[0]["message"] == "Not connected to openLCA."
 
 
@@ -331,7 +331,7 @@ def test_engine_errors_carry_the_statement_line(session):
     r = session.run('PRINT 1\nCALCULATE "Widget" USING "No such method"')
     assert r.errors == [{
         "line": 2, "message": "No impact method is called 'No such method'.",
-        "hint": "PRINT METHODS lists every impact method in the database."}]
+        "hint": 'FIND METHOD "" lists every impact method in the database.'}]
 
 
 def test_unexpected_exception_becomes_an_error(session, client):

@@ -71,8 +71,8 @@ class EnforcementMixin:
             hint = (f"Use the full name. Close matches: {shown}. "
                     f"FIND METHOD \"{name}\" lists them.")
         else:
-            hint = ("PRINT METHODS lists every impact method in the "
-                    "database.")
+            hint = ('FIND METHOD "" lists every impact method in the '
+                    'database.')
         raise BasicError(found["error"], line, hint=hint)
 
     # ── ambiguous process names ──────────────────────────────

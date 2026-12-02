@@ -656,7 +656,7 @@ class FieldsMixin:
                     raise _Refused(
                         f"Data quality system '{fields[key]}' not found.",
                         fields.get(key + "_where"),
-                        hint="PRINT DQ SYSTEMS lists the names.")
+                        hint='FIND DQ SYSTEM "" lists the names.')
                 plan[key] = ref
 
         if "type" in fields:

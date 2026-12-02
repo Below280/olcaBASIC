@@ -1233,7 +1233,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             raise BasicError(
                 "INPUT ... FROM LIST picks from the last numbered list, and "
                 "there is none yet.", stmt.line,
-                hint='FIND PROCESS "" TOP 5, PRINT SYSTEMS or PRINT METHODS '
+                hint='FIND PROCESS "" TOP 5, FIND SYSTEM "" or FIND METHOD "" '
                      'first.')
         attended = (getattr(self.out, "interactive", False)
                     and not self.unattended)
@@ -1407,113 +1407,6 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             result = self.bridge.database_info()
             self._emit("database_info", result)
             self.out.write(format_database_info(result))
-
-        elif sub == "PROCESSES":
-            self._require_bridge(stmt.line)
-            args = [self._eval_str(a) for a in stmt.args]
-            term = args[0] if len(args) > 0 else ""
-            cat = args[1] if len(args) > 1 else ""
-            loc = args[2] if len(args) > 2 else ""
-            top = self._top(stmt.top, stmt.line)
-            result = self.bridge.search_processes(term, cat, loc, top or 20)
-            self._emit("search_processes", result)
-            if "error" in result:
-                raise BasicError(result["error"], stmt.line)
-            self._keep_list("PROCESS", result.get("processes", []),
-                            stmt.line)
-            self.out.write(format_processes(result, True, top))
-            self._save_list(stmt.save_to, "PROCESS",
-                            result.get("processes", []), stmt.line)
-
-        elif sub == "METHODS":
-            self._require_bridge(stmt.line)
-            args = [self._eval_str(a) for a in stmt.args]
-            term = args[0] if args else ""
-            result = self._first(self.bridge.list_methods(term), "methods",
-                                 self._top(stmt.top, stmt.line))
-            self._emit("list_methods", result)
-            self._keep_list("METHOD", result.get("methods", []), stmt.line)
-            self.out.write(format_methods(result, True))
-            self._save_list(stmt.save_to, "METHOD",
-                            result.get("methods", []), stmt.line)
-
-        elif sub == "SYSTEMS":
-            self._require_bridge(stmt.line)
-            args = [self._eval_str(a) for a in stmt.args]
-            term = args[0] if args else ""
-            result = self._first(self.bridge.list_systems(term), "systems",
-                                 self._top(stmt.top, stmt.line))
-            self._emit("list_systems", result)
-            self._keep_list("SYSTEM", result.get("systems", []), stmt.line)
-            self.out.write(format_systems(result, True))
-            self._save_list(stmt.save_to, "SYSTEM",
-                            result.get("systems", []), stmt.line)
-
-        elif sub == "PARAMS":
-            self._require_bridge(stmt.line)
-            args = [self._eval_str(a) for a in stmt.args]
-            ref = args[0] if args else ""
-            result = self.bridge.get_system_parameters(ref)
-            self._emit("get_system_parameters", result)
-            self.out.write(format_params(result))
-            if stmt.save_to is not None:
-                self._save_table(stmt.save_to,
-                                 ["name", "value", "scope", "formula"],
-                                 self._param_table(ref, None, stmt.line),
-                                 stmt.line)
-
-        elif sub == "GLOBAL_PARAMS":
-            self._require_bridge(stmt.line)
-            args = [self._eval_str(a) for a in stmt.args]
-            filt = args[0] if args else ""
-            result = self.bridge.get_global_parameters(filt)
-            self._emit("get_global_parameters", result)
-            self.out.write(format_params(result))
-            self._save_globals(stmt.save_to, result, stmt.line)
-
-        elif sub == "DETAILS":
-            self._require_bridge(stmt.line)
-            args = [self._eval_str(a) for a in stmt.args]
-            ref = args[0] if args else ""
-            proc = self.bridge.resolve_process_strict(ref)
-            if "error" in proc:
-                raise BasicError(proc["error"], stmt.line)
-            result = self.bridge.get_process_details(proc["process_id"])
-            self._emit("get_process_details", result)
-            self.out.write(format_process_details(result))
-
-        elif sub == "QUALITY":
-            self._require_bridge(stmt.line)
-            args = [self._eval_str(a) for a in stmt.args]
-            ref = args[0] if args else ""
-            result = self.bridge.get_data_quality(ref)
-            self._emit("get_data_quality", result)
-            self.out.write(format_generic(result))
-
-        elif sub == "LINKS":
-            self._require_bridge(stmt.line)
-            args = [self._eval_str(a) for a in stmt.args]
-            ref = args[0] if args else ""
-            filt = args[1] if len(args) > 1 else ""
-            result = self.bridge.get_system_links(ref, filt)
-            self._emit("get_system_links", result)
-            self.out.write(format_generic(result))
-
-        elif sub == "UNITS":
-            self._require_bridge(stmt.line)
-            args = [self._eval_str(a) for a in stmt.args]
-            name = args[0] if args else ""
-            result = self.bridge.find_unit(name)
-            self._emit("find_unit", result)
-            self.out.write(format_generic(result))
-
-        elif sub == "DQ_SYSTEMS":
-            self._require_bridge(stmt.line)
-            result = self.bridge.list_dq_systems()
-            self._emit("list_dq_systems", result)
-            if "error" in result:
-                raise BasicError(result["error"], stmt.line)
-            self.out.write(format_dq_systems(result))
 
         elif sub == "FAMILY":
             self._require_bridge(stmt.line)
@@ -2763,7 +2656,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             msg = result["error"].replace(
                 "Set flow_schema.",
                 'Add a FLOW SCHEMA "name" line to the PROCESS block '
-                '(PRINT DQ SYSTEMS lists the names).')
+                '(FIND DQ SYSTEM "" lists the names).')
             raise BasicError(msg, self._engine_error_line(
                 result["error"], ex_lines, param_lines, stmt.line))
 
