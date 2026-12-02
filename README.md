@@ -1244,7 +1244,8 @@ EXTRACT [FOLDER] "folder"
 | `EPD SENSITIVITY` | olcaBASIC | Vary groups of parameters together and sum the modules |
 | `EPD DOCUMENT` | olcaBASIC | Write the EPD itself, in the sections of the International EPD System |
 | `EPD EXPORT MODEL` | olcaBASIC | Write the whole model of the EPD folder as JSON, for a verifier |
-| `EPD STATUS` / `EPD CLOSE` | olcaBASIC | Show how far the active EPD has got, or end EPD mode |
+| `EPD STATUS` | olcaBASIC | Show how far the active EPD has got |
+| `EPD CLOSE` | olcaBASIC | End EPD mode |
 | `DATA PRIMARY` / `DATA SECONDARY` / `DATA PROXY` / `CONTROL` | olcaBASIC | Declare where the data of a process or bridge comes from |
 | `ELECTRICITY` | olcaBASIC | Declare how the electricity of a bridge is modelled |
 | `NEW FROM TEMPLATE` | olcaBASIC | Copy a template program into the working folder |
@@ -1326,7 +1327,8 @@ EPD DOCUMENT "file.docx" | "file.md"
   [ABBREVIATION "short", "meaning"] [ADDITIONAL "text"]
 END EPD DOCUMENT
 EPD EXPORT MODEL "file.json"
-EPD STATUS | EPD CLOSE
+EPD STATUS
+EPD CLOSE
 DATA PRIMARY SOURCE "Collected" PROVIDER "EPD owner" YEAR 2025
 DATA SECONDARY SOURCE "Database" PROVIDER "ecoinvent 3.11" YEAR 2024
 DATA PROXY SOURCE "Database" PROVIDER "ecoinvent 3.11" YEAR 2019 REASON "why"

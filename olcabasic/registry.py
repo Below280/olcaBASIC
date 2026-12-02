@@ -1890,12 +1890,22 @@ END EPD DOCUMENT''',
               "passing the file on.",
         statements=("EpdCommandStmt",)),
     Command(
-        name="EPD STATUS", aliases=("EPD CLOSE",), topic="EPD",
-        usage="EPD STATUS | EPD CLOSE",
-        summary="Show how far the active EPD has got, or end EPD mode",
+        name="EPD STATUS", topic="EPD",
+        usage="EPD STATUS",
+        summary="Show how far the active EPD has got",
         example="EPD STATUS",
-        notes="EPD CLOSE ends EPD mode. What was built stays in the "
-              "database.",
+        notes="Names the EPD, its unit, method and programme, then each "
+              "module (its total process and whether it has a system), "
+              "and which of EPD CHECK, EPD CALCULATE and the programme's "
+              "steps have run.",
+        statements=("EpdCommandStmt",)),
+    Command(
+        name="EPD CLOSE", topic="EPD",
+        usage="EPD CLOSE",
+        summary="End EPD mode",
+        example="EPD CLOSE",
+        notes="What was built stays in the database. A new EPD block "
+              "starts EPD mode again.",
         statements=("EpdCommandStmt",)),
     Command(
         name="DATA PRIMARY", topic="EPD",
