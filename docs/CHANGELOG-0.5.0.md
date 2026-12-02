@@ -1,6 +1,6 @@
 # olcaBASIC 0.5.0
 
-Not released yet. From the Day 4 slide work of 01/12/2026: the line that writes to openLCA says so, and each of the Day 4 Python scripts has an olcaBASIC equivalent that does the same job.
+Released 02/12/2026. From the Day 4 slide work of 01/12/2026: the line that writes to openLCA says so, and each of the Day 4 Python scripts has an olcaBASIC equivalent that does the same job.
 
 ## `PARAMETER` makes openLCA parameters; `LET` is a program variable (changes programs)
 
