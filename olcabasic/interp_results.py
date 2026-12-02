@@ -146,6 +146,7 @@ class ResultsInterpMixin:
         result["open_as"] = name or "(current)"
         self._emit("calculate", result)
         self.runtime.store_results(result, "calculate")
+        self.runtime.result_impacts[name or ""] = result.get("impacts", [])
         self.out.write(format_impacts(result, shown))
         if name:
             self.out.write(f"  Result kept open as: {name}")

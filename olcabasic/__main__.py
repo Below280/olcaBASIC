@@ -93,7 +93,9 @@ def main():
     interpreter = Interpreter(bridge)
 
     if args.command == "run" and args.file:
-        # Program mode: run a .baslca file
+        # Program mode: run a .baslca file. Nobody is asked: INPUT takes
+        # its DEFAULT.
+        interpreter.unattended = True
         from .interpreter import read_program_file
         try:
             source = read_program_file(args.file, "Program file")

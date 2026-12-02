@@ -153,6 +153,14 @@ class Runtime:
         self.var_uncertainty: Dict[str, Any] = {}
         self.synced_uncertainty: Dict[str, Any] = {}
 
+        # The last numbered list (FIND, PRINT PROCESSES and so on):
+        # {"kind": "PROCESS", "items": [{"name", "id", ...}], "line": n}.
+        # INPUT ... FROM LIST picks from it.
+        self.last_list: Optional[Dict] = None
+        # The impacts of each result CALCULATE opened ("" is the current
+        # one, else the AS name), for RESULT("category"; name)
+        self.result_impacts: Dict[str, list] = {}
+
         # Scenario accumulator
         self.scenarios: Dict[str, Dict[str, float]] = {}
 
@@ -310,6 +318,8 @@ class Runtime:
         self.var_exprs.clear()
         self.parameters.clear()
         self.let_noted.clear()
+        self.last_list = None
+        self.result_impacts.clear()
         self.synced_globals.clear()
         self.var_uncertainty.clear()
         self.synced_uncertainty.clear()

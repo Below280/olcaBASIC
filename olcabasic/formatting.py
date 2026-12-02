@@ -244,7 +244,17 @@ def _pct(p: float) -> str:
     return f"{p:+.1e}%"
 
 
-def format_flows(results: Dict) -> str:
+def _number_rows(headers, rows, widths=None):
+    """Put a # column first: 1, 2, 3 ... (a number INPUT ... FROM LIST
+    takes)."""
+    headers = ["#"] + list(headers)
+    rows = [[str(i)] + list(r) for i, r in enumerate(rows, 1)]
+    widths = [5] + list(widths) if widths else None
+    return headers, rows, widths
+
+
+def format_flows(results: Dict, numbered: bool = False,
+                 top: int = 0) -> str:
     """Format flow search results, with category so elementary flow
     compartments are visible."""
     flows = results.get("flows", [])
@@ -255,15 +265,18 @@ def format_flows(results: Dict) -> str:
         rows.append([f.get("name", "?"), ftype, f.get("ref_unit", "") or "",
                      f.get("category", "")])
     lines = [f"  {len(flows)} results"
-             + (" (limit reached, narrow the search)" if len(flows) >= 20
-                else "")]
+             + (" (limit reached, narrow the search)"
+                if len(flows) >= 20 and not top else "")]
+    headers, widths = ["Name", "Type", "Unit", "Category"], [50, 11, 8, 70]
+    if numbered:
+        headers, rows, widths = _number_rows(headers, rows, widths)
     if rows:
-        lines.append(format_table(["Name", "Type", "Unit", "Category"],
-                                  rows, max_widths=[50, 11, 8, 70]))
+        lines.append(format_table(headers, rows, max_widths=widths))
     return "\n".join(lines)
 
 
-def format_processes(results: Dict) -> str:
+def format_processes(results: Dict, numbered: bool = False,
+                     top: int = 0) -> str:
     """Format process search results."""
     procs = results.get("processes", [])
     # UUID column: it's what PROVIDER, LINK and MOVE take when
@@ -284,31 +297,43 @@ def format_processes(results: Dict) -> str:
     count = results.get("count", len(procs))
     total = results.get("total_matches", count)
     lines = [f"  {count} results (of {total} total)"]
+    if numbered:
+        headers, rows, widths = _number_rows(headers, rows, widths)
     if rows:
         lines.append(format_table(headers, rows, max_widths=widths))
-    if results.get("truncated"):
+    if results.get("truncated") and not top:
         lines.append(f"  Showing the first {count}. Narrow the search with "
                      f"more of the name, AT \"location\" or IN \"folder\".")
     return "\n".join(lines)
 
 
-def format_methods(results: Dict) -> str:
+def _of_total(shown: int, total: int) -> str:
+    return f" (of {total})" if total > shown else ""
+
+
+def format_methods(results: Dict, numbered: bool = False) -> str:
     """Format method listing."""
     methods = results.get("methods", [])
     headers = ["Name"]
     rows = [[m.get("name", "?")] for m in methods]
-    lines = [f"  {len(methods)} methods"]
+    lines = [f"  {len(methods)} methods"
+             + _of_total(len(methods), results.get("count", 0))]
+    if numbered:
+        headers, rows, _ = _number_rows(headers, rows)
     if rows:
         lines.append(format_table(headers, rows))
     return "\n".join(lines)
 
 
-def format_systems(results: Dict) -> str:
+def format_systems(results: Dict, numbered: bool = False) -> str:
     """Format system listing."""
     systems = results.get("systems", [])
     headers = ["Name"]
     rows = [[s.get("name", "?")] for s in systems]
-    lines = [f"  {len(systems)} product systems"]
+    lines = [f"  {len(systems)} product systems"
+             + _of_total(len(systems), results.get("count", 0))]
+    if numbered:
+        headers, rows, _ = _number_rows(headers, rows)
     if rows:
         lines.append(format_table(headers, rows))
     return "\n".join(lines)

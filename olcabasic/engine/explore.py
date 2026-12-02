@@ -146,6 +146,9 @@ class ExploreMixin:
                 "name": p.name,
                 "value": p.value,
                 "context_id": p.context.id if p.context else None,
+                # where the parameter lives: its process, or global
+                "scope": (getattr(p.context, "name", None) or "process")
+                         if p.context else "global",
             })
 
         return {

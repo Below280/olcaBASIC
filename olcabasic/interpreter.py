@@ -199,6 +199,7 @@ def _val(text):
 BUILTIN_ARITY = {
     "LEN": (1, 1), "VAL": (1, 1), "LEFT$": (2, 2), "RIGHT$": (2, 2),
     "MID$": (2, 3), "INSTR": (2, 2), "SGN": (1, 1), "STR$": (1, 1),
+    "RESULT": (1, 2),
     "TRIM$": (1, 1), "UCASE$": (1, 1), "LCASE$": (1, 1),
 }
 BUILTIN_ARITY.update({k: (v[1], v[2]) for k, v in maths.FUNCTIONS.items()})
@@ -250,6 +251,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self.runtime = runtime or Runtime()
         self.out = out or PrintSink()      # where output goes
         self._stop_requested = False
+        # True for a program run from a file (python -m olcabasic run):
+        # INPUT takes its DEFAULT instead of waiting for the keyboard
+        self.unattended = False
         self._line = 0                     # line being executed
         self._command = ""                 # command word of that line
 
@@ -802,6 +806,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             return self._eval(then if self._eval(cond) else other)
         if name_upper in ("TRUE", "FALSE") and not expr.args:
             return 1.0 if name_upper == "TRUE" else 0.0
+        if name_upper == "RESULT" and "RESULT" not in self.runtime.functions:
+            return self._result_value(expr)
         args = [self._eval(a) for a in expr.args]
 
         # Built-in functions
@@ -850,6 +856,87 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             return result
 
         raise BasicError(f"Unknown function: {expr.name}")
+
+    def _result_value(self, expr: FuncCall) -> float:
+        """RESULT("category") reads the last CALCULATE or RUN SCENARIOS;
+        RESULT("category"; name) the result kept AS name, or the scenario
+        of that name. The program's own, like SGN: not for openLCA."""
+        if not 1 <= len(expr.args) <= 2:
+            raise BasicError(
+                f"RESULT takes 1 or 2 values, and was given "
+                f"{len(expr.args)}.", self._line,
+                hint='RESULT("category") or RESULT("category"; name)')
+        category = self._eval_str(expr.args[0])
+        which = None
+        if len(expr.args) == 2:
+            arg = expr.args[1]
+            # RESULT("AR6-100"; base): a name, as CALCULATE ... AS base
+            if isinstance(arg, Identifier) and not self.runtime.has_var(
+                    arg.name):
+                which = arg.name
+            else:
+                which = self._eval_str(arg)
+        last, kind = self.runtime.last_results, self.runtime.last_results_type
+        impacts, where = None, ""
+        if which is not None:
+            if kind == "scenarios" and last and which in (
+                    last.get("results") or {}):
+                impacts, where = last["results"][which], f"scenario '{which}'"
+            elif which in self.runtime.result_impacts:
+                impacts, where = (self.runtime.result_impacts[which],
+                                  f"result '{which}'")
+            else:
+                kept = [n for n in self.runtime.result_impacts if n]
+                scen = (list((last or {}).get("results") or {})
+                        if kind == "scenarios" else [])
+                raise BasicError(
+                    f"There is no result or scenario called '{which}'.",
+                    self._line,
+                    hint=("Results kept with AS: " + ", ".join(kept) + ". "
+                          if kept else "")
+                    + ("Scenarios of the last RUN SCENARIOS: "
+                       + ", ".join(scen) + "." if scen else ""))
+        elif kind == "calculate" and last:
+            impacts, where = last.get("impacts", []), "the last CALCULATE"
+        elif kind == "scenarios" and last:
+            runs = last.get("results") or {}
+            if len(runs) != 1:
+                raise BasicError(
+                    f"The last RUN SCENARIOS ran {len(runs)} scenarios, so "
+                    f"RESULT needs to know which.", self._line,
+                    hint=f'RESULT("{category}"; "{next(iter(runs), "name")}")'
+                         f' (scenarios: {", ".join(runs)})')
+            (sname, impacts), = runs.items()
+            where = f"scenario '{sname}'"
+        else:
+            raise BasicError(
+                "RESULT( reads the last CALCULATE or RUN SCENARIOS, and "
+                "there is none yet.", self._line,
+                hint='CALCULATE "system" USING "method" first.')
+        by_lower = {i.get("category", "").lower(): i for i in impacts}
+        hit = by_lower.get(category.strip().lower())
+        if hit is None:
+            import difflib
+            near = difflib.get_close_matches(category.lower(), list(by_lower),
+                                             n=3, cutoff=0.6)
+            names = [i.get("category", "") for i in impacts]
+            said = (" Did you mean " + " or ".join(
+                f"'{by_lower[n]['category']}'" for n in near) + "?"
+                    ) if near else ""
+            raise BasicError(
+                f"{where[0].upper() + where[1:]} has no impact category "
+                f"'{category}'.{said}", self._line,
+                hint="Its categories: " + ", ".join(names[:20]) + ".")
+        return float(hit.get("amount", 0.0))
+
+    @staticmethod
+    def _uses_result(expr) -> bool:
+        if isinstance(expr, FuncCall) and expr.name.upper() == "RESULT":
+            return True
+        subs = [getattr(expr, k, None) for k in ("left", "right", "operand")]
+        subs += list(getattr(expr, "args", None) or [])
+        return any(Interpreter._uses_result(e) for e in subs
+                   if e is not None)
 
     # a comparison, AND, OR or NOT outside the condition of IF(...)
     _NOT_A_NUMBER_HINT = (
@@ -1037,6 +1124,12 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 stmt.line,
                 hint="Inside a SUB, LET makes a variable; a value it passes "
                      "to a process is written as a number.")
+        if stmt.parameter and self._uses_result(stmt.expr):
+            raise BasicError(
+                "RESULT( is the program's own: a parameter is openLCA's, "
+                "and its value cannot come from a result.", stmt.line,
+                hint=f"LET value = RESULT(...), then PARAMETER {stmt.name} "
+                     f"= value: the parameter gets the number.")
         if not stmt.parameter and stmt.uncertainty != "unset":
             raise BasicError(
                 "UNCERTAINTY belongs to a parameter, and LET makes a "
@@ -1082,15 +1175,105 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             val = self._eval(val_expr)
             self.runtime.push_data(val)
 
-    def _exec_input(self, stmt: InputStmt):
-        response = self._ask(f"  {stmt.prompt} ", stmt.line)
-        # Try to convert to number
-        try:
-            value = float(response)
-            if value == int(value):
-                value = int(value)
-        except ValueError:
+    @staticmethod
+    def _typed(response):
+        """An answer as a number if it is one, else as text."""
+        if isinstance(response, str):
+            try:
+                value = float(response)
+            except ValueError:
+                return response
+        else:
             value = response
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        return value
+
+    def _pick(self, answer, line: int):
+        """The item of the last numbered list that ANSWER names: its
+        number, or its name. The item's name is what the variable gets
+        (its UUID if the list holds the name twice)."""
+        lst = self.runtime.last_list
+        items = lst["items"]
+        kind = lst["kind"].lower()
+        answer = self._typed(answer)
+        item = None
+        if isinstance(answer, (int, float)) and not isinstance(answer, bool):
+            if answer == int(answer) and 1 <= answer <= len(items):
+                item = items[int(answer) - 1]
+            else:
+                raise BasicError(
+                    f"{_fmt_num(answer)} is not on the list: the {kind} "
+                    f"list from line {lst['line']} runs from 1 to "
+                    f"{len(items)}.", line)
+        else:
+            text = str(answer).strip().lower()
+            hits = [i for i in items if i.get("name", "").lower() == text]
+            if hits:
+                item = hits[0]
+            else:
+                import difflib
+                names = [i.get("name", "") for i in items]
+                near = difflib.get_close_matches(
+                    str(answer), names, n=3, cutoff=0.6)
+                said = (" Did you mean " + " or ".join(f"'{n}'" for n in near)
+                        + "?") if near else ""
+                raise BasicError(
+                    f"'{answer}' is not on the {kind} list from line "
+                    f"{lst['line']}.{said}", line,
+                    hint=f"Give its number, 1 to {len(items)}, or its name.")
+        name = item.get("name", "")
+        if sum(1 for i in items if i.get("name") == name) > 1 \
+                and item.get("id"):
+            return item["id"]
+        return name
+
+    def _exec_input(self, stmt: InputStmt):
+        if stmt.from_list and not self.runtime.last_list:
+            raise BasicError(
+                "INPUT ... FROM LIST picks from the last numbered list, and "
+                "there is none yet.", stmt.line,
+                hint='FIND PROCESS "" TOP 5, PRINT SYSTEMS or PRINT METHODS '
+                     'first.')
+        attended = (getattr(self.out, "interactive", False)
+                    and not self.unattended)
+        if not attended:
+            if stmt.default is None:
+                raise BasicError(
+                    f"INPUT waits for an answer ({stmt.prompt.strip()}), and "
+                    f"nobody is there to give one when a program runs from "
+                    f"a file, a Session or the MCP.", stmt.line,
+                    hint=f'Give it a DEFAULT: INPUT "{stmt.prompt}", '
+                         f'{stmt.variable} DEFAULT ...')
+            answer = self._eval(stmt.default)
+            value = (self._pick(answer, stmt.line) if stmt.from_list
+                     else self._typed(answer))
+            picked = (f" ({value})" if stmt.from_list
+                      and str(value) != str(answer) else "")
+            self.out.write(
+                f"  NOTE: nobody to ask, so {stmt.variable} is the DEFAULT, "
+                f"{_fmt_num(answer) if not isinstance(answer, str) else answer}"
+                f"{picked}.")
+            self.runtime.set_var(stmt.variable, value)
+            return
+        shown = ""
+        if stmt.default is not None:
+            d = self._eval(stmt.default)
+            shown = f"[{_fmt_num(d) if not isinstance(d, str) else d}] "
+        while True:
+            response = self._ask(f"  {stmt.prompt} {shown}", stmt.line)
+            if response.strip() == "" and stmt.default is not None:
+                response = self._eval(stmt.default)
+            if not stmt.from_list:
+                value = self._typed(response)
+                break
+            try:
+                value = self._pick(response, stmt.line)
+                break
+            except BasicError as e:
+                # at the keyboard a wrong answer is asked again
+                self.out.write(f"  {e.message}"
+                               + (f" {e.hint}" if e.hint else ""))
         self.runtime.set_var(stmt.variable, value)
 
     def _require_bridge(self, line: int = 0):
@@ -1100,6 +1283,121 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 hint="Open a database in openLCA, start the IPC server "
                      "(Tools > Developer Tools > IPC Server), then run "
                      "this again.")
+
+    def _top(self, expr, line: int) -> int:
+        """TOP n as a whole number of 1 or more; 0 when not given."""
+        if expr is None:
+            return 0
+        value = self._eval(expr)
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or value != int(value) or value < 1):
+            raise BasicError(f"TOP takes a whole number of 1 or more, not "
+                             f"{value!r}.", line)
+        return int(value)
+
+    @staticmethod
+    def _first(result: Dict, key: str, top: int) -> Dict:
+        """The first TOP items of a listing, in openLCA's order."""
+        if top and isinstance(result, dict) and key in result:
+            result = dict(result, **{key: result[key][:top]})
+        return result
+
+    def _save_table(self, path_expr, headers, rows, line: int):
+        """SAVE "file.csv" on a listing: the rows as CSV."""
+        if path_expr is None:
+            return
+        import csv
+        filename = self._eval_str(path_expr)
+        try:
+            with open(filename, "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow(headers)
+                w.writerows(rows)
+        except OSError as e:
+            raise BasicError(f"Could not save {filename}: {e.strerror}.",
+                             line)
+        self.out.write(f"  Saved to {filename}")
+
+    def _save_list(self, path_expr, kind: str, items: list, line: int):
+        """SAVE on FIND or a PRINT list: number, name and what the list
+        shows of each."""
+        if path_expr is None:
+            return
+        keys = {"PROCESS": ["name", "location", "category", "id"],
+                "FLOW": ["name", "flow_type", "ref_unit", "category"],
+                "SYSTEM": ["name", "id"], "METHOD": ["name", "id"]}[kind]
+        rows = [[n] + [str(i.get(k, "") or "") for k in keys]
+                for n, i in enumerate(items, 1)]
+        self._save_table(path_expr, ["#"] + keys, rows, line)
+
+    def _param_table(self, system: str, names, line: int):
+        """name, value, scope and formula of a system's parameters, or of
+        NAMES (looked up in the system's parameters, then the global
+        ones; a name found in neither is NOT FOUND)."""
+        result = self.bridge.get_system_parameters(system)
+        self._emit("get_system_parameters", result)
+        if "error" in result:
+            raise BasicError(result["error"], line)
+        glob = self.bridge.get_global_parameters("", 100000)
+        formulas = {q["name"].lower(): q for q in glob.get("parameters", [])}
+        found = {}
+        for q in result.get("parameters", []):
+            found.setdefault(q["name"].lower(), q)
+        rows = []
+
+        def row(q, scope=None):
+            g = formulas.get(q["name"].lower()) if scope == "global" \
+                or q.get("scope") == "global" else None
+            value = q.get("value")
+            return [q["name"], _fmt_num(float(value))
+                    if isinstance(value, (int, float)) else str(value or ""),
+                    scope or q.get("scope", ""),
+                    (g or {}).get("formula") or ""]
+
+        if names is None:
+            return [row(q) for q in result.get("parameters", [])]
+        for name in names:
+            q = found.get(name.lower())
+            if q is not None:
+                rows.append(row(q))
+            elif name.lower() in formulas:
+                rows.append(row(formulas[name.lower()], "global"))
+            else:
+                rows.append([name, "NOT FOUND", "", ""])
+        return rows
+
+    @staticmethod
+    def _names_from_csv(filename: str, line: int) -> list:
+        """The first column of a CSV file, without its header row."""
+        import csv
+        try:
+            with open(filename, newline="", encoding="utf-8-sig") as f:
+                cells = [r[0].strip() for r in csv.reader(f) if r]
+        except OSError as e:
+            raise BasicError(f"Could not read {filename}: {e.strerror}.",
+                             line)
+        names = [c for c in cells[1:] if c]
+        if not names:
+            raise BasicError(
+                f"{filename} has no names under its header row.", line,
+                hint="The names go in the first column, one per row, "
+                     "under a header such as 'name'.")
+        return names
+
+    def _save_globals(self, path_expr, result: Dict, line: int):
+        if path_expr is None:
+            return
+        rows = [[q["name"], _fmt_num(float(q["value"]))
+                 if isinstance(q.get("value"), (int, float)) else "",
+                 "global", q.get("formula") or ""]
+                for q in result.get("parameters", [])]
+        self._save_table(path_expr, ["name", "value", "scope", "formula"],
+                         rows, line)
+
+    def _keep_list(self, kind: str, items: list, line: int):
+        """Remember a numbered list, for INPUT ... FROM LIST."""
+        self.runtime.last_list = {"kind": kind, "line": line,
+                                  "items": [dict(i) for i in items]}
 
     def _exec_print(self, stmt: PrintStmt):
         sub = stmt.sub_command.upper()
@@ -1116,25 +1414,40 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             term = args[0] if len(args) > 0 else ""
             cat = args[1] if len(args) > 1 else ""
             loc = args[2] if len(args) > 2 else ""
-            result = self.bridge.search_processes(term, cat, loc)
+            top = self._top(stmt.top, stmt.line)
+            result = self.bridge.search_processes(term, cat, loc, top or 20)
             self._emit("search_processes", result)
-            self.out.write(format_processes(result))
+            if "error" in result:
+                raise BasicError(result["error"], stmt.line)
+            self._keep_list("PROCESS", result.get("processes", []),
+                            stmt.line)
+            self.out.write(format_processes(result, True, top))
+            self._save_list(stmt.save_to, "PROCESS",
+                            result.get("processes", []), stmt.line)
 
         elif sub == "METHODS":
             self._require_bridge(stmt.line)
             args = [self._eval_str(a) for a in stmt.args]
             term = args[0] if args else ""
-            result = self.bridge.list_methods(term)
+            result = self._first(self.bridge.list_methods(term), "methods",
+                                 self._top(stmt.top, stmt.line))
             self._emit("list_methods", result)
-            self.out.write(format_methods(result))
+            self._keep_list("METHOD", result.get("methods", []), stmt.line)
+            self.out.write(format_methods(result, True))
+            self._save_list(stmt.save_to, "METHOD",
+                            result.get("methods", []), stmt.line)
 
         elif sub == "SYSTEMS":
             self._require_bridge(stmt.line)
             args = [self._eval_str(a) for a in stmt.args]
             term = args[0] if args else ""
-            result = self.bridge.list_systems(term)
+            result = self._first(self.bridge.list_systems(term), "systems",
+                                 self._top(stmt.top, stmt.line))
             self._emit("list_systems", result)
-            self.out.write(format_systems(result))
+            self._keep_list("SYSTEM", result.get("systems", []), stmt.line)
+            self.out.write(format_systems(result, True))
+            self._save_list(stmt.save_to, "SYSTEM",
+                            result.get("systems", []), stmt.line)
 
         elif sub == "PARAMS":
             self._require_bridge(stmt.line)
@@ -1143,6 +1456,11 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             result = self.bridge.get_system_parameters(ref)
             self._emit("get_system_parameters", result)
             self.out.write(format_params(result))
+            if stmt.save_to is not None:
+                self._save_table(stmt.save_to,
+                                 ["name", "value", "scope", "formula"],
+                                 self._param_table(ref, None, stmt.line),
+                                 stmt.line)
 
         elif sub == "GLOBAL_PARAMS":
             self._require_bridge(stmt.line)
@@ -1151,6 +1469,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             result = self.bridge.get_global_parameters(filt)
             self._emit("get_global_parameters", result)
             self.out.write(format_params(result))
+            self._save_globals(stmt.save_to, result, stmt.line)
 
         elif sub == "DETAILS":
             self._require_bridge(stmt.line)
@@ -2983,8 +3302,12 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 save_to, stmt.allocation)
             self._emit("run_sensitivity_csv", result)
         else:
-            params = stmt.parameters
-            lines = stmt.parameter_lines or []
+            params = list(stmt.parameters)
+            lines = list(stmt.parameter_lines or [])
+            for name, line in self._vary_all(stmt, system):
+                if name.lower() not in {p.lower() for p in params}:
+                    params.append(name)
+                    lines.append(line)
             for i, pname in enumerate(params):
                 self._check_overridable(
                     [pname], "SENSITIVITY",
@@ -3001,6 +3324,57 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
         self.runtime.store_results(result, "sensitivity")
         self.out.write(format_sensitivity(result, shown))
+
+    def _vary_all(self, stmt: SensitivityStmt, system: str) -> list:
+        """The parameters VARY ALL IN PROCESS "name" and VARY ALL "text"
+        stand for: the system's input parameters of that process, or
+        whose names contain the text. Those at 0 are left out (20% of 0
+        is 0), and olcaBASIC's own numbered amounts (p01_...) too."""
+        if not stmt.vary_all:
+            return []
+        result = self.bridge.get_system_parameters(system)
+        if "error" in result:
+            raise BasicError(result["error"], stmt.line)
+        every = [q for q in result.get("parameters", [])
+                 if not re.match(r"^p\d{2}_", q["name"])]
+        out, zero = [], []
+        for spec in stmt.vary_all:
+            line = spec["line"]
+            if "process" in spec:
+                proc = self._eval_str(spec["process"])
+                hits = [q for q in every
+                        if q.get("scope", "").lower() == proc.lower()]
+                if not hits:
+                    names = sorted({q["scope"] for q in every
+                                    if q.get("scope") != "global"})
+                    raise BasicError(
+                        f"No process in '{system}' called '{proc}' has a "
+                        f"parameter.", line,
+                        hint=("The processes with parameters: "
+                              + "; ".join(names[:10])) if names else "")
+                what = f"process '{proc}'"
+            else:
+                text = self._eval_str(spec["text"])
+                hits = [q for q in every if text.lower() in q["name"].lower()]
+                if not hits:
+                    raise BasicError(f"No parameter of '{system}' has "
+                                     f"'{text}' in its name.", line)
+                what = f"names with '{text}'"
+            for q in hits:
+                value = q.get("value") or 0.0
+                if value == 0:
+                    if q["name"] not in zero:
+                        zero.append(q["name"])
+                    continue
+                if q["name"].lower() not in {n.lower() for n, _ in out}:
+                    out.append((q["name"], line))
+        if zero:
+            self.out.write(f"  NOTE: left out, at 0 ({stmt.variation_pct:g}% of 0 is 0): "
+                           f"{', '.join(zero)}")
+        if not out:
+            raise BasicError("Every parameter VARY ALL found is 0, so there "
+                             "is nothing to vary.", stmt.line)
+        return out
 
     def _exec_validate(self, stmt: ValidateStmt):
         self._require_bridge(stmt.line)
@@ -3347,29 +3721,46 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         term = self._eval_str(stmt.search_term)
         etype = stmt.entity_type.upper()
 
+        top = self._top(stmt.top, stmt.line)
         if etype == "PROCESS":
             loc = self._eval_str(stmt.location) if stmt.location else ""
             cat = self._eval_str(stmt.category) if stmt.category else ""
-            result = self.bridge.search_processes(term, cat, loc, 20, True)
+            result = self.bridge.search_processes(term, cat, loc,
+                                                  top or 20, True)
             self._emit("search_processes", result)
             if "error" in result:
                 raise BasicError(result["error"], stmt.line)
-            self.out.write(format_processes(result))
+            self._keep_list("PROCESS", result.get("processes", []),
+                            stmt.line)
+            self.out.write(format_processes(result, True, top))
+            self._save_list(stmt.save_to, "PROCESS",
+                            result.get("processes", []), stmt.line)
         elif etype == "SYSTEM":
-            result = self.bridge.list_systems(term)
+            result = self._first(self.bridge.list_systems(term), "systems",
+                                 top)
             self._emit("list_systems", result)
-            self.out.write(format_systems(result))
+            self._keep_list("SYSTEM", result.get("systems", []), stmt.line)
+            self.out.write(format_systems(result, True))
+            self._save_list(stmt.save_to, "SYSTEM",
+                            result.get("systems", []), stmt.line)
         elif etype == "FLOW":
             cat = self._eval_str(stmt.category) if stmt.category else ""
-            result = self.bridge.search_flows(term, cat)
+            result = self.bridge.search_flows(term, cat, top or 20)
             self._emit("search_flows", result)
             if "error" in result:
                 raise BasicError(result["error"], stmt.line)
-            self.out.write(format_flows(result))
+            self._keep_list("FLOW", result.get("flows", []), stmt.line)
+            self.out.write(format_flows(result, True, top))
+            self._save_list(stmt.save_to, "FLOW",
+                            result.get("flows", []), stmt.line)
         elif etype == "METHOD":
-            result = self.bridge.list_methods(term)
+            result = self._first(self.bridge.list_methods(term), "methods",
+                                 top)
             self._emit("list_methods", result)
-            self.out.write(format_methods(result))
+            self._keep_list("METHOD", result.get("methods", []), stmt.line)
+            self.out.write(format_methods(result, True))
+            self._save_list(stmt.save_to, "METHOD",
+                            result.get("methods", []), stmt.line)
         elif etype == "CHEMICAL":
             result = self.bridge.chemical_synonyms(term)
             self._emit("chemical_synonyms", result)
@@ -3985,6 +4376,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             result = self.bridge.get_global_parameters(flt)
             self._emit("get_global_parameters", result)
             self.out.write(format_params(result))
+            self._save_globals(stmt.save_to, result, stmt.line)
             return
 
         if sub == "JSON":
@@ -3999,6 +4391,22 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 if "error" in result:
                     raise BasicError(result["error"], stmt.line)
                 self.out.write(format_generic(result))
+            elif sub == "PARAMS" and (stmt.from_csv is not None
+                                      or stmt.save_to is not None):
+                names = (self._names_from_csv(self._eval_str(stmt.from_csv),
+                                              stmt.line)
+                         if stmt.from_csv is not None else None)
+                rows = self._param_table(ref, names, stmt.line)
+                if flt and names is None:
+                    rows = [r for r in rows if flt.lower() in r[0].lower()]
+                headers = ["name", "value", "scope", "formula"]
+                missing = sum(1 for r in rows if r[1] == "NOT FOUND")
+                self.out.write(f"  {len(rows)} parameters"
+                               + (f", {missing} NOT FOUND" if missing else ""))
+                self.out.write(format_table(
+                    ["Name", "Value", "Scope", "Formula"], rows,
+                    max_widths=[45, 14, 40, 60]))
+                self._save_table(stmt.save_to, headers, rows, stmt.line)
             elif sub == "PARAMS":
                 result = self.bridge.get_system_parameters(ref, flt)
                 self._emit("get_system_parameters", result)

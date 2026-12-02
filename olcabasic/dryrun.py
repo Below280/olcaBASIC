@@ -20,7 +20,7 @@ from . import maths
 # openLCA's functions and olcaBASIC's own
 BUILTINS = maths.ALL_NAMES | {"LEN", "VAL", "STR$", "TRIM$", "UCASE$",
                               "LCASE$", "LEFT$", "RIGHT$", "MID$", "INSTR",
-                              "SGN"}
+                              "SGN", "RESULT"}
 
 ALLOCATIONS = {"AS_DEFINED", "PHYSICAL", "ECONOMIC", "CAUSAL", "NONE"}
 
@@ -297,10 +297,12 @@ def check(statements, runtime, connected: bool = True,
                     "CALCULATE \"system\" USING \"method\" first; SAVE "
                     "RESULT AS stores the open result.")
 
-        elif isinstance(stmt, ast.InputStmt) and not interactive:
+        elif (isinstance(stmt, ast.InputStmt) and not interactive
+              and stmt.default is None):
             report.error(line, "INPUT waits for the keyboard, and nobody is "
                                "there to answer.",
-                         f"Set the value in the program: LET {stmt.variable} = ...")
+                         f"Give it a DEFAULT: INPUT \"{stmt.prompt}\", "
+                         f"{stmt.variable} DEFAULT ...")
 
         elif (isinstance(stmt, ast.NavigateStmt) and not stmt.target
               and not interactive):
@@ -349,7 +351,8 @@ def check(statements, runtime, connected: bool = True,
             csv = _literal(stmt.from_csv) if stmt.from_csv else None
             if csv and not os.path.exists(csv):
                 report.error(line, f"File not found: {csv}.")
-            if not stmt.parameters and stmt.from_csv is None:
+            if not stmt.parameters and stmt.from_csv is None \
+                    and not stmt.vary_all:
                 report.error(line, "SENSITIVITY has nothing to vary.",
                              "Add at least one VARY line, or FROM \"file.csv\".")
 
@@ -516,7 +519,9 @@ def check(statements, runtime, connected: bool = True,
                 open_results.add(stmt.result_name)
             report.calculations.append(word)
 
-        if not connected and not isinstance(stmt, NO_CONNECTION_NEEDED):
+        if not connected and not isinstance(stmt, NO_CONNECTION_NEEDED) \
+                and not (isinstance(stmt, ast.PrintStmt)
+                         and stmt.sub_command == "EXPR"):
             report.warn(line, f"{word} needs a connection to openLCA, and "
                               f"this session has none.")
 

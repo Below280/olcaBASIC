@@ -349,7 +349,7 @@ def test_nothing_can_be_asked_in_a_session(session):
     assert "nobody is there to give one" in r.errors[0]["message"]
     assert r.errors[0]["hint"] == "Put CONFIRM DELETE ON before the DELETE line."
     r = session.run('INPUT "How many?", n')
-    assert not r.ok and "needs an answer from the keyboard" in r.errors[0]["message"]
+    assert not r.ok and "nobody is there to give one" in r.errors[0]["message"]
     r = session.run("NAVIGATE")
     assert not r.ok and "NAVIGATE PROCESSES" in r.errors[0]["hint"]
 

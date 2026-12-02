@@ -163,29 +163,39 @@ COMMANDS: List[Command] = [
     # ── EXPLORE ──────────────────────────────────────────────
     Command(
         name="FIND PROCESS", topic="EXPLORE",
-        usage='FIND PROCESS "text" [AT "location"] [IN "folder"]',
+        usage='FIND PROCESS "text" [AT "location"] [IN "folder"] [TOP n] [SAVE "file.csv"]',
         summary="Search processes by name",
-        example='FIND PROCESS "cement"\nFIND PROCESS "electricity" IN "D:Electricity"',
+        example='FIND PROCESS "cement"\nFIND PROCESS "electricity" IN "D:Electricity"\nFIND PROCESS "" TOP 5',
         notes="Shows name, folder and UUID. Use it to get the exact name "
-              "or the UUID for USE PROCESS and PROVIDER.",
+              "or the UUID for USE PROCESS and PROVIDER. FIND PROCESS \"\" "
+              "finds every process (the first 20 without TOP).\n"
+              "Lines are numbered, so INPUT ... FROM LIST can pick one. TOP n "
+              "gives the first n, in the order openLCA returns them. SAVE "
+              "\"file.csv\" writes the list.",
         statements=("FindStmt",)),
     Command(
         name="FIND FLOW", topic="EXPLORE",
-        usage='FIND FLOW "text" [IN "folder"]',
+        usage='FIND FLOW "text" [IN "folder"] [TOP n] [SAVE "file.csv"]',
         summary="Search flows by name",
         example='FIND FLOW "Carbon dioxide"',
         statements=("FindStmt",)),
     Command(
         name="FIND SYSTEM", topic="EXPLORE",
-        usage='FIND SYSTEM "text"',
+        usage='FIND SYSTEM "text" [TOP n] [SAVE "file.csv"]',
         summary="Search product systems by name",
         example='FIND SYSTEM "concrete"',
+        notes="Lines are numbered, so INPUT ... FROM LIST can pick one. TOP n "
+              "gives the first n, in the order openLCA returns them. SAVE "
+              "\"file.csv\" writes the list.",
         statements=("FindStmt",)),
     Command(
         name="FIND METHOD", topic="EXPLORE",
-        usage='FIND METHOD "text"',
+        usage='FIND METHOD "text" [TOP n] [SAVE "file.csv"]',
         summary="Search impact methods by name",
         example='FIND METHOD "EF"',
+        notes="Lines are numbered, so INPUT ... FROM LIST can pick one. TOP n "
+              "gives the first n, in the order openLCA returns them. SAVE "
+              "\"file.csv\" writes the list.",
         statements=("FindStmt",)),
     Command(
         name="FIND UNIT", topic="EXPLORE",
@@ -225,15 +235,22 @@ COMMANDS: List[Command] = [
         statements=("ShowStmt",)),
     Command(
         name="SHOW SYSTEM", topic="EXPLORE",
-        usage='SHOW SYSTEM "name" [PARAMS ["text"] | LINKS ["text"] | SETS | GROUPS]',
+        usage='SHOW SYSTEM "name" [PARAMS ["text"] [FROM "names.csv"] [SAVE "values.csv"] | LINKS ["text"] | SETS | GROUPS]',
         summary="Show a product system, its parameters, links, parameter sets or groups",
-        example='SHOW SYSTEM "Concrete block"\nSHOW SYSTEM "Concrete block" LINKS "electricity"',
+        example='SHOW SYSTEM "Concrete block"\nSHOW SYSTEM "Concrete block" LINKS "electricity"\n'
+                'SHOW SYSTEM "Concrete block" PARAMS FROM "parameters.csv" SAVE "values.csv"',
         notes="Without a sub-command it shows the folder, the UUID and "
-              "whether the system passed VALIDATE in this session.",
+              "whether the system passed VALIDATE in this session.\n"
+              "PARAMS FROM \"file.csv\" reads names from the first column "
+              "of the file (under a header row) and looks each one up in "
+              "the system's parameters and then the global ones; a name "
+              "found in neither is listed as NOT FOUND. SAVE writes name, "
+              "value, scope (the process, or global) and formula. SAVE "
+              "can go at the end of the line or on the line after it.",
         statements=("ShowStmt",)),
     Command(
         name="SHOW GLOBAL PARAMS", topic="EXPLORE",
-        usage='SHOW GLOBAL PARAMS ["text"]',
+        usage='SHOW GLOBAL PARAMS ["text"] [SAVE "file.csv"]',
         summary="List global parameters, optionally those whose name contains a text",
         example='SHOW GLOBAL PARAMS "cement"',
         statements=("ShowStmt",)),
@@ -261,21 +278,30 @@ COMMANDS: List[Command] = [
         statements=("PrintStmt",)),
     Command(
         name="PRINT PROCESSES", topic="EXPLORE",
-        usage='PRINT PROCESSES("text" [, "folder"])',
+        usage='PRINT PROCESSES("text" [, "folder"]) [TOP n] [SAVE "file.csv"]',
         summary="Search processes (same as FIND PROCESS)",
         example='PRINT PROCESSES("cement")',
+        notes="Lines are numbered, so INPUT ... FROM LIST can pick one. TOP n "
+              "gives the first n, in the order openLCA returns them. SAVE "
+              "\"file.csv\" writes the list.",
         statements=("PrintStmt",)),
     Command(
         name="PRINT METHODS", topic="EXPLORE",
-        usage='PRINT METHODS(["text"])',
+        usage='PRINT METHODS(["text"]) [TOP n] [SAVE "file.csv"]',
         summary="List impact methods",
         example='PRINT METHODS("EF")',
+        notes="Lines are numbered, so INPUT ... FROM LIST can pick one. TOP n "
+              "gives the first n, in the order openLCA returns them. SAVE "
+              "\"file.csv\" writes the list.",
         statements=("PrintStmt",)),
     Command(
         name="PRINT SYSTEMS", topic="EXPLORE",
-        usage='PRINT SYSTEMS(["text"])',
+        usage='PRINT SYSTEMS(["text"]) [TOP n] [SAVE "file.csv"]',
         summary="List product systems",
         example="PRINT SYSTEMS",
+        notes="Lines are numbered, so INPUT ... FROM LIST can pick one. TOP n "
+              "gives the first n, in the order openLCA returns them. SAVE "
+              "\"file.csv\" writes the list.",
         statements=("PrintStmt",)),
     Command(
         name="PRINT DETAILS", topic="EXPLORE",
@@ -285,13 +311,13 @@ COMMANDS: List[Command] = [
         statements=("PrintStmt",)),
     Command(
         name="PRINT PARAMS", topic="EXPLORE",
-        usage='PRINT PARAMS("system")',
+        usage='PRINT PARAMS("system") [SAVE "file.csv"]',
         summary="List the parameters a product system can redefine",
         example='PRINT PARAMS("Concrete block")',
         statements=("PrintStmt",)),
     Command(
         name="PRINT GLOBAL PARAMS", topic="EXPLORE",
-        usage='PRINT GLOBAL PARAMS(["text"])',
+        usage='PRINT GLOBAL PARAMS(["text"]) [SAVE "file.csv"]',
         summary="List global parameters",
         example='PRINT GLOBAL PARAMS("cement")',
         statements=("PrintStmt",)),
@@ -1493,6 +1519,8 @@ END PROJECT''',
         syntax='''SENSITIVITY ON "system" USING "method" BY n% [ALLOCATE method]
     [CATEGORY "name" | CATEGORIES "name", "name"]
   VARY parameter [, parameter]
+  VARY ALL IN PROCESS "name"
+  VARY ALL "text"
   [FROM "parameters.csv"]
   [SAVE "results.csv"]
 END SENSITIVITY''',
@@ -1502,9 +1530,20 @@ END SENSITIVITY
 
 SENSITIVITY ON "Production of composite part" USING "IPCC" BY 20% CATEGORY "AR6-100"
   VARY composite_part_electricity, composite_part_carbon_fibre
+END SENSITIVITY
+
+SENSITIVITY ON "Production of composite part" USING "IPCC" BY 20% CATEGORY "AR6-100"
+  VARY ALL IN PROCESS "Production of composite part"
 END SENSITIVITY''',
         notes="BY is required: there is no default range. So is at least "
               "one VARY line or a FROM file.\n"
+              "VARY ALL IN PROCESS \"name\" varies the input parameters "
+              "of that process in the system; VARY ALL \"text\" those "
+              "whose names contain the text. Parameters at 0 are left out "
+              "(a percentage of 0 is 0), and a NOTE names them. A bare "
+              "VARY ALL is refused: a system can hold hundreds of "
+              "parameters, the background's own among them, and each is "
+              "two calculations.\n"
               "With CATEGORY, each category it names gets a table with one "
               "row per parameter: the result at -n% and +n%, and the "
               "change from the baseline, largest effect first, so the "
@@ -2150,7 +2189,13 @@ IF condition THEN statement [ELSE statement]''',
               "variable. MOD, DIV and XOR cannot be names.\n"
               "olcaBASIC's own functions, for the program only (openLCA "
               "has none of them): SGN, LEN, VAL, STR$, TRIM$, UCASE$, "
-              "LCASE$, LEFT$, RIGHT$, MID$, INSTR.\n"
+              "LCASE$, LEFT$, RIGHT$, MID$, INSTR, RESULT.\n"
+              "RESULT(\"category\") is the amount of an impact category "
+              "in the last CALCULATE, or in the scenario of the last RUN "
+              "SCENARIOS when it ran one. RESULT(\"category\"; name) "
+              "reads the result kept with CALCULATE ... AS name, or the "
+              "scenario of that name. It goes into a LET variable, not "
+              "into a PARAMETER.\n"
               "A PARAMETER inside a PROCESS block is a parameter of that "
               "process; one that uses another parameter keeps its "
               "formula. Loops stop after 1,000,000 passes.",
@@ -2166,11 +2211,24 @@ IF condition THEN statement [ELSE statement]''',
         statements=("DataStmt",)),
     Command(
         name="INPUT", dialect=BASIC, topic="PROGRAMMING",
-        usage='INPUT "prompt", name',
+        usage='INPUT "prompt", name [FROM LIST] [DEFAULT value]',
         summary="Ask for a value at the terminal",
-        example='INPUT "Cement mass in kg?", cement_mass',
-        notes="Only works in the terminal. A program run through a "
-              "Session has nobody to ask.",
+        example='INPUT "Cement mass in kg?", cement_mass DEFAULT 300\n'
+                'FIND PROCESS "" TOP 5\n'
+                'INPUT "Pick a process (number)", choice FROM LIST DEFAULT 1\n'
+                'SYSTEM choice',
+        notes="At the terminal it asks; Enter takes the DEFAULT. A "
+              "program run from a file (python -m olcabasic run), a "
+              "Session or the MCP has nobody to ask: it takes the DEFAULT "
+              "and a NOTE says so, and without a DEFAULT it stops with an "
+              "error. A program that runs unattended never waits.\n"
+              "FROM LIST picks from the last numbered list (FIND, PRINT "
+              "PROCESSES, PRINT SYSTEMS, PRINT METHODS): the answer is a "
+              "number on the list or a name on it, and the variable gets "
+              "the item's name (its UUID if the list holds the name "
+              "twice), ready for SYSTEM, CALCULATE or USING. At the "
+              "terminal a wrong answer is asked again, with the names "
+              "close to it.",
         statements=("InputStmt",)),
     Command(
         name="INCLUDE", dialect=BASIC, topic="PROGRAMMING",

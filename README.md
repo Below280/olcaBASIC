@@ -746,26 +746,26 @@ SET FLOW FOLDER "path"
 | `PRINT DQ SYSTEMS` | olcaBASIC | List the data quality systems that can be used as schemas |
 
 ```basic
-FIND PROCESS "text" [AT "location"] [IN "folder"]
-FIND FLOW "text" [IN "folder"]
-FIND SYSTEM "text"
-FIND METHOD "text"
+FIND PROCESS "text" [AT "location"] [IN "folder"] [TOP n] [SAVE "file.csv"]
+FIND FLOW "text" [IN "folder"] [TOP n] [SAVE "file.csv"]
+FIND SYSTEM "text" [TOP n] [SAVE "file.csv"]
+FIND METHOD "text" [TOP n] [SAVE "file.csv"]
 FIND UNIT "unit"
 FIND CHEMICAL "name or CAS number"
 SHOW PROCESS "name" [INPUTS|OUTPUTS|PARAMS|QUALITY|LOCATION|DESCRIPTION|
                      FIELDS|DOCUMENT|ALLOCATION|SOCIAL]
 SHOW FLOW "name" [UNITS|DESCRIPTION|FIELDS|USAGE [LIMIT n]]
-SHOW SYSTEM "name" [PARAMS ["text"] | LINKS ["text"] | SETS | GROUPS]
-SHOW GLOBAL PARAMS ["text"]
+SHOW SYSTEM "name" [PARAMS ["text"] [FROM "names.csv"] [SAVE "values.csv"] | LINKS ["text"] | SETS | GROUPS]
+SHOW GLOBAL PARAMS ["text"] [SAVE "file.csv"]
 SHOW PARAMETER "name" [VALUE|DESCRIPTION]
 DATABASE INFO
 DATABASE FAMILY "ecoinvent"|"flcac"
-PRINT PROCESSES("text" [, "folder"])
-PRINT METHODS(["text"])
-PRINT SYSTEMS(["text"])
+PRINT PROCESSES("text" [, "folder"]) [TOP n] [SAVE "file.csv"]
+PRINT METHODS(["text"]) [TOP n] [SAVE "file.csv"]
+PRINT SYSTEMS(["text"]) [TOP n] [SAVE "file.csv"]
 PRINT DETAILS("process")
-PRINT PARAMS("system")
-PRINT GLOBAL PARAMS(["text"])
+PRINT PARAMS("system") [SAVE "file.csv"]
+PRINT GLOBAL PARAMS(["text"]) [SAVE "file.csv"]
 PRINT LINKS("system" [, "text"])
 PRINT QUALITY("process")
 PRINT UNITS("unit")
@@ -1162,6 +1162,8 @@ CALCULATE PROJECT "name"
 SENSITIVITY ON "system" USING "method" BY n% [ALLOCATE method]
     [CATEGORY "name" | CATEGORIES "name", "name"]
   VARY parameter [, parameter]
+  VARY ALL IN PROCESS "name"
+  VARY ALL "text"
   [FROM "parameters.csv"]
   [SAVE "results.csv"]
 END SENSITIVITY
@@ -1348,7 +1350,7 @@ WHILE condition ... WEND
 SUB name(parameters) ... END SUB
 FUNCTION name(parameters) ... END FUNCTION
 DATA "name", amount, "unit"
-INPUT "prompt", name
+INPUT "prompt", name [FROM LIST] [DEFAULT value]
 INCLUDE "file.baslca"
 RUN ["file.baslca"]
 LOAD "file.baslca"

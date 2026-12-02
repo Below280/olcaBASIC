@@ -102,6 +102,8 @@ class PrintStmt(Statement):
     """PRINT with various sub-commands."""
     sub_command: str = ""  # DATABASE, PROCESSES, METHODS, etc.
     args: List[Expr] = field(default_factory=list)
+    top: Expr = None       # TOP n on a list
+    save_to: Expr = None   # SAVE "file.csv"
 
 
 @dataclass
@@ -126,9 +128,11 @@ class DataStmt(Statement):
 
 @dataclass
 class InputStmt(Statement):
-    """INPUT "prompt", variable"""
+    """INPUT "prompt", variable [FROM LIST] [DEFAULT value]"""
     prompt: str = ""
     variable: str = ""
+    from_list: bool = False   # picks an item of the last numbered list
+    default: Expr = None      # the answer when nobody is there to ask
 
 
 # ── Flow creation ────────────────────────────────────────
@@ -402,6 +406,9 @@ class SensitivityStmt(Statement):
     allocation: str = ""
     parameter_lines: List[int] = field(default_factory=list)  # one per VARY name
     categories: List[Expr] = field(default_factory=list)  # CATEGORY: shown
+    # VARY ALL IN PROCESS "name" / VARY ALL "text": {"process"|"text": Expr,
+    # "line": n}, worked out from the system's parameters when it runs
+    vary_all: List[Dict] = field(default_factory=list)
 
 
 # ── Audit / validation ──────────────────────────────────
@@ -557,6 +564,8 @@ class FindStmt(Statement):
     location: Expr = None
     category: Expr = None
     assign_to: str = ""  # variable name to store result
+    top: Expr = None     # TOP n: the first n, numbered
+    save_to: Expr = None  # SAVE "file.csv"
 
 
 # ── Show ─────────────────────────────────────────────────
@@ -569,6 +578,8 @@ class ShowStmt(Statement):
     sub_command: str = ""   # INPUTS, OUTPUTS, LOCATION, DESCRIPTION, UNITS, VALUE, or empty (all)
     filter: Expr = None     # text filter (SHOW SYSTEM ... LINKS "text", SHOW GLOBAL PARAMS "text")
     limit: int = 0          # SHOW FLOW ... USAGE LIMIT n
+    from_csv: Expr = None   # PARAMS FROM "names.csv": the names to look up
+    save_to: Expr = None    # PARAMS ... SAVE "values.csv"
 
 
 # ── Link ─────────────────────────────────────────────────

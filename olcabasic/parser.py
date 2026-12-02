@@ -722,6 +722,20 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
 
     # ── Individual statement parsers ─────────────────────
 
+    def _save_clause(self):
+        """SAVE "file" at the end of the line, or on the line after it
+        (indented, as a continuation). None if there is neither."""
+        if self.match_keyword("SAVE"):
+            return self.parse_string_or_expr()
+        if (self.peek().type == TokenType.NEWLINE
+                and self.peek_at(1).type == TokenType.KEYWORD
+                and self.peek_at(1).upper() == "SAVE"
+                and self.peek_at(2).type == TokenType.STRING):
+            self.advance()
+            self.advance()
+            return self.parse_string_or_expr()
+        return None
+
     def _at_parameter(self) -> bool:
         """At PARAMETER name = ... (or PARAM name = ...)."""
         return (self.at_word("PARAMETER", "PARAM")
@@ -804,8 +818,17 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                 if self.peek().type == TokenType.RPAREN:
                     self.advance()
 
+            top = None
+            if sub in ("PROCESSES", "METHODS", "SYSTEMS", "FLOWS") \
+                    and self.match_keyword("TOP"):
+                top = self.parse_expr()
+            save_to = None
+            if sub in ("PROCESSES", "METHODS", "SYSTEMS", "PARAMS",
+                       "GLOBAL_PARAMS"):
+                save_to = self._save_clause()
             self.expect_newline()
-            return PrintStmt(line=line, sub_command=sub, args=args)
+            return PrintStmt(line=line, sub_command=sub, args=args, top=top,
+                             save_to=save_to)
 
         # PRINT expression
         expr = self.parse_expr()
@@ -831,8 +854,20 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         if var_tok.type != TokenType.IDENTIFIER:
             raise ParseError("Expected variable name after INPUT prompt", line)
         var_name = self.advance().value
+        from_list = False
+        default = None
+        while True:
+            if self.at_keyword("FROM") and self.peek_at(1).upper() == "LIST":
+                self.advance()
+                self.advance()
+                from_list = True
+            elif self.match_word("DEFAULT"):
+                default = self.parse_expr()
+            else:
+                break
         self.expect_newline()
-        return InputStmt(line=line, prompt=prompt_val, variable=var_name)
+        return InputStmt(line=line, prompt=prompt_val, variable=var_name,
+                         from_list=from_list, default=default)
 
     def parse_data(self, line: int) -> DataStmt:
         self.advance()  # consume DATA
@@ -1584,6 +1619,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
 
         parameters = []
         parameter_lines = []
+        vary_all = []
         from_csv = None
         save_to = None
 
@@ -1593,7 +1629,29 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                     "SENSITIVITY block missing END SENSITIVITY", line)
             kw = self.peek().upper() if self.peek().type == TokenType.KEYWORD else ""
 
-            if kw == "VARY":
+            if kw == "VARY" and self.peek_at(1).upper() == "ALL" \
+                    and self.peek_at(2).type != TokenType.COMMA:
+                vline = self.current_line()
+                self.advance()
+                self.advance()
+                if self.match_keyword("IN"):
+                    if not self.match_keyword("PROCESS"):
+                        raise ParseError(
+                            "Expected VARY ALL IN PROCESS \"name\".", vline)
+                    vary_all.append({"process": self.parse_string_or_expr(),
+                                     "line": vline})
+                elif self.peek().type == TokenType.STRING:
+                    vary_all.append({"text": self.parse_string_or_expr(),
+                                     "line": vline})
+                else:
+                    raise ParseError(
+                        "VARY ALL needs to say which parameters: a system "
+                        "can hold hundreds (the background's own among "
+                        "them), and each one is two calculations.", vline,
+                        hint='VARY ALL IN PROCESS "name" (that process\'s '
+                             'parameters) or VARY ALL "text" (names that '
+                             'contain the text)')
+            elif kw == "VARY":
                 self.advance()
                 while True:
                     if self.peek().type in (TokenType.IDENTIFIER,
@@ -1632,7 +1690,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         self.match_keyword("SENSITIVITY")
         self.expect_newline()
 
-        if not parameters and from_csv is None:
+        if not parameters and from_csv is None and not vary_all:
             raise ParseError(
                 "SENSITIVITY has nothing to vary.", line,
                 hint='Add a VARY line inside the block, for example: '
@@ -1643,6 +1701,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             variation_pct=variation, parameters=parameters,
             from_csv=from_csv, save_to=save_to, allocation=allocation,
             parameter_lines=parameter_lines, categories=categories,
+            vary_all=vary_all,
             defaulted=self._defaulted(ALLOCATE=allocation))
 
     def parse_run(self, line: int) -> Statement:
@@ -1886,10 +1945,14 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             location = self.parse_string_or_expr()
         if self.match_keyword("IN"):
             category = self.parse_string_or_expr()
+        top = None
+        if self.match_keyword("TOP"):
+            top = self.parse_expr()
+        save_to = self._save_clause()
         self.expect_newline()
         return FindStmt(line=line, entity_type=entity_type,
                          search_term=search_term, location=location,
-                         category=category)
+                         category=category, top=top, save_to=save_to)
 
     def parse_set(self, line: int) -> Statement:
         self.advance()  # SET
@@ -2055,11 +2118,13 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             self.advance()
             flt = None
             if self.peek().type not in (TokenType.NEWLINE, TokenType.EOF,
-                                        TokenType.COMMENT):
+                                        TokenType.COMMENT) \
+                    and not self.at_keyword("SAVE"):
                 flt = self.parse_string_or_expr()
+            save_to = self._save_clause()
             self.expect_newline()
             return ShowStmt(line=line, entity_type="GLOBAL_PARAMS",
-                            ref=flt, filter=flt)
+                            ref=flt, filter=flt, save_to=save_to)
         etype, _n = self.peek_entity_type()
         if etype is not None and etype not in ("PROCESS", "FLOW", "SYSTEM",
                                                "PARAMETER"):
@@ -2103,13 +2168,19 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         if sub_command in ("LINKS", "PARAMS") and entity_type == "SYSTEM":
             if self.peek().type == TokenType.STRING:
                 flt = self.parse_string_or_expr()
+        from_csv = save_to = None
+        if sub_command == "PARAMS" and entity_type == "SYSTEM":
+            if self.match_keyword("FROM"):
+                from_csv = self.parse_string_or_expr()
+            save_to = self._save_clause()
         if sub_command == "USAGE" and self.match_keyword("LIMIT"):
             limit = self.parse_int("LIMIT")
 
         self.expect_newline()
         return ShowStmt(line=line, entity_type=entity_type,
                          ref=ref, sub_command=sub_command,
-                         filter=flt, limit=limit)
+                         filter=flt, limit=limit, from_csv=from_csv,
+                         save_to=save_to)
 
     def parse_link(self, line: int) -> LinkStmt:
         """LINK PROCESS "source" TO PROCESS "target" WITH amount, unit"""
