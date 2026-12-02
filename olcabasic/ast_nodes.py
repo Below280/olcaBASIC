@@ -432,14 +432,6 @@ class SaveResultsStmt(Statement):
 
 
 @dataclass
-class ExportResultsStmt(Statement):
-    """EXPORT RESULTS TO "filename" """
-    filename: Expr = None
-
-
-# ── Control flow ─────────────────────────────────────────
-
-@dataclass
 class IfStmt(Statement):
     """IF condition THEN ... [ELSE ...] END IF"""
     condition: Expr = None
@@ -838,7 +830,7 @@ class CalculateProjectStmt(Statement):
 
 @dataclass
 class SaveResultAsStmt(Statement):
-    """SAVE RESULT AS "name" [FOLDER "path"] [REPLACE] [IN name]"""
+    """STORE RESULT "name" [FOLDER "path"] [REPLACE] [IN name]"""
     name: Expr = None
     folder: Expr = None
     description: Expr = None

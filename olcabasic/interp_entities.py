@@ -582,7 +582,7 @@ class EntitiesInterpMixin:
         self.runtime.store_results(result, "scenarios")
         self.out.write(format_project_results(result))
 
-    # ── SAVE RESULT AS ───────────────────────────────────────
+    # ── STORE RESULT ─────────────────────────────────────────
 
     def _exec_save_result_as(self, stmt):
         self._require_bridge(stmt.line)

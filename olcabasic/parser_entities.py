@@ -777,13 +777,13 @@ class EntitiesParserMixin:
         self.expect_newline()
         return CalculateProjectStmt(line=line, name=name)
 
-    # ── SAVE RESULT AS, SHUTDOWN SERVER ──────────────────────
+    # ── STORE RESULT, SHUTDOWN SERVER ────────────────────────
 
     def parse_save_result_as(self, line: int) -> SaveResultAsStmt:
-        """After SAVE RESULT AS."""
-        example = 'SAVE RESULT AS "name" [FOLDER "path"] [REPLACE] [IN name]'
+        """After STORE RESULT."""
+        example = 'STORE RESULT "name" [FOLDER "path"] [REPLACE] [IN name]'
         stmt = SaveResultAsStmt(
-            line=line, name=self._name_after("SAVE RESULT AS", example))
+            line=line, name=self._name_after("STORE RESULT", example))
         while self.peek().type in (TokenType.KEYWORD, TokenType.IDENTIFIER):
             if self.match_keyword("FOLDER"):
                 stmt.folder = self.parse_string_or_expr()
@@ -800,7 +800,7 @@ class EntitiesParserMixin:
                 stmt.result_name = self.advance().value
             else:
                 raise self._err(
-                    f"SAVE RESULT AS doesn't take '{self.peek().value}'.",
+                    f"STORE RESULT doesn't take '{self.peek().value}'.",
                     line, hint=example)
         self.expect_newline()
         return stmt

@@ -36,7 +36,7 @@ NO_CONNECTION_NEEDED = (
     ast.DataStmt, ast.InputStmt, ast.IfStmt, ast.ForStmt, ast.ForEachStmt,
     ast.WhileStmt, ast.SubDef, ast.SubCall, ast.FunctionDef, ast.RunFileStmt,
     ast.IncludeStmt, ast.ScenarioStmt, ast.SaveResultsStmt,
-    ast.ExportResultsStmt, ast.SetFolderStmt, ast.NavigateStmt, ast.PwdStmt,
+    ast.SetFolderStmt, ast.NavigateStmt, ast.PwdStmt,
     ast.UpStmt, ast.BackStmt, ast.CdirStmt, ast.MkdirStmt, ast.HelpStmt,
     ast.ClearStmt, ast.ConfirmDeleteStmt, ast.ExitStmt, ast.SaveProgramStmt,
     ast.NewFromTemplateStmt)
@@ -288,7 +288,7 @@ def check(statements, runtime, connected: bool = True,
 
         elif isinstance(stmt, ast.SaveResultAsStmt):
             report.writes.append(
-                f"SAVE RESULT AS \"{_literal(stmt.name) or '?'}\"")
+                f"STORE RESULT \"{_literal(stmt.name) or '?'}\"")
             if stmt.result_name not in open_results:
                 report.error(
                     line, "No result is open."

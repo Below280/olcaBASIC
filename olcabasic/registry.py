@@ -1316,11 +1316,11 @@ RESULT COSTS TREE [LEVELS n] [TOP n]''',
               "make one for costs.",
         statements=("ResultQueryStmt",)),
     Command(
-        name="SAVE RESULT AS", topic="RESULT",
-        usage='SAVE RESULT AS "name" [FOLDER "path"] [REPLACE] [IN name]',
+        name="STORE RESULT", topic="RESULT",
+        usage='STORE RESULT "name" [FOLDER "path"] [REPLACE] [IN name]',
         summary="Store the open result in the database as an openLCA result",
         example='CALCULATE "Concrete block" USING "EF v3.1"\n'
-                'SAVE RESULT AS "Concrete block, A1-A3"',
+                'STORE RESULT "Concrete block, A1-A3"',
         notes="Writes openLCA's own Result entity: the product system, the "
               "method, the impact totals and the inventory with its "
               "reference flow. Stored results are what an EPD's modules "
@@ -1975,11 +1975,14 @@ END BRIDGE''',
         example="PRINT RESULTS",
         statements=("PrintResultsStmt",)),
     Command(
-        name="SAVE RESULTS", aliases=("EXPORT RESULTS TO",), topic="OUTPUT",
+        name="SAVE RESULTS", topic="OUTPUT",
         usage='SAVE RESULTS "file.csv"',
         summary="Write the most recent results to a CSV file",
         example='SAVE RESULTS "results.csv"',
-        statements=("SaveResultsStmt", "ExportResultsStmt")),
+        notes="SAVE always writes a file (SAVE RESULTS, SAVE PROGRAM, and "
+              "SAVE \"file.csv\" at the end of a list or RESULT line). "
+              "STORE RESULT writes into the openLCA database.",
+        statements=("SaveResultsStmt",)),
     Command(
         name="EXPORT <TYPE>", topic="OUTPUT",
         usage='EXPORT <type> "name or uuid" TO "file.zip"',
@@ -2257,7 +2260,7 @@ IPC_USE: Dict[str, Tuple[str, ...]] = {
     "MAKE PROJECT": _READ + ("data/put", "data/get/parameters"),
     "CALCULATE PROJECT": ("data/get", "result/calculate", "result/state",
                           "result/total-impacts", "result/dispose"),
-    "SAVE RESULT AS": ("data/put", "result/total-impacts",
+    "STORE RESULT": ("data/put", "result/total-impacts",
                        "result/total-flows", "result/demand"),
     "EXPORT <TYPE>": ("data/get/descriptors", "export/json-ld"),
     "SHUTDOWN SERVER": ("result/dispose", "runtime/shutdown"),

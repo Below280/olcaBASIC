@@ -416,7 +416,9 @@ def test_extract_and_audit():
 
 def test_save_results_and_export():
     assert isinstance(one('SAVE RESULTS "r.csv"'), ast.SaveResultsStmt)
-    assert isinstance(one('EXPORT RESULTS TO "r.csv"'), ast.ExportResultsStmt)
+    with pytest.raises(ParseError):
+        one('EXPORT RESULTS TO "r.csv"')
+    assert isinstance(one('STORE RESULT "r"'), ast.SaveResultAsStmt)
 
 
 @pytest.mark.parametrize("kind", ["PROCESS", "SYSTEM"])

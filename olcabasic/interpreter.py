@@ -117,7 +117,7 @@ _ENTITY_COMMANDS = {
     "EntityExportStmt": "EXPORT", "MakeEntityStmt": "MAKE",
     "MethodStmt": "MAKE METHOD", "ProjectStmt": "MAKE PROJECT",
     "CalculateProjectStmt": "CALCULATE PROJECT",
-    "SaveResultAsStmt": "SAVE RESULT AS", "ShutdownStmt": "SHUTDOWN SERVER",
+    "SaveResultAsStmt": "STORE RESULT", "ShutdownStmt": "SHUTDOWN SERVER",
 }
 
 
@@ -516,10 +516,6 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
         elif isinstance(stmt, SaveResultsStmt):
             self._exec_save_results(stmt)
-
-        elif isinstance(stmt, ExportResultsStmt):
-            self._exec_save_results(
-                SaveResultsStmt(line=stmt.line, filename=stmt.filename))
 
         elif isinstance(stmt, DeleteStmt):
             self._exec_delete(stmt)

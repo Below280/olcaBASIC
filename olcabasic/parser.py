@@ -449,6 +449,14 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                 and self.peek_at(1).upper() == "PROCESS"):
             return self.parse_parameterise(line)
 
+        # STORE RESULT "name": the open result into the database. STORE
+        # is not a reserved word.
+        if (tok.type == TokenType.IDENTIFIER and tok.upper() == "STORE"
+                and self.peek_at(1).upper() == "RESULT"):
+            self.advance()
+            self.advance()
+            return self.parse_save_result_as(line)
+
         # EPD workflow. EPD and MODULE are not reserved words (so they
         # stay usable as variable names); they are recognised here.
         if tok.type == TokenType.IDENTIFIER and tok.upper() == "EPD":
@@ -588,6 +596,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         # ── Output ───────────────────────────────────
         if kw == "SAVE":
             return self.parse_save(line)
+
 
         if kw == "EXPORT":
             return self.parse_export(line)
@@ -1823,9 +1832,12 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
     def parse_save(self, line: int) -> Statement:
         self.advance()  # consume SAVE
         if self.at_word("RESULT") and self.peek_at(1).upper() == "AS":
-            self.advance()
-            self.advance()
-            return self.parse_save_result_as(line)
+            name = (f'"{self.peek_at(2).value}"'
+                    if self.peek_at(2).type == TokenType.STRING else '"name"')
+            raise ParseError(
+                "SAVE RESULT AS was renamed STORE RESULT in 0.5.1.", line,
+                hint=f"Type: STORE RESULT {name}. SAVE always writes a file; "
+                     f"STORE writes into the openLCA database.")
         if self.match_keyword("RESULTS"):
             filename = self.parse_string_or_expr()
             self.expect_newline()
@@ -1843,15 +1855,24 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         # SAVE "file.csv": the latest results, as before
         return SaveResultsStmt(line=line, filename=filename)
 
-    def parse_export(self, line: int) -> ExportResultsStmt:
+    def parse_export(self, line: int) -> Statement:
         self.advance()  # consume EXPORT
         if self.peek_entity_type()[0] is not None:
             return self.parse_entity_export(line)
-        self.match_keyword("RESULTS")
-        self.match_keyword("TO")
-        filename = self.parse_string_or_expr()
-        self.expect_newline()
-        return ExportResultsStmt(line=line, filename=filename)
+        if self.at_keyword("RESULTS"):
+            self.advance()
+            self.match_keyword("TO")
+            name = (f'"{self.peek().value}"'
+                    if self.peek().type == TokenType.STRING else '"file.csv"')
+            raise ParseError(
+                "EXPORT RESULTS TO was removed in 0.5.1.", line,
+                hint=f"Type: SAVE RESULTS {name}. SAVE writes a file; EXPORT "
+                     f"<type> writes openLCA's JSON-LD.")
+        raise ParseError(
+            "EXPORT needs a type.", line,
+            hint='EXPORT PROCESS "name" TO "file.zip" (any type, as FIND '
+                 'takes) writes openLCA\'s JSON-LD. SAVE RESULTS "file.csv" '
+                 'writes the latest results.')
 
     def parse_delete(self, line: int) -> DeleteStmt:
         self.advance()  # consume DELETE
@@ -2079,7 +2100,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                              "name = value.",
                 "CATEGORY": "An impact category is made inside MAKE "
                             "METHOD ... END METHOD.",
-                "RESULT": "A stored result is made with SAVE RESULT AS "
+                "RESULT": "A stored result is made with STORE RESULT "
                           "\"name\" after CALCULATE.",
                 "EPD": "An EPD is made with the EPD block and EPD SAVE.",
             }

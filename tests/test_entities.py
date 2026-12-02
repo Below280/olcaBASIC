@@ -158,7 +158,7 @@ def test_a_word_that_is_no_type_is_refused(session):
 @pytest.mark.parametrize("line,hint", [
     ('MAKE PARAMETER "x"', "PARAMETER name = value"),
     ('MAKE CATEGORY "x"', "MAKE METHOD"),
-    ('MAKE RESULT "x"', "SAVE RESULT AS"),
+    ('MAKE RESULT "x"', "STORE RESULT"),
     ('MAKE EPD "x"', "EPD SAVE")])
 def test_make_says_how_the_other_types_are_made(session, line, hint):
     assert hint in err(session, line)["hint"]
@@ -728,13 +728,13 @@ def test_export_refusals(session):
     assert "EXPORT needs TO" in e["message"]
 
 
-def test_export_results_still_works(session):
-    ok(session, WIDGET)
-    ok(session, f'CALCULATE "Widget" USING "{EF}"')
-    assert parse('EXPORT RESULTS TO "x.csv"')[0].__class__.__name__ == (
-        "ExportResultsStmt")
-    assert parse('EXPORT "x.csv"')[0].__class__.__name__ == (
-        "ExportResultsStmt")
+def test_save_writes_files_and_store_writes_the_database(session):
+    e = err(session, 'EXPORT RESULTS TO "x.csv"')
+    assert "removed in 0.5.1" in e["message"]
+    assert 'SAVE RESULTS "x.csv"' in e["hint"]
+    e = err(session, 'SAVE RESULT ' + 'AS "Widget, A1-A3"')
+    assert "renamed STORE RESULT" in e["message"]
+    assert 'STORE RESULT "Widget, A1-A3"' in e["hint"]
 
 
 # ── impact methods ───────────────────────────────────────────
@@ -1185,7 +1185,7 @@ def test_a_failed_project_calculation_leaves_nothing_open(session, client):
 def test_save_result_as(session, client):
     ok(session, WIDGET)
     ok(session, f'CALCULATE "Widget" USING "{EF}"')
-    r = ok(session, 'SAVE RESULT AS "Widget stored" FOLDER "00: Test/results"'
+    r = ok(session, 'STORE RESULT "Widget stored" FOLDER "00: Test/results"'
                     ' DESCRIPTION "A1-A3"')
     stored = one(client, o.Result, "Widget stored")
     assert stored.product_system.name == "Widget"
@@ -1212,11 +1212,11 @@ def test_save_result_as(session, client):
 def test_save_result_as_does_not_write_over_a_result(session, client):
     ok(session, WIDGET)
     ok(session, f'CALCULATE "Widget" USING "{EF}"')
-    ok(session, 'SAVE RESULT AS "Widget stored"')
+    ok(session, 'STORE RESULT "Widget stored"')
     first = one(client, o.Result, "Widget stored").id
-    e = err(session, 'SAVE RESULT AS "Widget stored"')
+    e = err(session, 'STORE RESULT "Widget stored"')
     assert "exists already" in e["message"] and "REPLACE" in e["hint"]
-    r = ok(session, 'SAVE RESULT AS "Widget stored" REPLACE')
+    r = ok(session, 'STORE RESULT "Widget stored" REPLACE')
     assert "Replaced stored result" in r.text
     assert one(client, o.Result, "Widget stored").id == first
 
@@ -1225,16 +1225,16 @@ def test_save_result_as_from_a_named_result(session, client):
     ok(session, WIDGET)
     ok(session, f'CALCULATE "Widget" USING "{EF}" AS base')
     ok(session, f'CALCULATE "Widget" USING "IPCC 2021"')
-    ok(session, 'SAVE RESULT AS "From base" IN base')
+    ok(session, 'STORE RESULT "From base" IN base')
     assert one(client, o.Result, "From base").impact_method.name == EF
 
 
 def test_save_result_as_needs_an_open_result(session):
-    e = err(session, 'SAVE RESULT AS "x"')
+    e = err(session, 'STORE RESULT "x"')
     assert e["message"] == "No result is open."
-    e = err(session, 'SAVE RESULT AS "x" IN nope')
+    e = err(session, 'STORE RESULT "x" IN nope')
     assert "No open result is called 'nope'" in e["message"]
-    r = session.run('SAVE RESULT AS "x"', dry_run=True)
+    r = session.run('STORE RESULT "x"', dry_run=True)
     assert not r.ok and "No result is open" in r.errors[0]["message"]
 
 
@@ -1249,7 +1249,7 @@ def test_the_old_save_commands_are_unchanged():
 def test_delete_and_move_a_stored_result(session, client):
     ok(session, WIDGET)
     ok(session, f'CALCULATE "Widget" USING "{EF}"')
-    ok(session, 'SAVE RESULT AS "Widget stored"')
+    ok(session, 'STORE RESULT "Widget stored"')
     ok(session, 'MOVE RESULT "Widget stored" TO "00: Test/kept"')
     assert one(client, o.Result, "Widget stored").category == "00: Test/kept"
     ok(session, 'DELETE RESULT "Widget stored"')

@@ -556,7 +556,7 @@ RESULT REQUIREMENTS TOP 20                         ' how much of each product
 RESULT TREE CATEGORY "AR6-100" LEVELS 3
 RESULT COSTS BY PROCESS
 RESULT SANKEY CATEGORY "AR6-100" SAVE "sankey.json"
-SAVE RESULT AS "Concrete block, baseline"          ' into the database
+STORE RESULT "Concrete block, baseline"            ' into the database
 CLOSE RESULT
 ```
 
@@ -1132,7 +1132,7 @@ MONTECARLO "system" USING "method" [RUNS n]
 | `RESULT NORMALISED` / `RESULT NORMALIZED` | olcaBASIC | Normalised results of a result calculated with an NW SET |
 | `RESULT WEIGHTED` | olcaBASIC | Normalised and weighted results of a result calculated with an NW SET |
 | `RESULT SANKEY` | olcaBASIC | Nodes and links for a Sankey diagram of a category or a flow |
-| `SAVE RESULT AS` | olcaBASIC | Store the open result in the database as an openLCA result |
+| `STORE RESULT` | olcaBASIC | Store the open result in the database as an openLCA result |
 | `CLOSE RESULT` | olcaBASIC | Close the current result, a named one, or all of them |
 
 ```basic
@@ -1165,7 +1165,7 @@ RESULT COSTS TREE [LEVELS n] [TOP n]
 RESULT NORMALISED
 RESULT WEIGHTED
 RESULT SANKEY CATEGORY "x" | FLOW "y" [MIN SHARE n%] [MAX NODES n] [SAVE "file.json"]
-SAVE RESULT AS "name" [FOLDER "path"] [REPLACE] [IN name]
+STORE RESULT "name" [FOLDER "path"] [REPLACE] [IN name]
 CLOSE RESULT [name | ALL]
 ```
 
@@ -1345,7 +1345,7 @@ NEW FROM TEMPLATE "name" AS "file.baslca"
 | Command | Dialect | What it does |
 |---|---|---|
 | `PRINT RESULTS` | olcaBASIC | Show the most recent results again |
-| `SAVE RESULTS` / `EXPORT RESULTS TO` | olcaBASIC | Write the most recent results to a CSV file |
+| `SAVE RESULTS` | olcaBASIC | Write the most recent results to a CSV file |
 | `EXPORT <TYPE>` | olcaBASIC | Have openLCA write an entity and what it depends on as JSON-LD |
 | `SAVE PROGRAM` / `SAVE "file.baslca"` | olcaBASIC | Write the program in memory to a file |
 
