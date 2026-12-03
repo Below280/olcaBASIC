@@ -41,3 +41,7 @@ A process in any folder whose name starts with `00:` is yours: another process c
 ## Running a program starts with one line
 
 `python -m olcabasic run program.baslca` starts with `=====running code in olcaBASIC on openLCA=====` in place of the logo and the connection details. The logo is for typing at the `>` prompt. A program that cannot reach openLCA still says so.
+
+## A program that sets no folder builds in "00: Default folder"
+
+With no `SET FOLDER` (or `SET PROCESS FOLDER`), the first `MAKE` or `COPY` puts what it makes in `00: Default folder`, not at the top of the database, and says so once: `No folder specified, so in "00: Default folder"`. A `FOLDER` on the line, and an EPD's own folder, are used as before. A folder path such as `00:training/composites/infrastructure` is one of your own folders like any other name starting with `00:`.

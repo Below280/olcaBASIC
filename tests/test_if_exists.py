@@ -210,3 +210,29 @@ def test_a_process_outside_00_folders_still_needs_a_bridge(s, c):
               '  INPUT USE PROCESS "market for test steel, low-alloyed", 1, '
               'kg\nEND PROCESS')
     assert not r.ok and "starts with '00:'" in r.errors[0]["message"]
+
+
+def test_with_no_folder_set_it_builds_in_the_default_folder(c):
+    s = Session(client=c)
+    r = s.run(f'MAKE PROCESS "Loose"\n'
+              f'  OUTPUT MAKE FLOW "Loose", 1, kg, PRODUCT\nEND PROCESS')
+    assert r.ok, r.errors
+    assert r.text.count('No folder specified, so in "00: Default folder"') == 1
+    p, = named(c, o.Process, "Loose")
+    f, = named(c, o.Flow, "Loose")
+    assert p.category == f.category == "00: Default folder"
+
+
+def test_a_folder_path_under_00_counts_as_your_own(s, c):
+    r = s.run('SET FOLDER "00:training/composites/infrastructure"\n'
+              'MAKE PROCESS "Deck"\n'
+              '  OUTPUT MAKE FLOW "Deck", 1, kg, PRODUCT\n'
+              '  INPUT USE PROCESS "Bracket", 2, kg\n'
+              'END PROCESS\n'
+              'MAKE PROCESS "Span"\n'
+              '  OUTPUT MAKE FLOW "Span", 1, kg, PRODUCT\n'
+              '  INPUT USE PROCESS "Deck", 2, kg\n'
+              'END PROCESS')
+    assert r.ok, r.errors
+    deck, = named(c, o.Process, "Deck")
+    assert deck.category == "00:training/composites/infrastructure"

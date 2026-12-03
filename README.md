@@ -115,7 +115,8 @@ does, and `--unattended` takes the `DEFAULT`s; `MAKE ... IF EXISTS USE |
 PAUSE | RENAME | ASK` and `SET IF EXISTS` say what to do when what `MAKE`
 makes is there already, and `MAKE` asks at a terminal when neither is
 given; your own processes in any `00:` folder link to each other
-directly ([docs/CHANGELOG-0.5.2.md](docs/CHANGELOG-0.5.2.md)).
+directly; a program that sets no folder builds in `00: Default folder`
+([docs/CHANGELOG-0.5.2.md](docs/CHANGELOG-0.5.2.md)).
 
 ### What the language refuses
 

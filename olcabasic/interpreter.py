@@ -146,6 +146,13 @@ def _command_word(stmt) -> str:
 # A loop that runs more often than this is stopped: in a Session (the
 # MCP) nothing else can run until it ends.
 LOOP_LIMIT = 1_000_000
+# Where a program builds when it sets no folder (0.5.2)
+DEFAULT_FOLDER = "00: Default folder"
+# The statements that make something in openLCA: the first of them in a
+# program that set no folder puts it in DEFAULT_FOLDER
+_MAKES_SOMETHING = (ProcessStmt, FlowStmt, BridgeStmt, SystemStmt,
+                    MakeEntityStmt, CopyStmt)
+
 # Folders whose names start with this are the user's own: their
 # processes link to each other directly, with no bridge (0.5.2)
 OWN_PREFIX = "00:"
@@ -445,6 +452,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self._line = stmt.line or self._line
         self._command = _command_word(stmt)
         self.out.line = self._line
+        if isinstance(stmt, _MAKES_SOMETHING):
+            self._default_build_folder(stmt)
         if self._print_open and not isinstance(stmt, _KEEPS_PRINT_OPEN):
             self._flush_print()
         try:
@@ -2043,6 +2052,22 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 raise BasicError(e.message, e.line or stmt.line,
                                  hint=f"{e.hint} {note}".strip()) from None
             raise
+
+    def _default_build_folder(self, stmt):
+        """With no SET PROCESS FOLDER (or SET FOLDER), what a program
+        makes goes in '00: Default folder', not at the top of the
+        database, and a NOTE says so once. A FOLDER on the line, or
+        an EPD (which has its own), is left as it is."""
+        rt = self.runtime
+        if rt.process_folder or getattr(stmt, "folder", None) is not None \
+                or getattr(rt, "epd", None):
+            return
+        rt.process_folder = DEFAULT_FOLDER
+        if not rt.flow_folder:
+            rt.flow_folder = DEFAULT_FOLDER
+        self.out.write(f'  NOTE: No folder specified, so in "{DEFAULT_FOLDER}". '
+                       f'SET FOLDER "00: My model" puts it in a folder of '
+                       f'your own.')
 
     def _process_there(self, name: str, folder: str) -> bool:
         return any(not folder or folder.lower() in c["category"].lower()

@@ -89,13 +89,12 @@ def test_a_copy_of_background_data_goes_in_the_build_folder(s, c):
     assert len(named(c, o.Process, STEEL)) == 1
 
 
-def test_a_copy_of_background_data_needs_a_build_folder(s, c):
+def test_with_no_folder_set_a_copy_goes_in_the_default_folder(s, c):
     r = s.run(f'COPY PROCESS "{STEEL}" AS "My steel"')
-    assert not r.ok
-    assert "is background data" in r.errors[0]["message"]
-    assert 'FOLDER "00: My model"' in r.errors[0]["hint"]
-    assert not named(c, o.Process, "My steel")
-
+    assert r.ok, r.errors
+    assert 'No folder specified, so in "00: Default folder"' in r.text
+    copy, = named(c, o.Process, "My steel")
+    assert copy.category == "00: Default folder"
 
 def test_copy_into_a_background_folder_is_refused(s, c):
     r = s.run(f'COPY PROCESS "{STEEL}" AS "x" FOLDER "C:Test"')
