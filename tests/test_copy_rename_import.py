@@ -282,3 +282,14 @@ def test_a_renamed_process_keeps_its_system(s, c):
               'CALCULATE "Widget" USING "EF v3.1"\nRESULT IMPACTS')
     assert r.ok, r.errors
     assert r.data[-1]["result"]["rows"] == before.data[-1]["result"]["rows"]
+
+
+def test_find_parameter_gives_the_keys_every_find_gives(s, c):
+    assert s.run(SETUP + BRIDGES + f'''PARAMETER steel_kg = 2
+MAKE PROCESS "P"
+  OUTPUT MAKE FLOW "P", 1, kg, PRODUCT
+  INPUT USE PROCESS "{B_STEEL}", steel_kg, kg
+END PROCESS''').ok
+    got = s.run("FIND PARAMETER").data[-1]["result"]
+    assert got["type"] == "PARAMETER"
+    assert "steel_kg" in [e["name"] for e in got["entities"]]

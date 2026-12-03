@@ -97,6 +97,14 @@ class EntitiesInterpMixin:
         """FIND PARAMETER: the global parameters, with their values and
         formulas, numbered."""
         result = self.bridge.get_global_parameters(term, top or 100000)
+        if "error" not in result:
+            # the same keys as FIND of every other type
+            result = dict(result, type="PARAMETER",
+                          label="global parameter", term=term,
+                          entities=[{"name": q.get("name"),
+                                     "id": q.get("id", ""),
+                                     "folder": q.get("category", "") or ""}
+                                    for q in result.get("parameters", [])])
         self._emit("get_global_parameters", result)
         if "error" in result:
             self._engine_fail(result, stmt.line)
