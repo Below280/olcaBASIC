@@ -253,10 +253,22 @@ class CopyingMixin:
         with ThreadPoolExecutor(max_workers=8 if url else 1) as pool:
             for proc in pool.map(get_process, descs):
                 check(proc)
-        for cls in (o.ImpactCategory, o.Parameter, o.ProductSystem,
-                    o.Project):
-            for e in self.client.get_all(cls):
-                check(e)
+        # impact categories: only those of methods olcaBASIC made (a
+        # licensed method's categories hold thousands of factors each,
+        # and are not the model's to change)
+        own_cats = set()
+        for m in self.client.get_all(o.ImpactMethod):
+            if OWN_TAG in (m.tags or []):
+                own_cats.update(c.id for c in m.impact_categories or [])
+        for cid in own_cats:
+            check(self.client.get(o.ImpactCategory, cid))
+        for cls in (o.ProductSystem, o.Project):
+            for d in self.client.get_descriptors(cls):
+                if not is_background_folder(getattr(d, "category", "")
+                                            or ""):
+                    check(self.client.get(cls, d.id))
+        for e in self.client.get_all(o.Parameter):
+            check(e)
         return found
 
     # ── IMPORT ───────────────────────────────────────────────
