@@ -1,6 +1,6 @@
 # olcaBASIC 0.5.1
 
-Released 02/12/2026. One command for each job: where two commands did the same thing, one goes, and its error says what to type instead. Programs written for 0.5.0 need the changes below; every one is refused with the line to type, so a program can be brought up to date by running it.
+Released 03/12/2026. One command for each job: where two commands did the same thing, one goes, and its error says what to type instead. Programs written for 0.5.0 need the changes below; every one is refused with the line to type, so a program can be brought up to date by running it.
 
 ## `PRINT` only prints (changes programs)
 
