@@ -623,7 +623,13 @@ class ExploreMixin:
 
             methods = []
             if flow.flow_type == o.FlowType.ELEMENTARY_FLOW:
+                # a flow of the user's own can only be in the categories
+                # of olcaBASIC's own methods: a licensed method was there
+                # before it (0.5.2)
+                mine = self._own_category_ids() if skip_background else None
                 for d in self.client.get_descriptors(o.ImpactCategory):
+                    if mine is not None and d.id not in mine:
+                        continue
                     cat = self.client.get(o.ImpactCategory, d.id)
                     if cat and any(f.flow and f.flow.id == flow_id
                                    for f in (cat.impact_factors or [])):

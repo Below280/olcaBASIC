@@ -13,7 +13,7 @@ import pytest
 from fake_client import STEEL, seed_ecoinvent_like
 from olcabasic import Session
 from olcabasic.workflows.epd import EpdWorkflow
-from test_interpreter_lca import B_STEEL, SETUP, WIDGET
+from test_interpreter_lca import B_STEEL, BRIDGES, SETUP, WIDGET
 
 EF = "EF v3.1"
 
@@ -538,7 +538,7 @@ def test_deleting_a_flow_of_a_model_folder_does_not_read_the_background(
     client.calls.clear()
     r = s.run('CONFIRM DELETE ON\nDELETE FLOW "Spare"')
     assert r.ok, r.errors
-    assert "outside the background folders" in r.text
+    assert "your own processes and methods" in r.text
     assert ("get", "Process", background) not in client.calls
     assert not client.by_name(o.Flow, "Spare")
 
@@ -707,3 +707,42 @@ def test_cat_lists_only_the_folders_of_its_own_tree(s):
               'NAVIGATE PROCESSES\nCAT "00: T"')
     assert r.ok, r.errors
     assert "microalgae model" not in r.text.split("[Processes]")[-1]
+
+
+def test_deleting_your_own_elementary_flow_reads_only_your_own_data(
+        s, client):
+    """An elementary flow olcaBASIC made can only be in the user's own
+    processes and methods: the licensed methods' categories (thousands
+    of factors each) are not read (0.5.2)."""
+    assert s.run(SETUP + 'MAKE FLOW "Test emission", kg TO AIR').ok
+    licensed = [d.id for d in client.get_descriptors(o.ImpactCategory)]
+    client.calls.clear()
+    r = s.run('CONFIRM DELETE ON\nDELETE FLOW "Test emission"')
+    assert r.ok, r.errors
+    assert not [c for c in client.calls
+                if c[0] == "get" and c[1] == "ImpactCategory"
+                and c[2] in licensed]
+    assert not client.by_name(o.Flow, "Test emission")
+
+
+def test_a_background_elementary_flow_is_still_looked_for_everywhere(
+        s, client):
+    r = s.run('CONFIRM DELETE ON\nDELETE FLOW "Methane, fossil"')
+    assert not r.ok and "(impact category)" in r.errors[0]["message"]
+
+
+def test_deleting_your_own_global_parameter_reads_only_your_own_data(
+        s, client):
+    from fake_client import STEEL as _S
+    assert s.run(SETUP + BRIDGES + 'PARAMETER spare_kg = 2\n'
+                 'MAKE PROCESS "Uses it"\n'
+                 '  OUTPUT MAKE FLOW "Uses it", 1, kg, PRODUCT\n'
+                 f'  INPUT USE PROCESS "{B_STEEL}", spare_kg, kg\n'
+                 'END PROCESS').ok
+    p = client.by_name(o.Parameter, "spare_kg")[0]
+    assert "olcaBASIC" in (p.tags or [])
+    background = client.by_name(o.Process, _S)[0].id
+    client.calls.clear()
+    r = s.run('CONFIRM DELETE ON\nDELETE PARAMETER "spare_kg"')
+    assert not r.ok and "Uses it" in r.errors[0]["message"]
+    assert ("get", "Process", background) not in client.calls

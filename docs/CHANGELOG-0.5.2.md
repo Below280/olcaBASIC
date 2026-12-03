@@ -45,3 +45,7 @@ A process in any folder whose name starts with `00:` is yours: another process c
 ## A program that sets no folder builds in "00: Default folder"
 
 With no `SET FOLDER` (or `SET PROCESS FOLDER`), the first `MAKE` or `COPY` puts what it makes in `00: Default folder`, not at the top of the database, and says so once: `No folder specified, so in "00: Default folder"`. A `FOLDER` on the line, and an EPD's own folder, are used as before. A folder path such as `00:training/composites/infrastructure` is one of your own folders like any other name starting with `00:`.
+
+## Deleting your own things is quick
+
+Before deleting a flow, global parameter, actor, source or the like, olcaBASIC checks that nothing uses it. It read every process in the database to do so: about two minutes per item on a 3,000-process database, and an hour on ecoinvent. For something of your own it now reads only your own processes and olcaBASIC's own methods, since background data was there first and is never edited, so it cannot use what you made. Your own means one olcaBASIC made (flows and global parameters are tagged olcaBASIC when made), or one in a folder that is not background. Elementary flows all sit in compartment folders, so for those only the tag counts. Something of the background's is still looked for everywhere.

@@ -108,6 +108,9 @@ class BuildMixin:
                 param.id = str(uuid.uuid4())
                 param.name = name
                 param.parameter_scope = o.ParameterScope.GLOBAL_SCOPE
+                # olcaBASIC's own: DELETE PARAMETER then reads only the
+                # user's data for uses of it
+                param.tags = ["olcaBASIC"]
 
             if formula:
                 param.formula = formula
@@ -2545,8 +2548,7 @@ class BuildMixin:
             if entity_type == "flow" and not usage_checked:
                 # One use is enough to refuse, so stop at the first
                 from ..background import is_background_folder
-                own_flow = not is_background_folder(
-                    getattr(entity, "category", "") or "")
+                own_flow = self._is_own_entity(o.Flow, entity_id)
                 usage = self.find_flow_usage(
                     entity_id, max_hits=1,
                     prefer_categories=prefer_categories,

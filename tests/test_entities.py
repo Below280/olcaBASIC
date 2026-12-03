@@ -672,7 +672,7 @@ def test_an_actor_in_use_cannot_be_deleted(session, client):
     assert client.by_name(o.Actor, "Author")
     r = ok(session, 'SHOW ACTOR "Author" USAGE')
     assert "Widget (Process)" in r.text
-    assert "reads every process" in r.text
+    assert "reads your own processes and methods" in r.text
 
 
 def test_usage_is_asked_of_openlca_when_it_can_answer(client):

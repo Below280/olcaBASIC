@@ -3614,15 +3614,15 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if etype == "flow":
             # Deleting a flow that is still used leaves processes and
             # impact categories broken, so look for uses first. A flow of
-            # a model folder is looked for in every process outside the
-            # background folders (background data is not edited, so it
-            # cannot hold one); a background flow in every process, which
-            # takes about an hour on ecoinvent.
-            own_flow = not is_background_folder(target.get("category")
-                                                or "")
+            # the user's own (one olcaBASIC made, or a product or waste
+            # flow in a model folder) is looked for in the user's own
+            # processes and methods only: background data was there
+            # first and is not edited, so it cannot hold one. A
+            # background flow is looked for everywhere, which is slow.
+            own_flow = self.bridge.is_own_entity("FLOW", target["id"])
             self.out.write(
                 f"  Checking where '{target['name']}' is used (this reads "
-                + ("every process outside the background folders"
+                + ("your own processes and methods"
                    if own_flow else "every process in the database, which "
                    "is slow on a large one") + ")...")
             usage = self.bridge.find_flow_usage(

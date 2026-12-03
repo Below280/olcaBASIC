@@ -20,6 +20,8 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Tuple
 
 import olca_schema as o
+
+from ..background import is_background_folder
 from .ipc_client import Client
 
 from .fields import (_Refused, make_uncertainty, parse_date,
@@ -376,6 +378,37 @@ class EntitiesMixin:
             out.append(f"{d.get('name', d.get('@id', '?'))} ({kind})")
         return out
 
+    def _is_own_entity(self, cls, entity_id: str) -> bool:
+        """Made by the user: tagged olcaBASIC, or in a folder that is
+        not background. An entity at the top of the database with no
+        tag could be either, so it is not counted as the user's."""
+        try:
+            e = self.client.get(cls, entity_id)
+        except Exception:
+            return False
+        if e is None:
+            return False
+        if OWN_TAG in (getattr(e, "tags", None) or []):
+            return True
+        if getattr(e, "flow_type", None) == o.FlowType.ELEMENTARY_FLOW:
+            return False     # compartment folders hold the background's too
+        folder = getattr(e, "category", "") or ""
+        return bool(folder) and not is_background_folder(folder)
+
+    def is_own_entity(self, word: str, entity_id: str) -> bool:
+        """_is_own_entity for a type word (FLOW, PARAMETER, ...)."""
+        return self._is_own_entity(self._entity_class(word), entity_id)
+
+    def _own_category_ids(self) -> set:
+        """The impact categories of olcaBASIC's own methods, and any
+        category tagged olcaBASIC: the only ones that can point at what
+        the user made."""
+        ids = set()
+        for m in self.client.get_all(o.ImpactMethod):
+            if OWN_TAG in (m.tags or []):
+                ids.update(c.id for c in m.impact_categories or [])
+        return ids
+
     def entity_usage(self, word: str, entity_id: str, name: str = "",
                      max_hits: int = 10, progress=None,
                      workers: int = 8) -> Dict:
@@ -415,12 +448,25 @@ class EntitiesMixin:
                     return entity_id in json.dumps(data)
                 return _formula_mentions(data, pattern, name)
 
+            # Background data cannot point at what the user made: it was
+            # there first, and olcaBASIC never edits it. So for an entity
+            # of the user's own, only the user's own data is read, and the
+            # thousands of background processes and the licensed methods'
+            # categories are not (0.5.2)
+            own = self._is_own_entity(cls, entity_id)
+            own_cats = self._own_category_ids() if own else None
+
+            def readable(d) -> bool:
+                return not own or not is_background_folder(
+                    getattr(d, "category", "") or "")
+
             found: List[str] = []
             checked = 0
             for user_cls in _USERS.get(word, ()):
                 label = user_cls.__name__
                 if user_cls is o.Process:
-                    descs = list(self.client.get_descriptors(o.Process))
+                    descs = [d for d in self.client.get_descriptors(o.Process)
+                             if readable(d)]
                     url = getattr(self.client, "url", None)
                     import threading
                     local = threading.local()
@@ -453,6 +499,19 @@ class EntitiesMixin:
                                 progress(checked, len(descs))
                             if len(found) >= max_hits:
                                 break
+                elif own:
+                    for d in self.client.get_descriptors(user_cls):
+                        if user_cls is o.ImpactCategory:
+                            if d.id not in own_cats:
+                                continue
+                        elif not readable(d):
+                            continue
+                        entity = self.client.get(user_cls, d.id)
+                        checked += 1
+                        if entity is not None and points_at(entity):
+                            found.append(f"{entity.name} ({label})")
+                        if len(found) >= max_hits:
+                            break
                 else:
                     for entity in self.client.get_all(user_cls):
                         checked += 1

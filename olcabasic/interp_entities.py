@@ -137,6 +137,13 @@ class EntitiesInterpMixin:
         self.out.write(json.dumps(result["json"], indent=2,
                                   ensure_ascii=False))
 
+    def _what_is_read(self, etype: str, entity_id: str) -> str:
+        """What a usage check reads: for the user's own entity only the
+        user's own data, which is quick; otherwise every process."""
+        if self.bridge.is_own_entity(etype, entity_id):
+            return "this reads your own processes and methods"
+        return "this reads every process, which is slow on a large database"
+
     def _show_usage(self, etype: str, ref: str, line: int):
         found = self.bridge.resolve_one(etype, ref)
         if "id" not in found:
@@ -145,7 +152,7 @@ class EntitiesInterpMixin:
                 "ACTOR", "SOURCE", "CURRENCY", "LOCATION", "DQ SYSTEM",
                 "SOCIAL INDICATOR", "PARAMETER"):
             self.out.write(f"  Checking where '{found['name']}' is used "
-                           f"(this reads every process)...")
+                           f"({self._what_is_read(etype, found['id'])})...")
         usage = self.bridge.entity_usage(etype, found["id"], found["name"],
                                          max_hits=50)
         if "error" in usage:
@@ -255,8 +262,8 @@ class EntitiesInterpMixin:
         if not self.bridge.ipc_supports("data/get/usage") and etype in (
                 "ACTOR", "SOURCE", "CURRENCY", "LOCATION", "DQ SYSTEM",
                 "SOCIAL INDICATOR", "PARAMETER"):
-            self.out.write(f"  Checking where '{name}' is used (this reads "
-                           f"every process)...")
+            self.out.write(f"  Checking where '{name}' is used "
+                           f"({self._what_is_read(etype, found['id'])})...")
         if not foreign:
             if not self.runtime.confirm_delete:
                 answer = self._ask(
