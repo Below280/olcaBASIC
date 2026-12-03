@@ -2192,13 +2192,15 @@ IF condition THEN statement [ELSE statement]''',
                 'FIND PROCESS "" TOP 5\n'
                 'INPUT "Pick a process (number)", choice FROM LIST DEFAULT 1\n'
                 'MAKE SYSTEM choice',
-        notes="At the terminal it asks; Enter takes the DEFAULT. A "
-              "program run from a file (python -m olcabasic run), a "
-              "Session or the MCP has nobody to ask: it takes the DEFAULT "
-              "and a NOTE says so, and without a DEFAULT it stops with an "
-              "error. A program that runs unattended never waits.\n"
-              "FROM LIST picks from the last numbered list (FIND, PRINT "
-              "PROCESS, FIND SYSTEM, FIND METHOD): the answer is a "
+        notes="At the terminal it asks, at the > prompt, in a program "
+              "started with RUN, and in one started with python -m "
+              "olcabasic run; Enter takes the DEFAULT. A Session, the MCP, "
+              "a scheduled job or python -m olcabasic run --unattended "
+              "has nobody to ask: it takes the DEFAULT and a NOTE says so, "
+              "and without a DEFAULT it stops with an error. A program "
+              "that runs unattended never waits.\n"
+              "FROM LIST picks from the last numbered list (FIND PROCESS, "
+              "FIND SYSTEM, FIND METHOD and the other FINDs): the answer is a "
               "number on the list or a name on it, and the variable gets "
               "the item's name (its UUID if the list holds the name "
               "twice), ready for MAKE SYSTEM, CALCULATE or USING. At the "

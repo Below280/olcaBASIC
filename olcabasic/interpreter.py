@@ -1248,8 +1248,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             if stmt.default is None:
                 raise BasicError(
                     f"INPUT waits for an answer ({stmt.prompt.strip()}), and "
-                    f"nobody is there to give one when a program runs from "
-                    f"a file, a Session or the MCP.", stmt.line,
+                    f"nobody is there to give one when a program runs "
+                    f"unattended, from a Session or the MCP.", stmt.line,
                     hint=f'Give it a DEFAULT: INPUT "{stmt.prompt}", '
                          f'{stmt.variable} DEFAULT ...')
             answer = self._eval(stmt.default)

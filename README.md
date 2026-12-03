@@ -110,6 +110,10 @@ as BBC BASIC did, and `COPY`, `RENAME` and `IMPORT` are new ([Copying,
 renaming and importing](#copying-renaming-and-importing)). See
 [docs/CHANGELOG-0.5.1.md](docs/CHANGELOG-0.5.1.md).
 
+0.5.2: `python -m olcabasic run` asks each `INPUT` at a terminal, as `RUN`
+does; `--unattended` takes the `DEFAULT`s
+([docs/CHANGELOG-0.5.2.md](docs/CHANGELOG-0.5.2.md)).
+
 ### What the language refuses
 
 A model that is built or calculated wrongly without an error is worse
@@ -742,9 +746,11 @@ MAKE SYSTEM choice
 
 `INPUT ... FROM LIST` takes a number on the last list or a name on it,
 and gives the variable the item's name. At the terminal it asks, and a
-wrong answer is asked again. Run from a file, a Session or the MCP,
-nobody is there to ask: `INPUT` takes its `DEFAULT` and says so, and
-without one it stops with an error.
+wrong answer is asked again: at the `>` prompt, in a program started
+with `RUN`, and in one started with `python -m olcabasic run`. A Session,
+the MCP, a scheduled job or `python -m olcabasic run --unattended` has
+nobody to ask: `INPUT` takes its `DEFAULT` and says so, and without one
+it stops with an error.
 
 A system's parameter values can be read for a list of names and saved:
 

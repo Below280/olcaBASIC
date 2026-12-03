@@ -31,6 +31,13 @@ from .errors import BasicError
 from . import __version__ as VERSION
 
 
+def _at_a_terminal() -> bool:
+    try:
+        return sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="olcaBASIC: a BASIC-like language for openLCA",
@@ -47,6 +54,11 @@ def main():
     parser.add_argument(
         "--port", type=int, default=8080,
         help="openLCA IPC port (default: 8080)",
+    )
+    parser.add_argument(
+        "--unattended", action="store_true",
+        help="With 'run': never ask; INPUT takes its DEFAULT (for "
+             "scheduled jobs). Without a terminal this is the default.",
     )
     parser.add_argument(
         "--no-connect", action="store_true",
@@ -93,9 +105,11 @@ def main():
     interpreter = Interpreter(bridge)
 
     if args.command == "run" and args.file:
-        # Program mode: run a .baslca file. Nobody is asked: INPUT takes
-        # its DEFAULT.
-        interpreter.unattended = True
+        # Program mode: run a .baslca file. At a terminal INPUT asks, as
+        # RUN does at the > prompt; with --unattended, or with no terminal
+        # (a scheduled job, a pipe), nobody is asked and INPUT takes its
+        # DEFAULT.
+        interpreter.unattended = args.unattended or not _at_a_terminal()
         from .interpreter import read_program_file
         try:
             source = read_program_file(args.file, "Program file")
