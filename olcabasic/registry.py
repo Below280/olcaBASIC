@@ -570,9 +570,9 @@ END SYSTEM''',
               "global parameter, so, as in openLCA, renaming one changes "
               "every formula and parameter redefinition that names it "
               "(not in a process or category with a parameter of its own "
-              "of that name), and says where. One that background data "
-              "uses is refused. Background data is not renamed: COPY it "
-              "under the new name instead.",
+              "of that name), and says where. Background processes are "
+              "not read or changed. Background data is not renamed: COPY "
+              "it under the new name instead.",
         statements=("RenameStmt",)),
     Command(
         name="IMPORT", topic="BUILD",

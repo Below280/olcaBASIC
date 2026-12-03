@@ -185,17 +185,6 @@ class CopyingMixin:
             rewritten = []
             if word == "PARAMETER":
                 users = self._formula_users(entity)
-                background = [(e, folder) for e, d, folder in users
-                              if is_background_folder(folder)]
-                if background:
-                    e, folder = background[0]
-                    return {"error": f"The global parameter "
-                                     f"'{entity.name}' is used by "
-                                     f"background data ('{e.name}', in "
-                                     f"'{folder}'), whose formulas "
-                                     f"olcaBASIC does not change.",
-                            "hint": "Make a new PARAMETER with the new "
-                                    "name for your own processes instead."}
                 # as openLCA does: the formulas that name it follow it
                 for e, d, _ in users:
                     _rename_in(d, entity.name, new_name)
@@ -225,7 +214,9 @@ class CopyingMixin:
         """[(entity, its JSON, its folder)] for every entity whose
         formulas or parameter redefinitions name a global parameter.
         A process or category with a parameter of its own of that name
-        is left out: its formulas mean its own."""
+        is left out: its formulas mean its own. Background processes are
+        not read: there are thousands, reading them all takes many
+        minutes, and olcaBASIC does not change them."""
         pattern = _name_pattern(param.name)
         low = param.name.lower()
         found = []
@@ -255,7 +246,9 @@ class CopyingMixin:
                 client = local.c
             return client.get(o.Process, desc.id)
 
-        descs = list(self.client.get_descriptors(o.Process))
+        descs = [d for d in self.client.get_descriptors(o.Process)
+                 if not is_background_folder(getattr(d, "category", "")
+                                             or "")]
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=8 if url else 1) as pool:
             for proc in pool.map(get_process, descs):
