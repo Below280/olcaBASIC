@@ -1491,7 +1491,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
     def _exec_flow(self, stmt: FlowStmt):
         self._require_bridge(stmt.line)
         name = self._eval_str(stmt.name)
-        folder = self._eval_str(stmt.folder) if stmt.folder else self.runtime.flow_folder
+        # FOLDER on the line, else the flow folder, else the process
+        # folder, as for a flow made inside a process block (0.5.2)
+        folder = (self._eval_str(stmt.folder) if stmt.folder
+                  else self.runtime.flow_folder or self.runtime.process_folder)
         self._refuse_background_folder(folder or "", "FOLDER", stmt.line)
 
         ft = stmt.flow_type.lower()

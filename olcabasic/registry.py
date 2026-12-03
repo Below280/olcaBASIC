@@ -158,6 +158,10 @@ COMMANDS: List[Command] = [
         usage='SET FLOW FOLDER "path"',
         summary="Say where new flows are built",
         example='SET FLOW FOLDER "00: My model/Flows"',
+        notes="Without it, new flows go in the process folder (SET "
+              "FOLDER), and with neither in \"00: Default folder\". "
+              "Elementary flows go in their compartment (TO AIR and the "
+              "like).",
         statements=("SetFolderStmt",)),
 
     # ── EXPLORE ──────────────────────────────────────────────

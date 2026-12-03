@@ -600,11 +600,12 @@ class BuildMixin:
             f.name = name
             f.category = category
             f.flow_type = ft
-            if ft == o.FlowType.ELEMENTARY_FLOW:
-                # A new elementary flow has no characterisation factor
-                # in any method. The tag lets a later session find it
-                # and check that before calculating (soundness.py).
-                f.tags = ["olcaBASIC"]
+            # The tag marks the flow as the user's own. For a new
+            # elementary flow, which has no characterisation factor in
+            # any method, it lets a later session find it and check that
+            # before calculating (soundness.py); for every flow it lets
+            # DELETE FLOW read only the user's own data (0.5.2).
+            f.tags = ["olcaBASIC"]
             f.flow_properties = [o.FlowPropertyFactor(
                 flow_property=fp_ref,
                 conversion_factor=1.0,
