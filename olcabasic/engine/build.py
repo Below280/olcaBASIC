@@ -1097,8 +1097,16 @@ class BuildMixin:
         # composite system holds 1,426 processes, and reading it was
         # most of the time this took.)
         p_names = {d["name"] for d in mine_p}
+        # A system is named after its process when it is made, but keeps
+        # its name when the process is renamed (RENAME PROCESS): so a
+        # system is skipped only when its name is that of a process
+        # outside the folder, which is then its reference process. One
+        # named after no process there is read: its process may be one
+        # of the folder's under a new name.
+        outside_names = {d.name for d in procs if not inside(d)}
         for d in self.client.get_descriptors(o.ProductSystem):
-            if not inside(d) and d.name not in p_names:
+            if (not inside(d) and d.name not in p_names
+                    and d.name in outside_names):
                 continue
             sysm = self.client.get(o.ProductSystem, d.id)
             if sysm is None:

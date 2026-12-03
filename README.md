@@ -893,7 +893,7 @@ SET FLOW FOLDER "path"
 | `SHOW PROCESS` | olcaBASIC | Show a process: exchanges, parameters, data quality, and its other fields |
 | `SHOW FLOW` | olcaBASIC | Show a flow: type, folder, units, or where it is used |
 | `SHOW SYSTEM` | olcaBASIC | Show a product system, its parameters, links, parameter sets or groups |
-| `DATABASE INFO` / `DATABASE` | olcaBASIC | Count what is in the database and name its family |
+| `DATABASE INFO` | olcaBASIC | Count what is in the database and name its family |
 | `DATABASE FAMILY` | olcaBASIC | Say which flow property names the database uses |
 
 ```basic

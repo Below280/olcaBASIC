@@ -71,8 +71,12 @@ def test_removed_print_lists_say_what_to_type(source, instead):
     assert instead in str(e.value)
 
 
+def test_database_on_its_own_is_removed():
+    with pytest.raises(ParseError, match="Type: DATABASE INFO"):
+        one("DATABASE")
+
+
 @pytest.mark.parametrize("source,sub,nargs", [
-    ("DATABASE", "DATABASE", 0),
     ("DATABASE INFO", "DATABASE", 0),
     ('DATABASE FAMILY "ecoinvent"', "FAMILY", 1),
 ])

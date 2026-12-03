@@ -292,3 +292,39 @@ END PROCESS''').ok
     got = s.run("FIND PARAMETER").data[-1]["result"]
     assert got["type"] == "PARAMETER"
     assert "steel_kg" in [e["name"] for e in got["entities"]]
+
+
+# ── found writing the knowledge base (03/12/2026) ────────────
+
+def test_clearing_a_folder_deletes_the_system_of_a_renamed_process(s, c):
+    r = s.run(SETUP + BRIDGES + '''SET FOLDER "00: Tutorial"
+SET FLOW FOLDER "00: Tutorial"
+MAKE PROCESS "Light bracket"
+  OUTPUT MAKE FLOW "Light bracket", 1, kg, PRODUCT
+  INPUT USE PROCESS "''' + B_STEEL + '''", 1, kg
+END PROCESS
+MAKE SYSTEM "Light bracket"
+RENAME PROCESS "Light bracket" AS "Lighter bracket"''')
+    assert r.ok, r.errors
+    r = s.run('CONFIRM DELETE ON\nDELETE FOLDER "00: Tutorial" WITH CONTENTS')
+    assert r.ok, r.errors
+    assert not named(c, o.ProductSystem, "Light bracket")
+    assert not named(c, o.Process, "Lighter bracket")
+
+
+def test_validate_fails_a_system_whose_process_was_deleted(s, c):
+    assert s.run(WIDGET + 'MAKE SYSTEM "Widget"').ok
+    p, = named(c, o.Process, "Widget")
+    c.delete(p)                     # deleted outside olcaBASIC
+    r = s.run('VALIDATE "Widget"')
+    assert "valid: False" in r.text and "not in the database" in r.text
+    r = s.run('CALCULATE "Widget" USING "EF v3.1"')
+    assert not r.ok
+
+
+def test_validate_fails_a_system_with_no_reference_process(s, c):
+    assert s.run(WIDGET + 'MAKE SYSTEM "Widget"').ok
+    ps, = named(c, o.ProductSystem, "Widget")
+    ps.ref_process = None          # as openLCA leaves it
+    r = s.run('VALIDATE "Widget"')
+    assert "valid: False" in r.text and "no reference process" in r.text

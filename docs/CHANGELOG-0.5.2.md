@@ -49,3 +49,12 @@ With no `SET FOLDER` (or `SET PROCESS FOLDER`), the first `MAKE` or `COPY` puts 
 ## Deleting your own things is quick
 
 Before deleting a flow, global parameter, actor, source or the like, olcaBASIC checks that nothing uses it. It read every process in the database to do so: about two minutes per item on a 3,000-process database, and an hour on ecoinvent. For something of your own it now reads only your own processes and olcaBASIC's own methods, since background data was there first and is never edited, so it cannot use what you made. Your own means one olcaBASIC made (flows and global parameters are tagged olcaBASIC when made), or one in a folder that is not background. Elementary flows all sit in compartment folders, so for those only the tag counts. Something of the background's is still looked for everywhere.
+
+## `DATABASE` on its own is gone
+
+It did what `DATABASE INFO` does. It now says `Type: DATABASE INFO`. `DATABASE FAMILY "name"` stays.
+
+## Fixed
+
+- `DELETE FOLDER ... WITH CONTENTS` left a product system behind, pointing at nothing, when its process had been renamed: a system keeps its name when its process is renamed, and only systems named after one of the folder's processes were looked at. Every system not named after a process outside the folder is now read, and one whose reference process is in the folder is deleted with it.
+- `VALIDATE` passed a product system whose reference process had been deleted, and `CALCULATE` then failed in openLCA ("no reference flow defined"). `VALIDATE` now fails it: "The system has no reference process: the process it was built from has been deleted", or that its reference process is not in the database.

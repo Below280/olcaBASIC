@@ -253,7 +253,7 @@ COMMANDS: List[Command] = [
               "can go at the end of the line or on the line after it.",
         statements=("ShowStmt",)),
     Command(
-        name="DATABASE INFO", aliases=("DATABASE",),
+        name="DATABASE INFO",
         topic="EXPLORE",
         usage="DATABASE INFO",
         summary="Count what is in the database and name its family",

@@ -2353,8 +2353,11 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             self.expect_newline()
             return PrintStmt(line=line, sub_command="FAMILY",
                              args=[family])
-        self.expect_newline()
-        return PrintStmt(line=line, sub_command="DATABASE")
+        # DATABASE on its own did what DATABASE INFO does: one command
+        # for one job (0.5.2)
+        raise ParseError("DATABASE on its own was removed in 0.5.2.", line,
+                         hint="Type: DATABASE INFO (or DATABASE FAMILY "
+                              "\"name\").")
 
     def parse_if(self, line: int) -> IfStmt:
         self.advance()  # IF

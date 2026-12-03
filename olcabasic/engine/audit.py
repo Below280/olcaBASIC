@@ -452,13 +452,28 @@ class AuditMixin:
                 # Try alternative attribute names
                 target_ref = getattr(full_system, "reference_process", None)
 
+            if not target_ref:
+                # openLCA keeps a system whose reference process was
+                # deleted, with none: it cannot be calculated ("no
+                # reference flow defined")
+                findings.append({
+                    "severity": "error",
+                    "check": "target_process",
+                    "message": "The system has no reference process: the "
+                               "process it was built from has been "
+                               "deleted",
+                })
             if target_ref:
-                target_proc = self.client.get(o.Process, target_ref.id)
+                try:
+                    target_proc = self.client.get(o.Process, target_ref.id)
+                except Exception:
+                    target_proc = None
                 if not target_proc:
                     findings.append({
                         "severity": "error",
                         "check": "target_process",
-                        "message": f"Target process '{target_ref.name}' could not be loaded",
+                        "message": f"Its reference process '{target_ref.name}' "
+                                   f"is not in the database (deleted?)",
                     })
                 else:
                     has_qref = False
