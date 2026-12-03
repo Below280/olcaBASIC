@@ -43,3 +43,12 @@ def test_with_no_terminal_it_takes_the_default(monkeypatch, capsys, program):
     out = _run(monkeypatch, capsys, ["run", str(program), "--no-connect"],
                terminal=False)
     assert "n is 1" in out
+
+
+def test_running_a_program_starts_with_one_line(monkeypatch, capsys,
+                                                program):
+    out = _run(monkeypatch, capsys, ["run", str(program), "--no-connect"],
+               terminal=False)
+    assert out.splitlines()[0] == \
+        "=====running code in olcaBASIC on openLCA====="
+    assert "Below280" not in out and "Ready." not in out

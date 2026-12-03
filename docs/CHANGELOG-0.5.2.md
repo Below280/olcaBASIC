@@ -37,3 +37,7 @@ With none of them, `MAKE` asks at a terminal (Enter uses one that matches and pa
 ## Your own processes link to each other directly
 
 A process in any folder whose name starts with `00:` is yours: another process can take it with `INPUT USE PROCESS "Bracket"` directly, whichever `00:` folder the program builds in. Before, only processes in the folders the program was building in counted, so a process from yesterday's folder had to go through a bridge. Background data (ISIC and NAICS folders, the database's library folders, anything else not in a `00:` folder) still goes through a bridge.
+
+## Running a program starts with one line
+
+`python -m olcabasic run program.baslca` starts with `=====running code in olcaBASIC on openLCA=====` in place of the logo and the connection details. The logo is for typing at the `>` prompt. A program that cannot reach openLCA still says so.

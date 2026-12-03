@@ -14,6 +14,8 @@ import logging
 # Suppress noisy 404 warnings from olca-ipc internals
 logging.basicConfig(level=logging.ERROR)
 
+RUN_HEADER = "=====running code in olcaBASIC on openLCA====="
+
 BANNER = r"""
             ___  _     ____    _    ____    _    ____  _  ____
            / _ \| |   / ___|  / \  | __ )  / \  / ___|| |/ ___|
@@ -77,9 +79,15 @@ def main():
     )
 
     args = parser.parse_args()
+    # Running a program gets one line; the logo is for typing at the >
+    # prompt
+    running = args.command == "run" and bool(args.file)
 
-    print(BANNER)
-    print(f"  olcaBASIC v{VERSION}")
+    if running:
+        print(RUN_HEADER)
+    else:
+        print(BANNER)
+        print(f"  olcaBASIC v{VERSION}")
 
     # Import here so startup errors are caught cleanly
     from .repl import REPL
@@ -95,9 +103,10 @@ def main():
             family = info.get("database_family", "unknown")
             procs = info.get("processes", "?")
             methods = info.get("impact_methods", "?")
-            print(f"  Connected to openLCA on port {args.port}")
-            print(f"  Database: {procs} processes, {methods} methods")
-            print(f"  Family:   {family} (auto-detected)")
+            if not running:
+                print(f"  Connected to openLCA on port {args.port}")
+                print(f"  Database: {procs} processes, {methods} methods")
+                print(f"  Family:   {family} (auto-detected)")
         else:
             print(f"\n  WARNING: Cannot connect to openLCA on port {args.port}")
             print("  Start the IPC server in openLCA:")
@@ -107,7 +116,8 @@ def main():
     else:
         print("  Offline mode (no openLCA connection)")
 
-    print("  Ready.\n")
+    if not running:
+        print("  Ready.\n")
 
     interpreter = Interpreter(bridge)
 
