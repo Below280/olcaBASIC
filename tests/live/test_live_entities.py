@@ -94,13 +94,13 @@ MAKE LOCATION "{LOCATION}"
     LATITUDE 53.8
     LONGITUDE -1.55
 END LOCATION
-MAKE UNITS "{UNITS}"
+MAKE UNIT GROUP "{UNITS}"
     UNIT "olb_tu", 1 REFERENCE
     UNIT "olb_ktu", 1000 SYNONYMS "olb kilo test unit"
-END UNITS
-MAKE PROPERTY "{PROPERTY}"
+END UNIT GROUP
+MAKE FLOW PROPERTY "{PROPERTY}"
     UNITS "{UNITS}"
-END PROPERTY
+END FLOW PROPERTY
 MAKE SOCIAL INDICATOR "{SOCIAL}"
     ACTIVITY VARIABLE "Working hours"
     ACTIVITY UNIT "h"
@@ -132,8 +132,8 @@ END DQ SYSTEM
         runner.session.run(f'''CONFIRM DELETE ON
 DELETE DQ SYSTEM "{DQ}"
 DELETE SOCIAL INDICATOR "{SOCIAL}"
-DELETE PROPERTY "{PROPERTY}"
-DELETE UNITS "{UNITS}"
+DELETE FLOW PROPERTY "{PROPERTY}"
+DELETE UNIT GROUP "{UNITS}"
 DELETE LOCATION "{LOCATION}"
 DELETE CURRENCY "{CURRENCY}"
 DELETE SOURCE "{SOURCE}"
@@ -206,7 +206,7 @@ def test_edit_and_move(made):
 def test_find_and_show(made):
     for word, name in (("ACTOR", ACTOR), ("SOURCE", SOURCE),
                        ("CURRENCY", CURRENCY), ("LOCATION", LOCATION),
-                       ("UNITS", UNITS), ("PROPERTY", PROPERTY),
+                       ("UNIT GROUP", UNITS), ("FLOW PROPERTY", PROPERTY),
                        ("SOCIAL INDICATOR", SOCIAL), ("DQ SYSTEM", DQ)):
         found = made.run(f'FIND {word} "{P}"')
         assert name in [e["name"] for e in found["entities"]], word
@@ -333,9 +333,9 @@ def test_the_method_calculates_factor_times_inventory(method):
     method["total"] = total
 
 
-def test_save_result_as_and_read_back(method):
+def test_store_result_and_read_back(method):
     live = method["live"]
-    live.run(f'SAVE RESULT AS "{STORED}" FOLDER "{FOLDER}" REPLACE')
+    live.run(f'STORE RESULT "{STORED}" FOLDER "{FOLDER}" REPLACE')
     stored = get(live, o.Result, STORED)
     assert stored.product_system.name == method["system"]
     assert stored.impact_method.name == METHOD

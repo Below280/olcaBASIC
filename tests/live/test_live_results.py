@@ -267,12 +267,14 @@ def test_amount(calc, live, category):
         live.run("CLOSE RESULT more")
 
 
-def test_the_older_commands_reuse_the_open_result(calc, live):
-    """INVENTORY and TREE on the same system and method read the
+def test_result_flows_and_tree_read_the_open_result(calc, live, category):
+    """RESULT FLOWS and RESULT TREE (with its pedigree scores) read the
     current result: no second calculation is opened."""
     before = len(live.engine.open_results())
-    got = live.run(f'INVENTORY "{calc["name"]}" USING "{calc["method"]}" MAX 5')
-    assert got["flow_count"] == 5
+    got = live.run("RESULT FLOWS TOP 5")
+    assert len(got["rows"]) == 5
+    tree = live.run(f'RESULT TREE CATEGORY "{category[0]}" LEVELS 2 TOP 3')
+    assert tree["query"] == "tree" and tree["root"]
     assert len(live.engine.open_results()) == before
 
 

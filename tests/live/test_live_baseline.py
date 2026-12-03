@@ -208,16 +208,27 @@ def test_contribution_matches_the_baseline(live, baseline, names, tol):
     """Slow: the engine asks openLCA about every process in the system
     (about six minutes on the ecoinvent test database)."""
     spec = baseline["contribution"]
-    cats = ", ".join(f'"{c}"' for c in spec["categories"])
-    # CONTRIBUTION ranks processes by everything upstream of them, so a
-    # bridge sits in the list beside the process it passes on, with the
-    # same amount. The baseline has no bridges: ask for that many more
-    # rows and leave the bridges out before comparing.
-    top = spec["top"] + len(live.bridges)
-    got = live.run(
-        f'CONTRIBUTION "{names["name"]}" USING "{spec["method"]}" '
-        f'TOP {top}\n  CATEGORIES {cats}\nEND CONTRIBUTION')
     want = spec["result"]
+    # RESULT CONTRIBUTION ranks processes by everything upstream of them,
+    # so a bridge sits in the list beside the process it passes on, with
+    # the same amount, and the system's own process heads it. The
+    # baseline (taken with CONTRIBUTION, removed in 0.5.1) has no
+    # bridges: ask for more rows and leave the extras out before
+    # comparing.
+    top = spec["top"] + len(live.bridges) + 1
+    live.run(f'CALCULATE "{names["name"]}" USING "{spec["method"]}"')
+    got = {"categories": {}}
+    for cat in spec["categories"]:
+        r = live.run(f'RESULT CONTRIBUTION BY PROCESS CATEGORY "{cat}" '
+                     f'TOP {top}')
+        rows = [{"process": x["process"], "amount": x["amount"],
+                 "pct": x["share_pct"]} for x in r["rows"]]
+        first = (want["categories"].get(cat, {}).get("contributors")
+                 or [{}])[0].get("process")
+        if first != names["name"]:
+            rows = [x for x in rows if x["process"] != names["name"]]
+        got["categories"][cat] = {"total": r["total"], "unit": r["unit"],
+                                  "contributors": rows}
     assert set(got["categories"]) == set(want["categories"])
     for cat, w in want["categories"].items():
         g = got["categories"][cat]
