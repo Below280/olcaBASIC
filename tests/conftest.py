@@ -74,8 +74,13 @@ def bridge(engine):
 
 @pytest.fixture
 def interp(bridge):
+    """A terminal interpreter with nobody at the terminal: what asks a
+    person (INPUT, MAKE on something that is there) takes its default.
+    A test of the asking sets unattended = False."""
     from olcabasic.interpreter import Interpreter
-    return Interpreter(bridge)
+    i = Interpreter(bridge)
+    i.unattended = True
+    return i
 
 
 @pytest.fixture

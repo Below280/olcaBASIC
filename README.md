@@ -111,8 +111,11 @@ renaming and importing](#copying-renaming-and-importing)). See
 [docs/CHANGELOG-0.5.1.md](docs/CHANGELOG-0.5.1.md).
 
 0.5.2: `python -m olcabasic run` asks each `INPUT` at a terminal, as `RUN`
-does; `--unattended` takes the `DEFAULT`s
-([docs/CHANGELOG-0.5.2.md](docs/CHANGELOG-0.5.2.md)).
+does, and `--unattended` takes the `DEFAULT`s; `MAKE ... IF EXISTS USE |
+PAUSE | RENAME | ASK` and `SET IF EXISTS` say what to do when what `MAKE`
+makes is there already, and `MAKE` asks at a terminal when neither is
+given; your own processes in any `00:` folder link to each other
+directly ([docs/CHANGELOG-0.5.2.md](docs/CHANGELOG-0.5.2.md)).
 
 ### What the language refuses
 
@@ -193,9 +196,12 @@ In the 'Low cement' scenario the sand follows the cement, because
 ### Bridges
 
 A background process is one the program did not build: anything outside
-the folders it builds in, such as a dataset of the database you bought.
-A process of your own never uses one directly. It uses a bridge, a
-one-line process of yours that passes the background dataset through:
+the folders it builds in and outside your own folders (those whose
+names start with `00:`), such as a dataset of the database you bought.
+Your own processes link to each other directly, with `INPUT USE PROCESS
+"Bracket"`, wherever in a `00:` folder they are. A process of your own
+never uses a background one directly. It uses a bridge, a one-line
+process of yours that passes the background dataset through:
 
 ```basic
 MAKE BRIDGE "Cement", kg
@@ -242,6 +248,30 @@ works as shorthand, trying a process first and then a flow.
 
 A name that matches nothing stops the program with an error, so a typo
 can't quietly drop an input from your model.
+
+### When what MAKE makes is there already
+
+Run a program again and its `MAKE` lines find what the first run made.
+At a terminal, `MAKE` says so, says whether the block matches what is
+there, and asks: use it, make this one under a new name, or pause. To
+decide in the program, put `IF EXISTS` on the `MAKE` line, or `SET IF
+EXISTS` before the lines it is for:
+
+```basic
+SET IF EXISTS USE                          ' every MAKE below uses what is there
+MAKE PROCESS "Bracket" IF EXISTS RENAME    ' but this one is made again, as "Bracket (2)"
+  OUTPUT MAKE FLOW "Bracket", 1, kg, PRODUCT
+  INPUT USE PROCESS "BRIDGE | steel | kg", 3, kg
+END PROCESS
+MAKE SYSTEM "Bracket"                      ' the system of "Bracket (2)"
+```
+
+`USE` uses the one that is there, `PAUSE` stops the program, `RENAME`
+makes a new one (asking for its name at a terminal) and `ASK` asks. After
+a `RENAME`, later lines that name the old one get the new one. Where
+nobody can be asked (a Session, the MCP, `--unattended`), `MAKE` uses one
+that matches the block and stops at one that differs, saying what
+differs.
 
 `INPUT NEW` and `OUTPUT NEW` from earlier versions still work but are
 deprecated, and will be removed in a future version.
@@ -890,6 +920,7 @@ DATABASE FAMILY "ecoinvent"|"flcac"
 | `MAKE SYSTEM` | olcaBASIC | Create the product system for a process |
 | `LINK` | olcaBASIC | Add the source's product as an input of the target |
 | `MOVE` | olcaBASIC | Move an entity of any type to another folder |
+| `SET IF EXISTS` | olcaBASIC | What MAKE does when what it makes is there already |
 | `COPY` | olcaBASIC | Copy an entity of any type under a new name |
 | `RENAME` | olcaBASIC | Give an entity a new name, keeping its UUID |
 | `IMPORT` | olcaBASIC | Read openLCA JSON-LD into the database |
@@ -897,7 +928,7 @@ DATABASE FAMILY "ecoinvent"|"flcac"
 | `CONFIRM DELETE` | olcaBASIC | Let a program delete without being asked each time |
 
 ```basic
-MAKE PROCESS "name" [LOCATION "code"]
+MAKE PROCESS "name" [LOCATION "code"] [IF EXISTS USE|PAUSE|RENAME|ASK]
   [FOLDER "path"]
   [DESCRIPTION "text"]
   [FLOW SCHEMA "data quality system"]
@@ -935,12 +966,13 @@ MAKE PROCESS "name" [LOCATION "code"]
   [CONTROL DIRECT|NONE]
 END PROCESS
 MAKE FLOW "name", unit, PRODUCT|WASTE|ELEMENTARY [FOLDER "path"]
+    [IF EXISTS USE|PAUSE|RENAME|ASK]
   [CAS "number"] [FORMULA "chemical formula"] [SYNONYMS "a; b"]
   [DESCRIPTION "text"] [LOCATION "code"] [INFRASTRUCTURE]
   [PROPERTY "flow property"]
 MAKE FLOW "name", unit TO AIR|WATER|SOIL
 MAKE FLOW "name", unit FROM NATURE
-MAKE BRIDGE "name", unit [WASTE]
+MAKE BRIDGE "name", unit [WASTE] [IF EXISTS USE|PAUSE|RENAME|ASK]
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
   [FLOW "name of the bridge flow"]
@@ -953,7 +985,7 @@ MAKE BRIDGE "name", unit [WASTE]
   [COUNTRY "code"] [REGION "grid region"] [ENERGY SOURCE "text"]
   [LOCATION BASED PROVIDER "process name or uuid"]
 END BRIDGE
-MAKE SYSTEM "process name"
+MAKE SYSTEM "process name" [IF EXISTS USE|PAUSE|RENAME|ASK]
   [LINKING PREFER_DEFAULTS|ONLY_DEFAULTS|IGNORE_DEFAULTS]
   [PREFER UNIT PROCESSES | PREFER SYSTEM PROCESSES]
   [CUTOFF fraction]
@@ -968,6 +1000,7 @@ MAKE SYSTEM "process name"
 END SYSTEM
 LINK PROCESS "source" TO PROCESS "target" WITH amount, unit
 MOVE <type> "name" TO "folder"
+SET IF EXISTS USE | PAUSE | RENAME | ASK
 COPY <type> "name" AS "new name" [FOLDER "folder"]
 RENAME <type> "name" AS "new name"
 IMPORT "file.json" | "file.zip" [OVERWRITE]

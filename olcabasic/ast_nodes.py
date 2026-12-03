@@ -142,6 +142,7 @@ class InputStmt(Statement):
 @dataclass
 class FlowStmt(Statement):
     """MAKE FLOW "name", unit, type [, FOLDER "path"]"""
+    if_exists: str = ""      # IF EXISTS USE | PAUSE | RENAME | ASK
     name: Expr = None
     unit: str = ""
     flow_type: str = "PRODUCT"
@@ -183,6 +184,7 @@ class ExchangeDef:
 @dataclass
 class BridgeStmt(Statement):
     """BRIDGE block or single-line bridge."""
+    if_exists: str = ""      # IF EXISTS USE | PAUSE | RENAME | ASK
     name: Expr = None
     unit: str = ""
     is_waste: bool = False
@@ -213,6 +215,7 @@ class BridgeStmt(Statement):
 @dataclass
 class ProcessStmt(Statement):
     """PROCESS block with exchanges and local parameters."""
+    if_exists: str = ""      # IF EXISTS USE | PAUSE | RENAME | ASK
     name: Expr = None
     location: Expr = None
     folder: Expr = None
@@ -285,6 +288,7 @@ class UpdateParamStmt(Statement):
 @dataclass
 class SystemStmt(Statement):
     """SYSTEM block — create a product system."""
+    if_exists: str = ""      # IF EXISTS USE | PAUSE | RENAME | ASK
     process_ref: Expr = None
     linking: str = "PREFER_DEFAULTS"
     target_amount: Expr = None
@@ -763,6 +767,13 @@ class EntityExportStmt(Statement):
     entity_type: str = ""
     ref: Expr = None
     filename: Expr = None
+
+
+@dataclass
+class SetIfExistsStmt(Statement):
+    """SET IF EXISTS USE | PAUSE | RENAME | ASK (0.5.2): what MAKE does
+    when the process, flow, bridge or system is there already"""
+    policy: str = ""
 
 
 @dataclass

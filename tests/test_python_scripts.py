@@ -174,6 +174,7 @@ def test_from_list_needs_a_list(s):
 
 def test_at_the_terminal_a_wrong_answer_is_asked_again(run, interp):
     answers = iter(["7", "IPCC 2012", "2"])
+    interp.unattended = False
     interp.out.ask = lambda prompt: next(answers)       # the keyboard
     out = run('FIND METHOD "IPCC"\nINPUT "Method?", m FROM LIST\nPRINT m')
     assert "runs from 1 to 3" in out and "Did you mean" in out
@@ -181,6 +182,7 @@ def test_at_the_terminal_a_wrong_answer_is_asked_again(run, interp):
 
 
 def test_at_the_terminal_enter_takes_the_default(run, interp):
+    interp.unattended = False
     interp.out.ask = lambda prompt: ""
     out = run('INPUT "Runs?", n DEFAULT 5\nPRINT n')
     assert out.strip().endswith("5") and "nobody to ask" not in out

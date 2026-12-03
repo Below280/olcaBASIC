@@ -61,6 +61,13 @@ def main():
              "scheduled jobs). Without a terminal this is the default.",
     )
     parser.add_argument(
+        "--if-exists", choices=["use", "pause", "rename", "ask"],
+        default=None, type=str.lower,
+        help="With 'run': what MAKE does when what it makes is there "
+             "already (SET IF EXISTS in the program wins). Without it, "
+             "MAKE asks at a terminal.",
+    )
+    parser.add_argument(
         "--no-connect", action="store_true",
         help="Start without connecting to openLCA (offline mode)",
     )
@@ -110,6 +117,7 @@ def main():
         # (a scheduled job, a pipe), nobody is asked and INPUT takes its
         # DEFAULT.
         interpreter.unattended = args.unattended or not _at_a_terminal()
+        interpreter.if_exists_default = (args.if_exists or "").upper()
         from .interpreter import read_program_file
         try:
             source = read_program_file(args.file, "Program file")

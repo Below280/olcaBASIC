@@ -85,7 +85,7 @@ class ResultsInterpMixin:
 
     def _exec_calculate(self, stmt: CalculateStmt):
         self._require_bridge(stmt.line)
-        system = self._eval_str(stmt.system)
+        system = self._renamed("system", self._eval_str(stmt.system))
         method = self._method(self._eval_str(stmt.method), stmt.line)
         if stmt.ignore_factors:
             self._accept_no_factors(

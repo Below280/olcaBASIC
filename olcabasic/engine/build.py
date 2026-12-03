@@ -2596,9 +2596,13 @@ class BuildMixin:
                               target_flow_property: Optional[str] = None,
                               category: Optional[str] = None,
                               prefer: Optional[str] = None,
-                              cutoff: Optional[float] = None) -> Dict:
+                              cutoff: Optional[float] = None,
+                              system_name: Optional[str] = None) -> Dict:
         """
         Create a product system from a process.
+
+        system_name: the system's name, when it is not the process's
+        (MAKE SYSTEM ... IF EXISTS RENAME).
 
         linking options:
           'prefer_defaults' - use default providers where set (recommended)
@@ -2632,10 +2636,11 @@ class BuildMixin:
         # process. A system of the same name built from another process
         # (two products with the same module names, say) is a different
         # system: reusing it would calculate the wrong model.
+        wanted = system_name or process.name
         existing = self._get_descriptors(o.ProductSystem)
         for ps in existing:
             ps_cat = getattr(ps, "category", "") or ""
-            if ps.name != process.name:
+            if ps.name != wanted:
                 continue
             full = self.client.get(o.ProductSystem, ps.id)
             ref = full.ref_process if full is not None else None
@@ -2754,8 +2759,8 @@ class BuildMixin:
                 # openLCA adds the location to a system's name ("... -
                 # US"); the system keeps its process's name, the name the
                 # program uses for it and the one it is found by
-                if process.name and system.name != process.name:
-                    system.name = process.name
+                if wanted and system.name != wanted:
+                    system.name = wanted
 
                 # BUG-01: Default target_amount to qref amount when IPC
                 # returns 0 (the IPC default). Read the source process to

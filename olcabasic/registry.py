@@ -270,7 +270,7 @@ COMMANDS: List[Command] = [
         name="MAKE PROCESS", topic="BUILD",
         usage='MAKE PROCESS "name" ... END PROCESS',
         summary="Create a process from INPUT and OUTPUT lines",
-        syntax='''MAKE PROCESS "name" [LOCATION "code"]
+        syntax='''MAKE PROCESS "name" [LOCATION "code"] [IF EXISTS USE|PAUSE|RENAME|ASK]
   [FOLDER "path"]
   [DESCRIPTION "text"]
   [FLOW SCHEMA "data quality system"]
@@ -370,6 +370,7 @@ END PROCESS''',
         usage='MAKE FLOW "name", unit, PRODUCT|WASTE|ELEMENTARY [FOLDER "path"]',
         summary="Create a flow (or reuse the one that already has that name)",
         syntax='''MAKE FLOW "name", unit, PRODUCT|WASTE|ELEMENTARY [FOLDER "path"]
+    [IF EXISTS USE|PAUSE|RENAME|ASK]
   [CAS "number"] [FORMULA "chemical formula"] [SYNONYMS "a; b"]
   [DESCRIPTION "text"] [LOCATION "code"] [INFRASTRUCTURE]
   [PROPERTY "flow property"]
@@ -389,7 +390,7 @@ MAKE FLOW "name", unit FROM NATURE''',
         name="MAKE BRIDGE", topic="BUILD",
         usage='MAKE BRIDGE "name", unit [WASTE] ... END BRIDGE',
         summary="Create a bridge process between your model and a background process",
-        syntax='''MAKE BRIDGE "name", unit [WASTE]
+        syntax='''MAKE BRIDGE "name", unit [WASTE] [IF EXISTS USE|PAUSE|RENAME|ASK]
   FOLDER "path"
   PROVIDER "process name or uuid" [LOCATION "code"]
   [FLOW "name of the bridge flow"]
@@ -463,8 +464,11 @@ END BRIDGE''',
               "a UUID, a name that only one process has, or a name with "
               "LOCATION \"code\" when several locations share it.\n"
               "Every background input goes through a bridge: a process "
-              "outside the folders the program builds in cannot be named "
-              "in MAKE PROCESS, EDIT PROCESS or LINK. EDIT PROCESS on a "
+              "outside the folders the program builds in, and outside "
+              "your own folders (names starting with '00:'), cannot be "
+              "named in MAKE PROCESS, EDIT PROCESS or LINK. Your own "
+              "processes in any 00: folder link to each other directly. "
+              "EDIT PROCESS on a "
               "bridge may name background processes, which is how a "
               "bridge with several providers (a mix) is made.\n"
               "Run again for a bridge that exists, the block changes "
@@ -482,7 +486,7 @@ END BRIDGE''',
         name="MAKE SYSTEM", topic="BUILD",
         usage='MAKE SYSTEM "process" [... END SYSTEM]',
         summary="Create the product system for a process",
-        syntax='''MAKE SYSTEM "process name"
+        syntax='''MAKE SYSTEM "process name" [IF EXISTS USE|PAUSE|RENAME|ASK]
   [LINKING PREFER_DEFAULTS|ONLY_DEFAULTS|IGNORE_DEFAULTS]
   [PREFER UNIT PROCESSES | PREFER SYSTEM PROCESSES]
   [CUTOFF fraction]
@@ -538,6 +542,30 @@ END SYSTEM''',
               "reached through openLCA's IPC server, so MOVE FLOW MAP is "
               "refused.",
         statements=("MoveStmt", "EntityMoveStmt")),
+    Command(
+        name="SET IF EXISTS", topic="BUILD",
+        usage="SET IF EXISTS USE | PAUSE | RENAME | ASK",
+        summary="What MAKE does when what it makes is there already",
+        example='SET IF EXISTS USE\n'
+                'MAKE PROCESS "Bracket" IF EXISTS RENAME\n'
+                '  OUTPUT MAKE FLOW "Bracket", 1, kg, PRODUCT\n'
+                'END PROCESS',
+        notes="For MAKE PROCESS, MAKE BRIDGE, MAKE SYSTEM and MAKE FLOW. "
+              "USE uses the one that is there, as it is. PAUSE stops the "
+              "program there. RENAME makes this one under a new name: "
+              "asked at a terminal, where Enter takes 'name (2)', and "
+              "'name (2)' where nobody can be asked; later lines that name "
+              "the old one get the new one, and a renamed process's "
+              "product flow, named like it, is renamed too. ASK asks at "
+              "the terminal, saying whether the block matches what is "
+              "there.\n"
+              "IF EXISTS on a MAKE line is for that line and wins over SET "
+              "IF EXISTS, which is for every MAKE after it; python -m "
+              "olcabasic run --if-exists use|pause|rename|ask is for the "
+              "whole run. With none of them, MAKE asks at a terminal; "
+              "where nobody can be asked it uses one that matches the "
+              "block and pauses at one that differs.",
+        statements=("SetIfExistsStmt",)),
     Command(
         name="COPY", topic="BUILD",
         usage='COPY <type> "name" AS "new name" [FOLDER "folder"]',

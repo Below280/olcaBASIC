@@ -42,6 +42,9 @@ class ParseError(Exception):
 
 # Removed in 0.5.1, each for a command that does the same job: the parser
 # refuses them with what to type instead
+# what MAKE does when what it makes is there already (0.5.2)
+EXISTS_POLICIES = ("USE", "PAUSE", "RENAME", "ASK")
+
 REMOVED_COMMANDS = {"CONTRIBUTION", "TREE", "INVENTORY", "CHECK"}
 # Written with MAKE from 0.5.1, as everything that creates something in
 # openLCA is
@@ -2009,6 +2012,20 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                 self.expect_newline()
                 return SetFolderStmt(line=line, folder=folder,
                                      target="PROCESS")
+        # SET IF EXISTS USE | PAUSE | RENAME | ASK (0.5.2)
+        elif (self.peek().upper() == "IF"
+              and self.peek_at(1).upper() == "EXISTS"):
+            self.advance()
+            self.advance()
+            word = self.advance().upper() if self.peek().type not in (
+                TokenType.NEWLINE, TokenType.EOF) else ""
+            if word not in EXISTS_POLICIES:
+                raise ParseError(
+                    "SET IF EXISTS needs USE, PAUSE, RENAME or ASK.", line,
+                    hint="ASK, at a terminal, is what happens when nothing "
+                         "is set.")
+            self.expect_newline()
+            return SetIfExistsStmt(line=line, policy=word)
         # SET FOLDER "path" (default: process folder)
         elif self.match_keyword("FOLDER"):
             folder = self.parse_string_or_expr()
@@ -2025,8 +2042,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             self.expect_newline()
             return LetStmt(line=line, name=name, expr=expr)
         raise ParseError(
-            "Expected SET PROCESS FOLDER, SET FLOW FOLDER, SET FOLDER "
-            "or SET name = value", line)
+            "Expected SET PROCESS FOLDER, SET FLOW FOLDER, SET FOLDER, "
+            "SET IF EXISTS or SET name = value", line)
 
     def parse_cat(self, line: int) -> CatStmt:
         """CAT/LS [FLOWS|PROCESSES|SYSTEMS] ["path"] [*pattern*]"""
@@ -2096,21 +2113,52 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
         self.expect_newline()
         return DirStmt(line=line, path=path)
 
+    def _take_if_exists(self, line: int) -> str:
+        """IF EXISTS USE | PAUSE | RENAME | ASK on a MAKE line (0.5.2).
+        It can go anywhere on the first line; it is taken out here, so
+        the parsers of the four blocks never see it."""
+        i = self.pos
+        while i < len(self.tokens) and self.tokens[i].type not in (
+                TokenType.NEWLINE, TokenType.EOF):
+            tok = self.tokens[i]
+            if (tok.type in (TokenType.KEYWORD, TokenType.IDENTIFIER)
+                    and tok.upper() == "IF" and i + 1 < len(self.tokens)
+                    and self.tokens[i + 1].upper() == "EXISTS"):
+                word = (self.tokens[i + 2].upper()
+                        if i + 2 < len(self.tokens) else "")
+                if word not in EXISTS_POLICIES:
+                    raise ParseError(
+                        "IF EXISTS needs USE, PAUSE, RENAME or ASK.", line,
+                        hint='For example MAKE PROCESS "Bracket" IF EXISTS '
+                             'USE')
+                del self.tokens[i:i + 3]
+                return word
+            i += 1
+        return ""
+
     def parse_make(self, line: int) -> Statement:
         """MAKE PROCESS/FLOW/BRIDGE — dispatches to existing parsers
         with is_new flag set."""
         self.advance()  # MAKE
         two_words = self.peek_entity_type()[1] == 2
         if self.at_keyword("PROCESS"):
-            return self.parse_process(line)
+            policy = self._take_if_exists(line)
+            stmt = self.parse_process(line)
         elif self.at_keyword("FLOW") and not two_words:
+            policy = self._take_if_exists(line)
             stmt = self.parse_flow(line)
             stmt.is_new = True
-            return stmt
         elif self.at_keyword("BRIDGE"):
-            return self.parse_bridge(line)
+            policy = self._take_if_exists(line)
+            stmt = self.parse_bridge(line)
         elif self.at_keyword("SYSTEM") and not two_words:
-            return self.parse_system(line)
+            policy = self._take_if_exists(line)
+            stmt = self.parse_system(line)
+        else:
+            stmt = None
+        if stmt is not None:
+            stmt.if_exists = policy
+            return stmt
         etype, n = self.peek_entity_type()
         if etype is not None:
             for _ in range(n):

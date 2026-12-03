@@ -6,6 +6,7 @@ Walks the AST and dispatches each statement to the bridge
 control flow, output).
 """
 
+import dataclasses
 import os
 import re
 import math
@@ -26,6 +27,7 @@ from .enforce_model import ModelRulesMixin
 from .interp_results import ResultsInterpMixin
 from .interp_entities import EntitiesInterpMixin
 from .interp_fields import FieldsInterpMixin
+from .interp_exists import ExistsMixin, RebuildAs, UseExisting
 from .workflows.epd import (
     EpdWorkflow, TAG_PREFIX, LOCATION_SWITCH, provenance_tags,
     provenance_documentation, tag_value,
@@ -109,6 +111,7 @@ _ENTITY_HANDLERS = {
     "ShutdownStmt": "_exec_shutdown",
     "CopyStmt": "_exec_copy", "RenameStmt": "_exec_rename",
     "ImportStmt": "_exec_import",
+    "SetIfExistsStmt": "_exec_set_if_exists",
 }
 
 _ENTITY_COMMANDS = {
@@ -143,6 +146,9 @@ def _command_word(stmt) -> str:
 # A loop that runs more often than this is stopped: in a Session (the
 # MCP) nothing else can run until it ends.
 LOOP_LIMIT = 1_000_000
+# Folders whose names start with this are the user's own: their
+# processes link to each other directly, with no bridge (0.5.2)
+OWN_PREFIX = "00:"
 
 # Statements that write nothing of their own, so a line left open by
 # PRINT ...; stays open across them (a loop that prints along one line).
@@ -247,7 +253,7 @@ def _why(e: Exception) -> str:
 
 
 class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
-                  ModelRulesMixin, EnforcementMixin):
+                  ExistsMixin, ModelRulesMixin, EnforcementMixin):
     """Executes olcaBASIC AST nodes."""
 
     def __init__(self, bridge: Optional[LCABridge] = None,
@@ -262,6 +268,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         # True for a program run from a file (python -m olcabasic run):
         # INPUT takes its DEFAULT instead of waiting for the keyboard
         self.unattended = False
+        # python -m olcabasic run --if-exists (0.5.2)
+        self.if_exists_default = ""
         self._line = 0                     # line being executed
         self._command = ""                 # command word of that line
         self._print_open = ""              # a line PRINT ...; left open
@@ -1502,6 +1510,26 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 raise BasicError(result["error"], stmt.line,
                                  hint=result.get("hint"))
             existed = result.get("already_existed", False)
+            if existed:
+                choice = self._on_exists(
+                    "flow", name, result.get("category") or folder or "",
+                    stmt.line, self._exists_policy(stmt))
+                if choice == "RENAME":
+                    new = self._new_name(
+                        "flow", name,
+                        lambda n: bool(self.bridge.flow_candidates(n, "")),
+                        stmt.line)
+                    self.out.write(f"  Flow '{name}' exists: this one is "
+                                   f"made as '{new}'.")
+                    self._remember_rename("flow", name, new)
+                    name = new
+                    result = self.bridge.create_flow(
+                        name, stmt.unit, folder, ft, flow_property=prop)
+                    self._emit("create_flow", result)
+                    if "error" in result:
+                        raise BasicError(result["error"], stmt.line,
+                                         hint=result.get("hint"))
+                    existed = result.get("already_existed", False)
             status = "exists" if existed else "created"
             self.out.write(f"  Flow {status}: {name} ({stmt.unit}, {ft})")
             if ft == "elementary":
@@ -1604,6 +1632,20 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     f"  NOTE: a bridge called '{given}' already exists and "
                     f"is reused. New bridges are named '{name}'.")
                 name = given
+        # IF EXISTS on the line, or SET IF EXISTS, decides before
+        # anything is built (0.5.2)
+        policy = self._exists_policy(stmt) if epd is None else ""
+        if policy in ("USE", "PAUSE", "RENAME") and any(
+                not folder or folder.lower() in c["category"].lower()
+                for c in self.bridge.process_candidates(name)):
+            choice = self._on_exists("bridge", name, folder, stmt.line,
+                                     policy)
+            if choice == "USE":
+                self.out.write(f"  Bridge exists: {name}. Used as it is "
+                               f"(IF EXISTS USE): the block was not "
+                               f"compared with it.")
+                return
+            return self._rename_bridge(stmt, name, folder)
         provider_id = None
 
         if stmt.provider and stmt.provider_location is not None:
@@ -1684,8 +1726,26 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 epd._reset_progress()
             return
         if existed:
-            self._bridge_must_match(result["process_id"], name, provider_id,
-                                    second_id, stmt.line)
+            if (policy in ("", "ASK") and self._attended()):
+                try:
+                    self._bridge_must_match(result["process_id"], name,
+                                            provider_id, second_id,
+                                            stmt.line)
+                    matches, differences = True, []
+                except BasicError as e:
+                    matches, differences = False, [e.message]
+                choice = self._on_exists(
+                    "bridge", name, result.get("category") or folder,
+                    stmt.line, "ASK", matches, differences)
+                if choice == "RENAME":
+                    return self._rename_bridge(stmt, name, folder)
+                if not matches:
+                    self.out.write(f"  Bridge exists: {name}. Used as it "
+                                   f"is.")
+                    return
+            else:
+                self._bridge_must_match(result["process_id"], name,
+                                        provider_id, second_id, stmt.line)
         status = "exists" if existed else "created"
         if existed and conversion:
             # run again with a conversion: the bridge takes the block's
@@ -1845,6 +1905,22 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                            for n in values],
         }
 
+    def _rename_bridge(self, stmt, name: str, folder: str):
+        """MAKE BRIDGE ... RENAME: the block again, under a new short
+        name ('BRIDGE | Cement (2) | kg')."""
+        parts = [p.strip() for p in name.split("|")]
+        short = parts[1] if len(parts) >= 3 else name
+        new_short = self._new_name(
+            "bridge", short,
+            lambda n: bool(self.bridge.process_candidates(
+                self._bridge_name(n, stmt.unit, stmt.line))), stmt.line)
+        new = self._bridge_name(new_short, stmt.unit, stmt.line)
+        self.out.write(f"  '{name}' exists in {folder or '(root)'}: this "
+                       f"one is made as '{new}'.")
+        self._remember_rename("bridge", name, new)
+        return self._exec_bridge(dataclasses.replace(
+            stmt, name=StringLiteral(new), if_exists=""))
+
     def _bridge_must_match(self, bridge_id: str, name: str, provider_id,
                            second_id, line: int):
         """A BRIDGE block run again leaves the bridge as it is. If the
@@ -1912,15 +1988,43 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 )
                 ex_list.append(ex)
 
+        # Is it there already? IF EXISTS on the line, or SET IF EXISTS,
+        # decides before anything is built (0.5.2)
+        self._exists_choice = None
+        policy = self._exists_policy(stmt) if epd is None else ""
+        if policy in ("USE", "PAUSE", "RENAME") and self._process_there(
+                name, folder):
+            choice = self._on_exists("process", name, folder, stmt.line,
+                                     policy)
+            if choice == "USE":
+                self.out.write(f"  Process exists: {name} in "
+                               f"{folder or '(root)'}. Used as it is (IF "
+                               f"EXISTS USE): the block was not compared "
+                               f"with it.")
+                return
+            name = self._rename_process(name, folder, stmt.line)
         # Local LETs inside the PROCESS block must be visible to the
         # exchange amounts, so evaluate them into a temporary scope.
         self._flows_made = []
         self._direct_background = []
         self._last_created = None
+        self._exists_stmt = stmt if epd is None else None
         try:
-            done = self._exec_process_body(stmt, name, folder, description,
-                                           location, flow_schema,
-                                           process_schema, ex_list)
+            try:
+                done = self._exec_process_body(
+                    stmt, name, folder, description, location, flow_schema,
+                    process_schema, ex_list)
+            except UseExisting:
+                self.out.write(f"  Process exists: {name}. Used as it is.")
+                return
+            except RebuildAs as again:
+                self._exists_stmt = None
+                self._flows_made = []
+                self._last_created = None
+                name = again.name
+                done = self._exec_process_body(
+                    stmt, name, folder, description, location, flow_schema,
+                    process_schema, ex_list)
             self._lint_direct_background()
             created = self._last_created
             if epd is not None:
@@ -1930,6 +2034,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             return done
         except BasicError as e:
             self._direct_background = None
+            self._exists_stmt = None
             if self._flows_made:
                 made = ", ".join(f'"{n}"' for n in self._flows_made)
                 note = (f"The process was not created. Flows this block "
@@ -1938,6 +2043,46 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 raise BasicError(e.message, e.line or stmt.line,
                                  hint=f"{e.hint} {note}".strip()) from None
             raise
+
+    def _process_there(self, name: str, folder: str) -> bool:
+        return any(not folder or folder.lower() in c["category"].lower()
+                   for c in self.bridge.process_candidates(name))
+
+    def _rename_process(self, name: str, folder: str, line: int) -> str:
+        """The new name for a process MAKE ... RENAME builds. Its
+        product flow, named like the process, is renamed with it, so the
+        two processes do not make the same product."""
+        new = self._new_name(
+            "process", name,
+            lambda n: bool(self.bridge.process_candidates(n)
+                           or self.bridge.flow_candidates(n, "")), line)
+        self.out.write(f"  '{name}' exists in {folder or '(root)'}: this "
+                       f"one is made as '{new}'.")
+        self._remember_rename("process", name, new)
+        return new
+
+    def _process_exists_choice(self, name, folder, line, matches,
+                               differences):
+        """At the point a block is found to match, or differ from, the
+        process that is there: USE stops the block, RENAME starts it
+        again under a new name, PAUSE (or one that differs, where nobody
+        can be asked) is an error."""
+        stmt = getattr(self, "_exists_stmt", None)
+        if stmt is None:
+            if matches is False:
+                self._block_differs_error(name, folder, differences, line)
+            return
+        self._exists_stmt = None
+        policy = self._exists_policy(stmt)
+        if (matches is False and policy in ("", "ASK")
+                and not self._attended()):
+            self._block_differs_error(name, folder, differences, line)
+        choice = self._on_exists("process", name, folder, line, policy,
+                                 matches, differences)
+        if choice == "RENAME":
+            raise RebuildAs(self._rename_process(name, folder, line))
+        if matches is False:
+            raise UseExisting()
 
     def _exec_process_body(self, stmt, name, folder, description, location,
                            flow_schema, process_schema, ex_list):
@@ -2056,6 +2201,14 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
     def _block_differs(self, name, folder, differences, line,
                        what="MAKE PROCESS"):
+        if what == "MAKE PROCESS":
+            self._process_exists_choice(name, folder, line, False,
+                                        differences)
+            return
+        self._block_differs_error(name, folder, differences, line, what)
+
+    def _block_differs_error(self, name, folder, differences, line,
+                             what="MAKE PROCESS"):
         shown = differences[:MAX_DIFFERENCES]
         listing = "\n".join(f"    - {d}" for d in shown)
         if len(differences) > len(shown):
@@ -2069,7 +2222,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             hint=f"The process was not changed. To change it, use EDIT "
                  f"PROCESS \"{name}\" ... END EDIT. To build it again from "
                  f"this block, CONFIRM DELETE ON and DELETE PROCESS "
-                 f"\"{name}\" first, then build its product systems again.")
+                 f"\"{name}\" first, then build its product systems again. "
+                 f"IF EXISTS USE on the MAKE line uses the one that is "
+                 f"there; IF EXISTS RENAME makes this one under a new "
+                 f"name.")
 
     def _block_must_match(self, process_id, name, folder, exchanges,
                           parameters, description, location, flow_schema,
@@ -2095,6 +2251,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if stmt is not None:
             differences += self._declared_differences(process_id, stmt)
         if not differences:
+            if what == "MAKE PROCESS":
+                self._process_exists_choice(name, folder, line, True, [])
             self.out.write(f"  Process exists and matches this block: "
                            f"{name} (nothing changed)")
             return
@@ -2263,7 +2421,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 self.out.write("  NOTE: INPUT NEW and OUTPUT NEW are deprecated. Use "
                       "INPUT MAKE FLOW and OUTPUT MAKE FLOW instead; the old "
                       "form will be removed in a future version.")
-            flow_name = self._eval_str(ex.flow_name)
+            flow_name = self._renamed("process",
+                                      self._eval_str(ex.flow_name))
             unit = ex.unit
 
             # Determine flow type. New foreground flows go in the
@@ -2572,6 +2731,12 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             return True
         if is_background_folder(info["category"] or ""):
             return False
+        # a model's own folders start with '00:' (the course and the
+        # templates name them so): a process in any of them can feed
+        # another directly, whichever folder this program builds in
+        # (0.5.2)
+        if (info["category"] or "").strip("/").startswith(OWN_PREFIX):
+            return True
         category = (info["category"] or "").strip("/").lower()
         tops = self._build_folders(folder)
         if not (folder or self.runtime.process_folder):
@@ -2594,8 +2759,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         unit = unit or "unit"
         raise BasicError(
             f"'{info['name']}' is a background process: it is outside the "
-            f"folders this program builds in. Every background input goes "
-            f"through a bridge.", line,
+            f"folders this program builds in, and not in a folder of your "
+            f"own (one whose name starts with '{OWN_PREFIX}'). Every "
+            f"background input goes through a bridge.", line,
             hint=f"Write the bridge first, then use it: MAKE BRIDGE \"short "
                  f"name\", {unit} / PROVIDER \"{info['id']}\" / END BRIDGE, "
                  f"then INPUT USE PROCESS \"BRIDGE | short name | {unit}\", "
@@ -2978,7 +3144,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
     def _exec_system(self, stmt: SystemStmt):
         self._require_bridge(stmt.line)
-        proc_ref = self._eval_str(stmt.process_ref)
+        proc_ref = self._renamed("process",
+                                 self._eval_str(stmt.process_ref))
         folder = self._eval_str(stmt.folder) if stmt.folder else None
         self._refuse_background_folder(folder or "", "FOLDER", stmt.line)
         linking = stmt.linking.lower()
@@ -3020,14 +3187,44 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             raise BasicError(result["error"], stmt.line)
 
         sys_name = result.get("system_name", proc_ref)
+        renamed = False
         if result.get("already_existed", False):
-            self.out.write(f"  WARNING: product system '{sys_name}' already exists "
-                  f"and was reused as it is. If the process changed, "
-                  f"DELETE SYSTEM \"{sys_name}\" first to rebuild it. "
-                  f"VALIDATE \"{sys_name}\" checks the one that is there.")
+            policy = self._exists_policy(stmt)
+            choice = self._on_exists("system", sys_name,
+                                     result.get("category", ""), stmt.line,
+                                     policy or "")
+            if choice == "RENAME":
+                taken = {d.name for d in self.bridge.client.get_descriptors(
+                    o.ProductSystem)}
+                new = self._new_name("system", sys_name,
+                                     lambda n: n in taken, stmt.line)
+                self.out.write(f"  Product system '{sys_name}' exists: this "
+                               f"one is made as '{new}'.")
+                self._remember_rename("system", sys_name, new)
+                result = self.bridge.create_system(
+                    proc_ref, linking, target_amount, target_unit,
+                    target_prop, folder, prefer=stmt.prefer.lower() or None,
+                    cutoff=cutoff, system_name=new)
+                self._emit("create_system", result)
+                if "error" in result:
+                    raise BasicError(result["error"], stmt.line)
+                sys_name = result.get("system_name", new)
+                renamed = True
+        if result.get("already_existed", False):
+            if policy == "USE" or self._attended():
+                self.out.write(f"  Product system exists: {sys_name}. Used "
+                               f"as it is. VALIDATE \"{sys_name}\" checks "
+                               f"it.")
+            else:
+                self.out.write(
+                    f"  WARNING: product system '{sys_name}' already exists "
+                    f"and was reused as it is. If the process changed, "
+                    f"DELETE SYSTEM \"{sys_name}\" first to rebuild it, or "
+                    f"put IF EXISTS RENAME on the MAKE SYSTEM line. "
+                    f"VALIDATE \"{sys_name}\" checks the one that is there.")
         else:
             self.out.write(f"  System created: {sys_name}")
-            if sys_name != proc_ref:
+            if sys_name != proc_ref and not renamed:
                 self.out.write(
                     f"  NOTE: openLCA named the system '{sys_name}', not "
                     f"'{proc_ref}'. Use that name in VALIDATE, CALCULATE "
@@ -3054,7 +3251,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
     def _exec_montecarlo(self, stmt: MonteCarloStmt):
         self._require_bridge(stmt.line)
-        system = self._eval_str(stmt.system)
+        system = self._renamed("system", self._eval_str(stmt.system))
         method = self._method(self._eval_str(stmt.method), stmt.line)
         self._require_valid(system, stmt.line, "MONTECARLO",
                             method=method, allocation=stmt.allocation)
@@ -3140,7 +3337,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
     def _exec_run_scenarios(self, stmt: RunScenariosStmt):
         self._require_bridge(stmt.line)
-        system = self._eval_str(stmt.system)
+        system = self._renamed("system", self._eval_str(stmt.system))
         method = self._method(self._eval_str(stmt.method), stmt.line)
         self._require_valid(system, stmt.line, "RUN SCENARIOS",
                             method=method, allocation=stmt.allocation)
@@ -3182,7 +3379,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
     def _exec_sensitivity(self, stmt: SensitivityStmt):
         self._require_bridge(stmt.line)
-        system = self._eval_str(stmt.system)
+        system = self._renamed("system", self._eval_str(stmt.system))
         method = self._method(self._eval_str(stmt.method), stmt.line)
         self._require_valid(system, stmt.line, "SENSITIVITY",
                             method=method, allocation=stmt.allocation)
@@ -3274,7 +3471,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
     def _exec_validate(self, stmt: ValidateStmt):
         self._require_bridge(stmt.line)
-        ref = self._eval_str(stmt.system)
+        ref = self._renamed("system", self._eval_str(stmt.system))
         self.out.write(f"  Validating: {ref}...")
         result = self.bridge.validate_system(ref, stmt.with_calc)
         self._emit("validate_system", result)

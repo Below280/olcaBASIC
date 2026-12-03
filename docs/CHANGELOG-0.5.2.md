@@ -13,3 +13,27 @@ A program still runs without asking where nobody can answer:
 - from a Session or the MCP
 
 There `INPUT` takes its `DEFAULT` and a NOTE says so, as before.
+
+## What MAKE does when what it makes is there already
+
+`MAKE PROCESS`, `MAKE BRIDGE`, `MAKE SYSTEM` and `MAKE FLOW` take `IF EXISTS` on their first line:
+
+```basic
+MAKE PROCESS "Bracket" IF EXISTS RENAME
+  OUTPUT MAKE FLOW "Bracket", 1, kg, PRODUCT
+  INPUT USE PROCESS "BRIDGE | steel | kg", 3, kg
+END PROCESS
+```
+
+- `USE` uses the one that is there, as it is.
+- `PAUSE` stops the program there.
+- `RENAME` makes this one under a new name. At a terminal it asks for the name (Enter takes `Bracket (2)`); where nobody can be asked it is `Bracket (2)`. Later lines that name `Bracket` (`INPUT USE PROCESS`, `MAKE SYSTEM`, `CALCULATE`, `VALIDATE`) get the new one, and a renamed process's product flow, named like it, is renamed with it, so the two do not make the same product.
+- `ASK` asks at the terminal, saying whether the block matches what is there and listing what differs.
+
+`SET IF EXISTS USE | PAUSE | RENAME | ASK` sets it for every `MAKE` after it, and `python -m olcabasic run --if-exists ...` for the whole run. The `MAKE` line's own `IF EXISTS` wins over `SET`, and `SET` over `--if-exists`.
+
+With none of them, `MAKE` asks at a terminal (Enter uses one that matches and pauses at one that differs). Where nobody can be asked, it does what 0.5.1 did: uses one that matches the block and stops at one that differs.
+
+## Your own processes link to each other directly
+
+A process in any folder whose name starts with `00:` is yours: another process can take it with `INPUT USE PROCESS "Bracket"` directly, whichever `00:` folder the program builds in. Before, only processes in the folders the program was building in counted, so a process from yesterday's folder had to go through a bridge. Background data (ISIC and NAICS folders, the database's library folders, anything else not in a `00:` folder) still goes through a bridge.
