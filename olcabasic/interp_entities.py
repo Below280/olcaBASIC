@@ -429,7 +429,7 @@ class EntitiesInterpMixin:
             self.out.write(f"  Imported from {full}: {listed}")
             if changed and stmt.overwrite:
                 self.out.write(f"  ({len(changed)} of them written over "
-                               f"what was in the database.)")
+                               f"what the database had.)")
         else:
             self.out.write(f"  Nothing to import from {full}.")
         if changed and not stmt.overwrite:
@@ -438,8 +438,11 @@ class EntitiesInterpMixin:
             more = (f" and {len(changed) - 5} more"
                     if len(changed) > 5 else "")
             self.out.write(
-                f"  NOTE: {len(changed)} differ from what is in the "
-                f"database and were left as the database has them: "
+                f"  NOTE: {len(changed)} "
+                f"{'differs' if len(changed) == 1 else 'differ'} from what "
+                f"is in the database and "
+                f"{'was' if len(changed) == 1 else 'were'} left as the "
+                f"database has {'it' if len(changed) == 1 else 'them'}: "
                 f"{names}{more}. IMPORT \"{path}\" OVERWRITE writes the "
                 f"file's version over them.")
         if plan["same"]:
@@ -447,9 +450,11 @@ class EntitiesInterpMixin:
                            f"and unchanged.")
         if background:
             self.out.write(
-                f"  NOTE: {len(background)} differ from background data in "
-                f"the database and were not written: olcaBASIC does not "
-                f"change background data.")
+                f"  NOTE: {len(background)} "
+                f"{'differs' if len(background) == 1 else 'differ'} from "
+                f"background data in the database and "
+                f"{'was' if len(background) == 1 else 'were'} not written: "
+                f"olcaBASIC does not change background data.")
         if skipped:
             self.out.write(f"  NOTE: {len(skipped)} entries of the file are "
                            f"not openLCA objects and were skipped.")

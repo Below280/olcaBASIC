@@ -212,7 +212,7 @@ def test_the_database_wins_unless_overwrite(s, c, tmp_path):
     path.write_text(json.dumps(_actor("Importer plc")))
     r = s.run(f'IMPORT "{path.as_posix()}"')
     assert r.ok, r.errors
-    assert "1 differ from what is in the database" in r.text
+    assert "1 differs from what is in the database" in r.text
     assert "OVERWRITE" in r.text
     assert named(c, o.Actor, "Importer Ltd")
     r = s.run(f'IMPORT "{path.as_posix()}" OVERWRITE')
