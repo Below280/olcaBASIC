@@ -471,6 +471,9 @@ class EntitiesMixin:
                     # list process parameters too, which cannot be read
                     # on their own)
                     for entity in self.client.get_all(o.Parameter):
+                        if getattr(entity, "parameter_scope", None) not in (
+                                None, o.ParameterScope.GLOBAL_SCOPE):
+                            continue    # a process's: read with the process
                         if points_at(entity):
                             found.append(f"{entity.name} (Parameter)")
                     continue
@@ -521,6 +524,7 @@ class EntitiesMixin:
                         progress(checked, len(todo))
                     if len(found) >= max_hits:
                         break
+            found = list(dict.fromkeys(found))
             return {"in_use": bool(found), "users": found[:max_hits],
                     "complete": len(found) < max_hits,
                     "how": f"read {checked} entities"}
