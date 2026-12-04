@@ -840,13 +840,27 @@ class ExploreMixin:
             "Geographical correlation", "Further technological correlation",
         ]
 
-        def parse_pedigree(entry):
+        def indicator_names(dq_ref):
+            """The indicators of a data quality system, in position
+            order: the labels of the scores (the US EPA flow matrix's
+            are not ecoinvent's)."""
+            if dq_ref is None:
+                return DQ_LABELS
+            try:
+                dq = self.client.get(o.DQSystem, dq_ref.id)
+            except Exception:
+                dq = None
+            inds = sorted((dq.indicators or []) if dq else [],
+                          key=lambda i: i.position or 0)
+            return [i.name for i in inds] or DQ_LABELS
+
+        def parse_pedigree(entry, labels=DQ_LABELS):
             if not entry:
                 return None
             values = entry.strip("()").split(";")
             parsed = {}
             for i, v in enumerate(values):
-                label = DQ_LABELS[i] if i < len(DQ_LABELS) else f"Indicator {i+1}"
+                label = labels[i] if i < len(labels) else f"Indicator {i+1}"
                 try:
                     parsed[label] = int(v.strip())
                 except (ValueError, TypeError):
@@ -870,8 +884,11 @@ class ExploreMixin:
                     if getattr(process, "exchange_dq_system", None) else None),
                 "process_dq_entry": getattr(process, "dq_entry", None),
                 "process_dq_parsed": parse_pedigree(
-                    getattr(process, "dq_entry", None)),
+                    getattr(process, "dq_entry", None),
+                    indicator_names(getattr(process, "dq_system", None))),
             }
+            ex_labels = indicator_names(
+                getattr(process, "exchange_dq_system", None))
 
             # Exchange-level DQ
             exchanges_dq = []
@@ -885,7 +902,7 @@ class ExploreMixin:
                             "amount": ex.amount,
                             "unit": ex.unit.name if ex.unit else "",
                             "dq_entry": dq_entry,
-                            "dq_parsed": parse_pedigree(dq_entry),
+                            "dq_parsed": parse_pedigree(dq_entry, ex_labels),
                             "base_uncertainty": getattr(
                                 ex, "base_uncertainty", None),
                             "uncertainty_type": (

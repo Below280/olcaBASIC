@@ -170,7 +170,7 @@ def test_calculation_refused_after_a_failed_validate(session, client, command):
     session.run(WIDGET)
     break_system(client)
     v = session.run('VALIDATE "Widget"')
-    assert v.ok and "valid: False" in v.text
+    assert v.ok and "Did not pass" in v.text
     assert any("did not pass" in w["message"] for w in v.warnings)
     calls = len(client.results)
     e = err(session.run(command))

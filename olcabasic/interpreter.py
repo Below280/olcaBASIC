@@ -28,6 +28,9 @@ from .interp_results import ResultsInterpMixin
 from .interp_entities import EntitiesInterpMixin
 from .interp_fields import FieldsInterpMixin
 from .interp_exists import ExistsMixin, RebuildAs, UseExisting
+from .formatting_reports import (format_audit, format_extract,
+                                 format_process_quality, format_system_links,
+                                 format_validation)
 from .workflows.epd import (
     EpdWorkflow, TAG_PREFIX, LOCATION_SWITCH, provenance_tags,
     provenance_documentation, tag_value,
@@ -900,7 +903,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 which = arg.name
             else:
                 which = self._eval_str(arg)
-        last, kind = self.runtime.last_results, self.runtime.last_results_type
+        last, kind = self.runtime.impact_results
         impacts, where = None, ""
         if which is not None:
             if kind == "scenarios" and last and which in (
@@ -3172,6 +3175,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
     def _exec_system(self, stmt: SystemStmt):
         self._require_bridge(stmt.line)
+        rebuilt = ""
         proc_ref = self._renamed("process",
                                  self._eval_str(stmt.process_ref))
         folder = self._eval_str(stmt.folder) if stmt.folder else None
@@ -3259,6 +3263,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     f"and the rest.")
             self._forget_validation(result.get("system_id", ""))
             self._system_rebuilt(result.get("system_id", ""))
+            rebuilt = result.get("system_id", "")
         if result.get("warnings"):
             for w in result["warnings"]:
                 self.out.write(f"  WARNING: {w}")
@@ -3276,6 +3281,27 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                           f"were not written. Correct the block and put "
                           f"them in EDIT SYSTEM \"{sys_name}\" ... END "
                           f"EDIT.").strip()) from None
+        if rebuilt and sys_name in self.runtime.revalidate:
+            self._validate_rebuilt(rebuilt, sys_name)
+
+    def _validate_rebuilt(self, system_id: str, name: str):
+        """A system built again after one of its processes changed is
+        checked straight away, so CALCULATE need not wait for VALIDATE."""
+        result = self.bridge.validate_system(system_id, False)
+        if "error" in result:
+            return          # CALCULATE asks for VALIDATE, as before
+        self._record_validation(result)
+        if result.get("valid", True):
+            self.out.write(f"  NOTE: '{name}' was built again after a "
+                           f"change, so VALIDATE ran: passed.")
+            return
+        problems = "; ".join(
+            f["message"] for f in result.get("findings", [])
+            if f.get("severity") == "error") or "it has errors"
+        self.out.write(f"  WARNING: '{name}' was built again after a "
+                       f"change, so VALIDATE ran: did not pass "
+                       f"({problems}). Calculations on it are refused "
+                       f"until it is fixed.")
 
     def _exec_montecarlo(self, stmt: MonteCarloStmt):
         self._require_bridge(stmt.line)
@@ -3521,7 +3547,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 if more > 0:
                     self.out.write(f"    ... and {more} more")
         self._record_validation(result)
-        self.out.write(format_generic(result))
+        self.out.write(format_validation(result))
         if not result.get("valid", True):
             self.out.write(
                 f"  WARNING: '{result.get('system', ref)}' did not pass. "
@@ -3540,7 +3566,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self._emit("extract_model", result)
         if "error" in result:
             raise BasicError(result["error"], stmt.line)
-        self.out.write(format_generic(result))
+        self.out.write(format_extract(result))
 
     def _exec_audit(self, stmt: AuditStmt):
         self._require_bridge(stmt.line)
@@ -3550,7 +3576,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self._emit("audit_model", result)
         if "error" in result:
             raise BasicError(result["error"], stmt.line)
-        self.out.write(format_generic(result))
+        self.out.write(format_audit(result))
 
     def _exec_save_results(self, stmt: SaveResultsStmt):
         if not self.runtime.last_results:
@@ -4463,7 +4489,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 self._emit("get_system_links", result)
                 if "error" in result:
                     raise BasicError(result["error"], stmt.line)
-                self.out.write(format_generic(result))
+                self.out.write(format_system_links(result))
             elif sub == "PARAMS" and (stmt.from_csv is not None
                                       or stmt.save_to is not None):
                 names = (self._names_from_csv(self._eval_str(stmt.from_csv),
@@ -4514,7 +4540,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self._emit("get_data_quality", result)
             if "error" in result:
                 raise BasicError(result["error"], stmt.line)
-            self.out.write(format_generic(result))
+            self.out.write(format_process_quality(result))
             return
 
         if etype == "PROCESS":

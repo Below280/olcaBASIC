@@ -142,7 +142,23 @@ class EntitiesInterpMixin:
         user's own data, which is quick; otherwise every process."""
         if self.bridge.is_own_entity(etype, entity_id):
             return "this reads your own processes and methods"
-        return "this reads every process, which is slow on a large database"
+        return ("it was not made by olcaBASIC (no olcaBASIC tag, not in a "
+                "00: folder), so every process and impact category is read "
+                "to be sure nothing uses it: some minutes on a large "
+                "database")
+
+    def _usage_progress(self):
+        """Say how far a long usage check has got, every fifth."""
+        shown = {"step": 0}
+
+        def progress(done: int, total: int):
+            if total < 400:
+                return
+            step = done * 5 // total
+            if step > shown["step"] and done < total:
+                shown["step"] = step
+                self.out.write(f"    read {done} of {total}...")
+        return progress
 
     def _show_usage(self, etype: str, ref: str, line: int):
         found = self.bridge.resolve_one(etype, ref)
@@ -154,7 +170,8 @@ class EntitiesInterpMixin:
             self.out.write(f"  Checking where '{found['name']}' is used "
                            f"({self._what_is_read(etype, found['id'])})...")
         usage = self.bridge.entity_usage(etype, found["id"], found["name"],
-                                         max_hits=50)
+                                         max_hits=50,
+                                         progress=self._usage_progress())
         if "error" in usage:
             raise BasicError(
                 usage["error"], line,
@@ -275,7 +292,8 @@ class EntitiesInterpMixin:
             else:
                 self.out.write(f"  Deleting {label} '{name}'...")
         result = self.bridge.delete_any(etype, found["id"],
-                                        confirm_foreign=foreign)
+                                        confirm_foreign=foreign,
+                                        progress=self._usage_progress())
         if "error" in result:
             if result.get("in_use"):
                 raise BasicError(

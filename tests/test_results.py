@@ -960,3 +960,14 @@ def test_dry_run_checks_result_names(session):
     # a result opened by an earlier run counts
     session.run(CALC)
     assert session.run("RESULT IMPACTS", dry_run=True).ok
+
+
+def test_result_function_still_reads_after_a_result_query(session):
+    """Found writing the knowledge base (03/12/2026): a RESULT query
+    cleared what RESULT() reads."""
+    r = session.run(WIDGET + 'CALCULATE "Widget" USING "EF v3.1"\n'
+                    'RESULT CONTRIBUTION BY PROCESS TOP 3\n'
+                    'RESULT FLOWS TOP 2\n'
+                    'LET a = RESULT("Climate change")\nPRINT a > 0')
+    assert r.ok, r.errors
+    assert r.text.strip().endswith("1") or "True" in r.text.splitlines()[-1]

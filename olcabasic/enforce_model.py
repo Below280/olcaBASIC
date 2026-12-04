@@ -54,7 +54,7 @@ class ModelRulesMixin:
                 f"{'is' if one else 'are'} now out of date. Nothing can be "
                 f"calculated on {'it' if one else 'them'} until "
                 f"{'it is' if one else 'they are'} built again: DELETE "
-                f"SYSTEM, SYSTEM, then VALIDATE.")
+                f"SYSTEM, MAKE SYSTEM, then VALIDATE.")
 
     def _system_rebuilt(self, system_id: str):
         """A product system was created (a new one has a new id)."""

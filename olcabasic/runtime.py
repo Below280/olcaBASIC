@@ -136,6 +136,7 @@ class Runtime:
         # Most recent calculation results
         self.last_results: Optional[Dict] = None
         self.last_results_type: str = ""  # calculate, scenarios, etc.
+        self.impact_results = (None, "")  # what RESULT() reads
 
         # Expressions for variables defined from other variables
         # (LET water_mass = cement_mass * ratio). These become
@@ -297,6 +298,10 @@ class Runtime:
     def store_results(self, results: Dict, results_type: str = ""):
         self.last_results = results
         self.last_results_type = results_type
+        # what RESULT() reads: the last CALCULATE or RUN SCENARIOS, kept
+        # while RESULT queries, trees and SAVE come and go (0.5.2)
+        if results_type in ("calculate", "scenarios"):
+            self.impact_results = (results, results_type)
 
     # ── Reset ────────────────────────────────────────────
 
@@ -321,6 +326,7 @@ class Runtime:
         self.functions.clear()
         self.last_results = None
         self.last_results_type = ""
+        self.impact_results = (None, "")
         self.scenarios.clear()
         self.var_exprs.clear()
         self.parameters.clear()

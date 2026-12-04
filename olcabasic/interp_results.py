@@ -12,6 +12,12 @@ from .ast_nodes import CalculateStmt, CloseResultStmt, Expr, ResultQueryStmt
 from .errors import BasicError
 from .formatting import format_impacts, format_query, format_tree, query_to_csv
 
+# for ordering flows in different units: masses compare in kg
+_MASS_TO_KG = {"kg": 1.0, "g": 1e-3, "mg": 1e-6, "\u00b5g": 1e-9,
+               "ug": 1e-9, "ng": 1e-12, "t": 1e3, "kt": 1e6, "Mt": 1e9,
+               "lb": 0.45359237, "oz": 0.028349523125, "ton": 907.18474,
+               "short ton": 907.18474, "long ton": 1016.0469088}
+
 CURRENT = ""          # the name of the current (unnamed) result
 
 
@@ -293,6 +299,21 @@ class ResultsInterpMixin:
             v = row.get(key)
             return abs(v) if isinstance(v, (int, float)) else 0.0
 
+        units = {row.get("unit") for row in rows} if (
+            key == "amount" and "unit" in result.get("columns", [])) else set()
+        if len(units) > 1:
+            # amounts in different units cannot be compared: masses
+            # first, in kg, then each other unit together
+            def size_key(row):
+                unit = row.get("unit") or ""
+                to_kg = _MASS_TO_KG.get(unit)
+                if to_kg is not None:
+                    return (0, "", -size(row) * to_kg)
+                return (1, unit, -size(row))
+            sort_key, backwards = size_key, False
+        else:
+            sort_key, backwards = size, True
+
         if within:
             groups: Dict[str, list] = {}
             for row in rows:
@@ -300,11 +321,11 @@ class ResultsInterpMixin:
             rows = []
             for group in groups.values():
                 if ordered:
-                    group.sort(key=size, reverse=True)
+                    group.sort(key=sort_key, reverse=backwards)
                 rows.extend(group[:top] if top else group)
         else:
             if ordered:
-                rows = sorted(rows, key=size, reverse=True)
+                rows = sorted(rows, key=sort_key, reverse=backwards)
             if top:
                 rows = rows[:top]
         result["rows"] = rows

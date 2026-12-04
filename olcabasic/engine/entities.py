@@ -460,65 +460,67 @@ class EntitiesMixin:
                 return not own or not is_background_folder(
                     getattr(d, "category", "") or "")
 
+            # what to read: (class, descriptor), the user's own first, so
+            # a use in the user's own data is found before the background
+            # is read at all
+            todo = []
             found: List[str] = []
-            checked = 0
             for user_cls in _USERS.get(word, ()):
-                label = user_cls.__name__
-                if user_cls is o.Process:
-                    descs = [d for d in self.client.get_descriptors(o.Process)
-                             if readable(d)]
-                    url = getattr(self.client, "url", None)
-                    import threading
-                    local = threading.local()
-
-                    def worker_client():
-                        if url is None:
-                            return self.client
-                        if not hasattr(local, "c"):
-                            local.c = Client(url)
-                        return local.c
-
-                    def uses(d):
-                        proc = worker_client().get(o.Process, d.id)
-                        if proc is None:
-                            raise RuntimeError(
-                                f"could not read process '{d.name}' "
-                                f"({d.id}), so the search is incomplete")
-                        return points_at(proc)
-
-                    batch = max(workers * 25, 50)
-                    n = workers if url is not None else 1
-                    with ThreadPoolExecutor(max_workers=n) as pool:
-                        for i in range(0, len(descs), batch):
-                            chunk = descs[i:i + batch]
-                            for d, hit in zip(chunk, pool.map(uses, chunk)):
-                                if hit:
-                                    found.append(f"{d.name} ({label})")
-                            checked += len(chunk)
-                            if progress:
-                                progress(checked, len(descs))
-                            if len(found) >= max_hits:
-                                break
-                elif own:
-                    for d in self.client.get_descriptors(user_cls):
-                        if user_cls is o.ImpactCategory:
-                            if d.id not in own_cats:
-                                continue
-                        elif not readable(d):
-                            continue
-                        entity = self.client.get(user_cls, d.id)
-                        checked += 1
-                        if entity is not None and points_at(entity):
-                            found.append(f"{entity.name} ({label})")
-                        if len(found) >= max_hits:
-                            break
-                else:
-                    for entity in self.client.get_all(user_cls):
-                        checked += 1
+                if user_cls is o.Parameter:
+                    # the global parameters, read at once (the descriptors
+                    # list process parameters too, which cannot be read
+                    # on their own)
+                    for entity in self.client.get_all(o.Parameter):
                         if points_at(entity):
-                            found.append(f"{entity.name} ({label})")
-                if len(found) >= max_hits:
-                    break
+                            found.append(f"{entity.name} (Parameter)")
+                    continue
+                for d in self.client.get_descriptors(user_cls):
+                    if user_cls is o.ImpactCategory and own:
+                        if d.id not in own_cats:
+                            continue
+                    elif not readable(d):
+                        continue
+                    if getattr(d, "id", None):
+                        todo.append((user_cls, d))
+            todo.sort(key=lambda t: is_background_folder(
+                getattr(t[1], "category", "") or ""))
+
+            url = getattr(self.client, "url", None)
+            import threading
+            local = threading.local()
+
+            def worker_client():
+                if url is None:
+                    return self.client
+                if not hasattr(local, "c"):
+                    local.c = Client(url)
+                return local.c
+
+            def uses(item):
+                user_cls, d = item
+                entity = worker_client().get(user_cls, d.id)
+                if entity is None:
+                    raise RuntimeError(
+                        f"could not read {user_cls.__name__} '{d.name}' "
+                        f"({d.id}), so the search is incomplete")
+                return points_at(entity)
+
+            checked = 0
+            batch = max(workers * 25, 50)
+            n = workers if url is not None else 1
+            with ThreadPoolExecutor(max_workers=n) as pool:
+                for i in range(0, 0 if len(found) >= max_hits
+                               else len(todo), batch):
+                    chunk = todo[i:i + batch]
+                    for (user_cls, d), hit in zip(chunk,
+                                                  pool.map(uses, chunk)):
+                        if hit:
+                            found.append(f"{d.name} ({user_cls.__name__})")
+                    checked += len(chunk)
+                    if progress:
+                        progress(checked, len(todo))
+                    if len(found) >= max_hits:
+                        break
             return {"in_use": bool(found), "users": found[:max_hits],
                     "complete": len(found) < max_hits,
                     "how": f"read {checked} entities"}
@@ -530,7 +532,7 @@ class EntitiesMixin:
     # ── deleting and moving ──────────────────────────────────
 
     def delete_any(self, word: str, ref: str,
-                   confirm_foreign: bool = False) -> Dict:
+                   confirm_foreign: bool = False, progress=None) -> Dict:
         """
         Delete an entity of any type but process, flow and product
         system (delete_entity handles those). Refused while anything
@@ -548,7 +550,7 @@ class EntitiesMixin:
                                  f"olcaBASIC.", "foreign": True,
                         "factors": self._factor_count(word, entity)}
             usage = self.entity_usage(word, entity.id, entity.name,
-                                      max_hits=5)
+                                      max_hits=5, progress=progress)
             if "error" in usage:
                 return usage
             if usage["in_use"]:

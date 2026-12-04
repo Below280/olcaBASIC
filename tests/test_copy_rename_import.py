@@ -317,7 +317,7 @@ def test_validate_fails_a_system_whose_process_was_deleted(s, c):
     p, = named(c, o.Process, "Widget")
     c.delete(p)                     # deleted outside olcaBASIC
     r = s.run('VALIDATE "Widget"')
-    assert "valid: False" in r.text and "not in the database" in r.text
+    assert "Did not pass" in r.text and "not in the database" in r.text
     r = s.run('CALCULATE "Widget" USING "EF v3.1"')
     assert not r.ok
 
@@ -327,4 +327,4 @@ def test_validate_fails_a_system_with_no_reference_process(s, c):
     ps, = named(c, o.ProductSystem, "Widget")
     ps.ref_process = None          # as openLCA leaves it
     r = s.run('VALIDATE "Widget"')
-    assert "valid: False" in r.text and "no reference process" in r.text
+    assert "Did not pass" in r.text and "no reference process" in r.text

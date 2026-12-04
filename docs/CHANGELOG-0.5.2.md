@@ -50,6 +50,8 @@ With no `SET FOLDER` (or `SET PROCESS FOLDER`), the first `MAKE` or `COPY` puts 
 
 Before deleting a flow, global parameter, actor, source or the like, olcaBASIC checks that nothing uses it. It read every process in the database to do so: about two minutes per item on a 3,000-process database, and an hour on ecoinvent. For something of your own it now reads only your own processes and olcaBASIC's own methods, since background data was there first and is never edited, so it cannot use what you made. Your own means one olcaBASIC made (flows and global parameters are tagged olcaBASIC when made), or one in a folder that is not background. Elementary flows all sit in compartment folders, so for those only the tag counts. Something of the background's is still looked for everywhere.
 
+Something made outside olcaBASIC (a global parameter made in the openLCA app or with olca-ipc, with no tag) still needs every process and impact category read, as no one can say it is not used by the background. That read is now done eight at a time for the impact categories as well as the processes (reading the 155 impact categories of the course database one at a time took seven minutes, and was most of the "hang" in DELETE PARAMETER), your own data first, and it says why it is reading everything and how far it has got.
+
 ## `DATABASE` on its own is gone
 
 It did what `DATABASE INFO` does. It now says `Type: DATABASE INFO`. `DATABASE FAMILY "name"` stays.
@@ -58,3 +60,11 @@ It did what `DATABASE INFO` does. It now says `Type: DATABASE INFO`. `DATABASE F
 
 - `DELETE FOLDER ... WITH CONTENTS` left a product system behind, pointing at nothing, when its process had been renamed: a system keeps its name when its process is renamed, and only systems named after one of the folder's processes were looked at. Every system not named after a process outside the folder is now read, and one whose reference process is in the folder is deleted with it.
 - `VALIDATE` passed a product system whose reference process had been deleted, and `CALCULATE` then failed in openLCA ("no reference flow defined"). `VALIDATE` now fails it: "The system has no reference process: the process it was built from has been deleted", or that its reference process is not in the database.
+- `RESULT()` was cleared by any other `RESULT` query, such as `RESULT FLOWS`. It now keeps the last calculated impacts until the next calculation.
+- Messages and help named old commands (`SYSTEM "x"`): they now say `DELETE SYSTEM, MAKE SYSTEM, then VALIDATE`.
+- `VALIDATE`, `AUDIT`, `EXTRACT`, `SHOW SYSTEM ... LINKS` and `SHOW PROCESS ... QUALITY` printed Python dictionaries. They now print tables and sentences; the data for Python and the MCP is unchanged. AUDIT's closing note on scaling is addressed to the reader.
+- `SHOW PROCESS ... QUALITY` labelled the scores with the wrong indicators: it now takes the names from the process's own data quality system (and the flows' from the exchange system).
+- `SHOW SYSTEM "x" LINKS` listed no links. It lists provider, flow and receiving process.
+- `RESULT FLOWS` ordered rows by the raw number across units, so 5e14 kBq of tritium came before kilograms of CO2. Rows are now ordered masses first (in kg, so 9,000 g comes before 3.5 kg), then each other unit together.
+- A product system built again after one of its processes changed was refused by `CALCULATE` until `VALIDATE` ran. `MAKE SYSTEM` now validates such a system straight away and says whether it passed.
+- `RESULT FLOWS FLOW "Carbon dioxide" IN "emission/air"` matched every sub-folder of emission/air too. A compartment named to its end now wins over its sub-folders.

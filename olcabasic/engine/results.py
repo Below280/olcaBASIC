@@ -493,6 +493,13 @@ class ResultsMixin:
             low = compartment.lower()
             found = [ef for ef in found
                      if low in (getattr(ef.flow, "category", "") or "").lower()]
+            if len(found) > 1:
+                # a compartment named in full wins over its sub-folders
+                path = low.strip("/")
+                exact = [ef for ef in found if _same_compartment(
+                    getattr(ef.flow, "category", "") or "", path)]
+                if len(exact) == 1:
+                    found = exact
         if len(found) == 1:
             return found[0], None
         if not found:
@@ -1212,6 +1219,11 @@ class ResultsMixin:
                 "columns": ["index", "process", "location", "amount",
                             "direct"],
                 "rows": nodes}
+
+
+def _same_compartment(category: str, path: str) -> bool:
+    cat = category.lower().strip("/")
+    return cat == path or cat.endswith("/" + path)
 
 
 class _QueryError(Exception):

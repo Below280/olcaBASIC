@@ -257,13 +257,12 @@ def test_a_stale_system_must_be_rebuilt_and_validated(session, client):
     # SYSTEM on its own reuses the old system: still stale
     assert session.run('MAKE SYSTEM "Widget"').ok
     stale(session)
-    # rebuilt, but not validated yet
-    assert session.run(REBUILD).ok
-    e = err(session.run(CALC))
-    assert "has not passed VALIDATE since" in e["message"]
-    assert 'VALIDATE "Widget"' in e["hint"]
-    # validated: the calculation runs, on the changed process
-    r = session.run('VALIDATE "Widget"\n' + CALC)
+    # rebuilt: MAKE SYSTEM validates it straight away (0.5.2), so the
+    # calculation runs, on the changed process
+    r = session.run(REBUILD)
+    assert r.ok
+    assert "built again after a change, so VALIDATE ran: passed" in r.text
+    r = session.run(CALC)
     assert r.ok, r.errors
     fossil = next(i["amount"] for i in r.data[-1]["result"]["impacts"]
                   if "fossil" in i["category"])

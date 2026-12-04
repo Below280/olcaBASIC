@@ -338,8 +338,9 @@ END PROCESS''',
               "that lists them: pick a process with LOCATION or PROVIDER, "
               "and a flow with FOLDER or its UUID.\n"
               "An amount written as a number becomes a process parameter. "
-              "An amount written with a variable stays a formula, and the "
-              "variable becomes a global parameter.\n"
+              "An amount written with a PARAMETER stays a formula that "
+              "names it; one written with a LET variable goes in as the "
+              "variable's value, a fixed number, and a NOTE says so.\n"
               "UNCERTAINTY puts a distribution on an amount, for MONTECARLO. "
               "The numbers are checked: a geometric standard deviation "
               "above 1, a standard deviation above 0, minimum <= mode <= "
@@ -504,7 +505,12 @@ END BRIDGE''',
    END ANALYSIS GROUP]
 END SYSTEM''',
         example='MAKE SYSTEM "Concrete block"',
-        notes="LINKING says what openLCA does with default providers: "
+        notes="MAKE SYSTEM \"process\" on one line builds the system with "
+              "the defaults. The lines below it (LINKING, PREFER, CUTOFF, "
+              "TARGET, FOLDER, PARAMETER SET, ANALYSIS GROUP) are only "
+              "needed to change them, and END SYSTEM closes the block when "
+              "there are any.\n"
+              "LINKING says what openLCA does with default providers: "
               "PREFER_DEFAULTS uses them where they are set, ONLY_DEFAULTS "
               "links nothing else (ONLY_LINK_PROVIDERS is the same, in "
               "the words of openLCA's own dialogue), IGNORE_DEFAULTS lets "
@@ -527,7 +533,7 @@ END SYSTEM''',
         example='LINK PROCESS "Cement supply" TO PROCESS "Concrete block" WITH 300, kg',
         notes="The source has to be a bridge or a process of the program's "
               "own folders. Product systems that hold the target are out "
-              "of date afterwards: DELETE SYSTEM, SYSTEM, VALIDATE.",
+              "of date afterwards: DELETE SYSTEM, MAKE SYSTEM, VALIDATE.",
         statements=("LinkStmt",)),
     Command(
         name="MOVE", topic="BUILD",
@@ -657,9 +663,14 @@ END SYSTEM''',
               "The type is any of: PROCESS, SYSTEM, FLOW, FLOW PROPERTY, UNIT GROUP, PARAMETER (global parameter), METHOD, CATEGORY (impact category), LOCATION, DQ SYSTEM, ACTOR, SOURCE, CURRENCY, SOCIAL INDICATOR, PROJECT, RESULT (stored result), EPD and FLOW MAP. Every type is "
               "checked the same way: an actor, source, currency, location, "
               "data quality system, social indicator or global parameter "
-              "that a process still points at is not deleted (every process "
-              "is read; a later openLCA with data/get/usage will answer "
-              "this directly). A unit group used by a flow property, or a flow "
+              "that a process still points at is not deleted. For one "
+              "of your own (tagged olcaBASIC, as everything olcaBASIC "
+              "makes is, or in a 00: folder) only your own data is read. "
+              "For one made elsewhere (in the openLCA app, or with "
+              "olca-ipc) every process and impact category is read, your "
+              "own first: some minutes on a large database, with the "
+              "progress shown (a later openLCA with data/get/usage will "
+              "answer this directly). A unit group used by a flow property, or a flow "
               "property used by a flow, is not deleted.\n"
               "DELETE METHOD and DELETE CATEGORY on a method olcaBASIC did "
               "not make are refused without CONFIRM, and with it need a "
@@ -1103,7 +1114,7 @@ END EDIT''',
               "A name that several processes share needs LOCATION \"code\" "
               "or the UUID.\n"
               "Product systems that hold the process are out of date "
-              "afterwards: DELETE SYSTEM, SYSTEM, VALIDATE before "
+              "afterwards: DELETE SYSTEM, MAKE SYSTEM, VALIDATE before "
               "calculating.",
         statements=("ParameteriseStmt",)),
 
@@ -1283,9 +1294,13 @@ RESULT FLOWS BY TAG FLOW "flow"''',
               "PROCESS gives one process with everything that supplies "
               "it, or with DIRECT only what its own exchanges emit and "
               "take. LIST names the flows without amounts.\n"
+              "Flows in different units cannot be compared, so the rows "
+              "are ordered masses first (largest in kg first), then each "
+              "other unit together; TOP n cuts that order.\n"
               "A flow name that exists in several compartments needs IN "
               "\"compartment\" straight after it (part of the path is "
-              "enough). A process name shared by several processes needs "
+              "enough; a compartment named to its end, such as "
+              "\"emission/air\", wins over its sub-folders). A process name shared by several processes needs "
               "LOCATION \"code\" after it.",
         statements=("ResultQueryStmt",)),
     Command(

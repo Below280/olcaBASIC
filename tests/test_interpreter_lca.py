@@ -545,7 +545,7 @@ def test_tree(run):
 
 def test_validate(run):
     out = run(WIDGET + 'VALIDATE "Widget"')
-    assert "valid: True" in out
+    assert "Passed" in out
 
 
 def test_save_results_csv(run, tmp_path):
