@@ -654,7 +654,7 @@ END SYSTEM''',
               "DELETE FLOW first checks that nothing uses the flow and "
               "refuses if anything does, naming it. For a flow of your "
               "own (one olcaBASIC made, or a product or waste flow in a "
-              "folder of yours) it reads only your own processes and "
+              "00: folder) it reads only your own processes and "
               "methods, which is quick: background data was there first "
               "and is never edited, so it cannot use it. For a background "
               "flow it reads every process, which is slow on a large "

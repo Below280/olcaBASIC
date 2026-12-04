@@ -379,9 +379,10 @@ class EntitiesMixin:
         return out
 
     def _is_own_entity(self, cls, entity_id: str) -> bool:
-        """Made by the user: tagged olcaBASIC, or in a folder that is
-        not background. An entity at the top of the database with no
-        tag could be either, so it is not counted as the user's."""
+        """Made by the user: tagged olcaBASIC, or in a 00: folder. An
+        untagged entity anywhere else could be the background's (a
+        database's global parameters sit in folders of their own), so it
+        is not counted as the user's."""
         try:
             e = self.client.get(cls, entity_id)
         except Exception:
@@ -392,8 +393,8 @@ class EntitiesMixin:
             return True
         if getattr(e, "flow_type", None) == o.FlowType.ELEMENTARY_FLOW:
             return False     # compartment folders hold the background's too
-        folder = getattr(e, "category", "") or ""
-        return bool(folder) and not is_background_folder(folder)
+        folder = (getattr(e, "category", "") or "").strip("/")
+        return folder.startswith("00:")
 
     def is_own_entity(self, word: str, entity_id: str) -> bool:
         """_is_own_entity for a type word (FLOW, PARAMETER, ...)."""
