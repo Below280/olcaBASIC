@@ -746,3 +746,21 @@ def test_deleting_your_own_global_parameter_reads_only_your_own_data(
     r = s.run('CONFIRM DELETE ON\nDELETE PARAMETER "spare_kg"')
     assert not r.ok and "Uses it" in r.errors[0]["message"]
     assert ("get", "Process", background) not in client.calls
+
+
+def test_an_untagged_parameter_in_a_folder_of_the_database_is_not_own(
+        s, client):
+    """A database's own global parameters sit in folders such as
+    'independent', and the background uses them: only the tag or a 00:
+    folder makes one the user's (0.5.2)."""
+    eng = s.bridge.engine
+    theirs = o.Parameter(id="p-db", name="db_param", value=1.0,
+                         is_input_parameter=True, category="independent",
+                         parameter_scope=o.ParameterScope.GLOBAL_SCOPE)
+    mine = o.Parameter(id="p-mine", name="my_param", value=1.0,
+                       is_input_parameter=True, category="00: T",
+                       parameter_scope=o.ParameterScope.GLOBAL_SCOPE)
+    client.put(theirs)
+    client.put(mine)
+    assert not eng.is_own_entity("PARAMETER", "p-db")
+    assert eng.is_own_entity("PARAMETER", "p-mine")
