@@ -764,3 +764,69 @@ def test_an_untagged_parameter_in_a_folder_of_the_database_is_not_own(
     client.put(mine)
     assert not eng.is_own_entity("PARAMETER", "p-db")
     assert eng.is_own_entity("PARAMETER", "p-mine")
+
+
+def _db_param(client):
+    client.put(o.Parameter(id="p-db2", name="db_param", value=1.0,
+                           is_input_parameter=True, category="independent",
+                           parameter_scope=o.ParameterScope.GLOBAL_SCOPE))
+
+
+def _terminal(s, typed):
+    from olcabasic.output import PrintSink
+    i = s.interpreter
+    i.out = PrintSink()
+    i.unattended = False
+    i.out.ask = lambda prompt: (print(prompt), typed.pop(0))[1]
+    return i
+
+
+def test_at_a_terminal_a_slow_delete_asks_first_and_n_stops_it(
+        s, client, capsys):
+    _db_param(client)
+    i = _terminal(s, ["n"])
+    client.calls.clear()
+    i.run_program('CONFIRM DELETE ON\nDELETE PARAMETER "db_param"')
+    out = capsys.readouterr().out
+    assert "15 minutes or more" in out and "[y/n]" in out
+    assert "Not deleted: db_param" in out
+    assert not [c for c in client.calls if c[0] == "get"
+                and c[1] in ("Process", "ImpactCategory")]
+    assert client.by_name(o.Parameter, "db_param")
+
+
+def test_at_a_terminal_y_deletes_after_the_full_check(s, client, capsys):
+    _db_param(client)
+    i = _terminal(s, ["y"])
+    i.run_program('DELETE PARAMETER "db_param"')
+    out = capsys.readouterr().out
+    assert "Delete it with olcaBASIC anyway?" in out
+    assert "(yes/no)" not in out      # asked once, not twice
+    assert not client.by_name(o.Parameter, "db_param")
+
+
+def test_a_background_flow_asks_too(s, client, capsys):
+    i = _terminal(s, ["n"])
+    i.run_program('CONFIRM DELETE ON\nDELETE FLOW "Methane, fossil"')
+    out = capsys.readouterr().out
+    assert "openLCA itself deletes a flow far quicker" in out
+    assert "Not deleted: Methane, fossil" in out
+
+
+def test_in_a_program_a_slow_delete_goes_ahead_without_asking(s, client):
+    _db_param(client)
+    r = s.run('CONFIRM DELETE ON\nDELETE PARAMETER "db_param"')
+    assert r.ok, r.errors
+    assert "every process and impact category" in r.text
+    assert not client.by_name(o.Parameter, "db_param")
+
+
+def test_a_background_flow_y_is_the_only_question(s, client, capsys):
+    client.put(o.Flow(id="f-untagged", name="Untagged gas",
+                      flow_type=o.FlowType.ELEMENTARY_FLOW,
+                      category="Elementary flows/emission/air"))
+    i = _terminal(s, ["y"])
+    i.run_program('DELETE FLOW "Untagged gas"')
+    out = capsys.readouterr().out
+    assert "[y/n]" in out and "(yes/no)" not in out
+    assert not client.by_name(o.Flow, "Untagged gas")

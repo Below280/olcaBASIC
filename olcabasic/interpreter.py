@@ -3640,6 +3640,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                          f"DELETE SYSTEM \"{names[0]}\"), or build it "
                          "again without the process.")
 
+        slow_asked = False
         if etype == "flow":
             # Deleting a flow that is still used leaves processes and
             # impact categories broken, so look for uses first. A flow of
@@ -3649,11 +3650,16 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             # first and is not edited, so it cannot hold one. A
             # background flow is looked for everywhere, which is slow.
             own_flow = self.bridge.is_own_entity("FLOW", target["id"])
+            if not own_flow:
+                if not self._slow_delete_ok("flow", target["name"],
+                                            stmt.line):
+                    return
+                slow_asked = self._attended()
             self.out.write(
                 f"  Checking where '{target['name']}' is used (this reads "
                 + ("your own processes and methods"
-                   if own_flow else "every process in the database, which "
-                   "is slow on a large one") + ")...")
+                   if own_flow else "every process and impact category "
+                   "in the database: some minutes on a large one") + ")...")
             usage = self.bridge.find_flow_usage(
                 target["id"], 1, prefer_categories=[
                     f for f in (self.runtime.process_folder,
@@ -3675,7 +3681,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     hint=f"Remove it from there first. SHOW FLOW "
                          f"\"{target['name']}\" USAGE lists every use.")
 
-        if not self.runtime.confirm_delete:
+        if slow_asked:
+            pass                # asked already, before the long check
+        elif not self.runtime.confirm_delete:
             confirm = self._ask(
                 f"  Delete {stmt.entity_type} '{target['name']}'? (yes/no) ",
                 stmt.line,

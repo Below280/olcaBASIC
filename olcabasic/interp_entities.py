@@ -147,6 +147,26 @@ class EntitiesInterpMixin:
                 "to be sure nothing uses it: some minutes on a large "
                 "database")
 
+    def _slow_delete_ok(self, label: str, name: str, line: int) -> bool:
+        """Before a delete that has to read the whole database: at a
+        terminal, say how long it can take and ask; in a program, go on
+        (the note above says why it is slow)."""
+        if not self._attended():
+            return True
+        self.out.write(
+            f"  '{name}' was not made by olcaBASIC (no olcaBASIC tag, not "
+            f"in a 00: folder), so olcaBASIC has to read every process and "
+            f"impact category to be sure nothing uses it before deleting "
+            f"it. That can take 15 minutes or more on a large database; "
+            f"openLCA itself deletes a {label} far quicker.")
+        answer = self._ask(
+            "  Delete it with olcaBASIC anyway? [y/n] ", line
+        ).strip().lower()
+        if answer in ("y", "yes"):
+            return True
+        self.out.write(f"  Not deleted: {name}")
+        return False
+
     def _usage_progress(self):
         """Say how far a long usage check has got, every fifth."""
         shown = {"step": 0}
@@ -266,6 +286,7 @@ class EntitiesInterpMixin:
         name = found["name"]
 
         foreign = False
+        slow_asked = False
         if etype in ("METHOD", "CATEGORY"):
             probe = self.bridge.delete_probe(etype, found["id"])
             if "error" in probe:
@@ -279,9 +300,13 @@ class EntitiesInterpMixin:
         if not self.bridge.ipc_supports("data/get/usage") and etype in (
                 "ACTOR", "SOURCE", "CURRENCY", "LOCATION", "DQ SYSTEM",
                 "SOCIAL INDICATOR", "PARAMETER"):
+            if not self.bridge.is_own_entity(etype, found["id"]):
+                if not self._slow_delete_ok(label, name, stmt.line):
+                    return
+                slow_asked = self._attended()
             self.out.write(f"  Checking where '{name}' is used "
                            f"({self._what_is_read(etype, found['id'])})...")
-        if not foreign:
+        if not foreign and not slow_asked:
             if not self.runtime.confirm_delete:
                 answer = self._ask(
                     f"  Delete {label} '{name}'? (yes/no) ", stmt.line,
