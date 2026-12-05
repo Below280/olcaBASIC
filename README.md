@@ -1515,6 +1515,64 @@ SHUTDOWN SERVER CONFIRM
 EXIT
 ```
 
+### Rules: what olcaBASIC refuses
+
+A program that would build or calculate a wrong model, or harm the database, is refused with an error on the line, a hint and the rule's ID. `HELP RULES` lists them and `HELP RULE "BR-01"` shows one. Clause numbers are given only once checked against the standard's text.
+
+| ID | Category | Rule | Source |
+|---|---|---|---|
+| BR-01 | refuses before writing | A background process is never an input of the user's process directly (USE PROCESS, PROVIDER, ADD INPUT, UPDATE ... PROVIDER, LINK, or in an EPD module): it goes through a bridge. Processes in any 00: folder are the user's and link directly. | Below280 convention |
+| BR-02 | refuses before writing | USE FLOW of a flow that only background processes make, which product system linking would connect straight into the user's process. | Below280 convention |
+| BR-03 | checks a result | A product system is not calculated if a process of the user's takes an input straight from a background process (read from the database, however the system was built). | Below280 convention |
+| BR-04 | refuses before writing | A bridge's unit is one its provider's flow can be measured in, and a bridge that converts says how much of the provider it takes (1 kg is not 1 m3). | openLCA requirement |
+| BR-05 | refuses before writing | A new bridge does not join another bridge of the same name with a different provider, flow or unit. | Below280 convention |
+| BR-06 | refuses before writing | A bridge passes on a positive amount of its provider (a waste bridge says OUTPUT, not a negative INPUT). | Below280 convention |
+| NM-01 | refuses before writing | A process name that several processes share is told apart (LOCATION, or the PROVIDER's UUID). | Below280 convention |
+| NM-02 | refuses before writing | A flow name that several flows share is told apart (FOLDER, IN). | Below280 convention |
+| NM-03 | refuses before writing | An impact method is named in full. | Below280 convention |
+| CB-01 | refuses before writing | A MAKE PROCESS block that differs from the process already there is neither ignored nor applied quietly: with nobody to ask, the program pauses. | Below280 convention |
+| CB-02 | refuses before writing | The same for MAKE BRIDGE (a bridge that now names another provider), MAKE SYSTEM and MAKE FLOW. | Below280 convention |
+| ST-01 | checks a result | A product system with a process changed since it was built (edited, linked, moved, parameterised) is not calculated until it is built again; this holds after RESET and in a new session. | Below280 convention |
+| ST-02 | checks a result | A result calculated before its model changed is closed, so no number from the old model is read. | Below280 convention |
+| VA-01 | checks a result | A product system that failed VALIDATE is not calculated (also after RESET or in a new session). | Below280 convention |
+| VA-02 | checks a result | A product system not checked in the session is validated before its first calculation, and when MAKE SYSTEM builds it again after a change; it is refused if it fails. | Below280 convention |
+| FL-01 | refuses before writing | An OUTPUT naming a flow that does not exist does not create one: only OUTPUT MAKE FLOW does. | Below280 convention |
+| FA-01 | checks a result | A new elementary flow that the method has no factor for is not calculated silently: it is named, and accepted with WITHOUT FACTORS. | Below280 convention |
+| AL-01 | checks a result | Allocation is not calculated when the processes have no factors for it. | Below280 convention |
+| UN-01 | checks a result | Monte Carlo is refused when nothing in the system's own processes is uncertain. | Below280 convention |
+| DF-01 | refuses before writing | SENSITIVITY says how far to vary (BY): no silent percentage. | Below280 convention |
+| DF-02 | refuses before writing | MAKE FLOW needs the database family (ecoinvent or FLCAC) to be known, for the names of its flow properties. | openLCA requirement |
+| PS-01 | refuses before writing | A parameter calculated from a formula is not set in a scenario. | openLCA requirement |
+| QR-01 | refuses before writing | A process's reference amount is above zero. | openLCA requirement |
+| SY-01 | refuses before writing | A product system's target amount is above zero. | openLCA requirement |
+| PJ-01 | refuses before writing | A project variant's amount is above zero. | openLCA requirement |
+| FM-01 | refuses before writing | A comparison goes only in the condition of IF(...): anywhere else openLCA would work it out differently. | openLCA requirement |
+| FM-02 | refuses before writing | The condition of IF( is a comparison, not a number. | openLCA requirement |
+| FM-03 | refuses before writing | Text, RESULT(...) and functions that are not openLCA's do not go into a formula. | openLCA requirement |
+| DB-01 | protects the database | Nothing is built in a background folder. | Below280 convention |
+| DB-02 | protects the database | Background data is not edited, renamed, moved or deleted, and a background folder is not deleted. | Below280 convention |
+| DB-03 | protects the database | Nothing still in use is deleted: a process in a product system, a flow in a process or an impact category, anything used from outside a folder being cleared. | Below280 convention |
+| DB-04 | protects the database | If the check of where something is used cannot finish, nothing is deleted. | Below280 convention |
+| PE-01 | refuses before writing | PARAMETERISE (amounts of a process rewritten as parameters) needs CONFIRM, and with ALL a person's yes at the terminal. | Below280 convention |
+| PE-02 | refuses before writing | Changing an impact method olcaBASIC did not make needs a person's yes. | Below280 convention |
+| PE-03 | refuses before writing | SHUTDOWN SERVER needs a person's yes. | Below280 convention |
+| EPD-01 | refuses before writing | An EPD declares A1, A2 and A3. | standard |
+| EPD-02 | refuses before writing | C1 to C4 and D are declared together, or not at all. | standard |
+| EPD-03 | refuses before writing | C1 to C4 and D are declared unless the product meets the exemption, which needs all three of its statements and no C or D module. | standard |
+| EPD-04 | refuses before writing | A product containing biogenic carbon does not take the C and D exemption. | standard |
+| EPD-05 | refuses before writing | An exempt EPD declares A1 to A3, with A4 and A5 as options, and a declared unit; the EPD type decides between declared and functional unit. | standard |
+| EPD-06 | refuses before writing | BIOGENIC CARBON YES gives the biogenic carbon content, above zero; carbon carried out by co-products leaves from A1 to A3. | standard |
+| EPD-07 | refuses before writing | The impact method has the EPD's indicator set. | standard |
+| EPD-08 | refuses before writing | A module does not use another module's process (its impacts would be counted twice). | Below280 convention |
+| EPD-09 | refuses before writing | NET FLOW goes in module D only; under a programme, module D states its net flow. | standard |
+| EPD-10 | checks a result | EPD CALCULATE needs EPD CHECK to have passed for the model as it is. | Below280 convention |
+| EPD-11 | refuses before writing | Under a programme, the cut-offs declared for a module stay within the programme's limit. | standard |
+| EPD-12 | refuses before writing | Under a programme, every process and bridge has a DATA line (where its data comes from). | standard |
+| EPD-13 | refuses before writing | Under a programme, an electricity bridge says how the electricity is modelled, and the country it is used in. | standard |
+| EPD-14 | refuses before writing | Under a programme, consumption-mix electricity is not used in the manufacturing module A3. | standard |
+| EPD-15 | refuses before writing | Under a programme, EPD CHECK is not skipped. | standard |
+| EPD-16 | checks a result | Under a programme, proxy data stays within the programme's share of any impact indicator, and the data quality checks pass. | standard |
+
 <!-- END COMMAND REFERENCE -->
 
 ## From Python: Session

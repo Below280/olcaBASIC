@@ -495,7 +495,7 @@ class CalculateMixin:
 
                 if trial and i == 1 and all(
                         v[0] == v[1] for v in distributions.values()):
-                    return {"error": "Two trial runs gave the same result "
+                    return {"rule": "UN-01", "error": "Two trial runs gave the same result "
                                      "for every category: nothing in this "
                                      "system is uncertain.",
                             "no_uncertainty": True}

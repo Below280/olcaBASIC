@@ -577,7 +577,7 @@ class EpdToolkitMixin:
         raise BasicError(
             f"EPD DATA QUALITY found {count} problem"
             f"{'s' if count != 1 else ''} (listed above). Programme rules "
-            f"have no override.", line, hint=hint)
+            f"have no override.", line, hint=hint, rule="EPD-16")
 
     # ── per scenario ─────────────────────────────────────────
 
@@ -617,7 +617,7 @@ class EpdToolkitMixin:
                     f"{', '.join(calculated)} "
                     f"{'is' if len(calculated) == 1 else 'are'} calculated "
                     f"from a formula and cannot be set.", line,
-                    hint="Vary the parameters the formula uses.")
+                    hint="Vary the parameters the formula uses.", rule="PS-01")
             raise BasicError(
                 f"No module of the EPD holds the parameter"
                 f"{'s' if len(lost) != 1 else ''} {', '.join(lost)}.", line,
@@ -1100,7 +1100,7 @@ class EpdToolkitMixin:
             self._system_of(c) for c in self.d["modules"]) if s]
         data = self.bridge.export_model(self.folder, systems, self.name)
         if "error" in data:
-            raise BasicError(data["error"], line)
+            raise BasicError(data["error"], line, rule=data.get("rule", ""))
         d = self.d
         data["metadata"]["epd"] = {
             "name": d["name"], "type": d["type"],

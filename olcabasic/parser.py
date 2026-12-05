@@ -32,11 +32,15 @@ class ParseError(Exception):
     """A program that does not parse. Carries the line and, where the
     message does not already say it, a hint on what to type instead."""
 
-    def __init__(self, message: str, line: int = 0, hint: str = ""):
+    def __init__(self, message: str, line: int = 0, hint: str = "",
+                 rule: str = ""):
         self.line = line
         self.message = message
         self.hint = hint
+        self.rule = rule
         full = f"{message} {hint}".strip() if hint else message
+        if rule:
+            full = f"{full} (rule {rule})"
         super().__init__(f"Line {line}: {full}" if line else full)
 
 
@@ -1645,7 +1649,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
             raise ParseError(
                 "SENSITIVITY needs BY: how far to vary each parameter.",
                 line, hint='For example: SENSITIVITY ON "system" USING '
-                           '"method" BY 10%')
+                           '"method" BY 10%', rule="DF-01")
         variation = self.parse_number("BY")
         self.match_keyword("PERCENT")  # optional
         if self.peek().type == TokenType.PERCENT:

@@ -45,7 +45,7 @@ class EnforcementMixin:
                 f"the right flow property for a unit.", line,
                 hint='Say which it is first: DATABASE FAMILY "ecoinvent" '
                      '(ecoinvent, EN15804GD, HiQLCD, BAFU) or DATABASE '
-                     'FAMILY "flcac" (US LCA Commons, US LCI, USEEIO).')
+                     'FAMILY "flcac" (US LCA Commons, US LCI, USEEIO).', rule="DF-02")
 
     # ── impact methods ───────────────────────────────────────
 
@@ -63,7 +63,8 @@ class EnforcementMixin:
         else:
             hint = ('FIND METHOD "" lists every impact method in the '
                     'database.')
-        raise BasicError(found["error"], line, hint=hint)
+        raise BasicError(found["error"], line, hint=hint,
+                         rule="NM-03" if candidates else "")
 
     # ── ambiguous process names ──────────────────────────────
 
@@ -85,7 +86,7 @@ class EnforcementMixin:
                    "if two share a location).")
         raise BasicError(
             f"'{name}' matches {len(candidates)} processes{where}:\n"
-            f"{listing}", line, hint=fix)
+            f"{listing}", line, hint=fix, rule="NM-01")
 
     def _ambiguous_flow(self, name: str, folder: str, line: int,
                         candidates: List[Dict]):
@@ -104,7 +105,7 @@ class EnforcementMixin:
             line,
             hint=("Add FOLDER \"path\" to the line to say which folder the "
                   "flow is in, or give the flow's UUID in place of its "
-                  "name."))
+                  "name."), rule="NM-02")
 
     # ── validation before calculation ────────────────────────
 
@@ -151,7 +152,7 @@ class EnforcementMixin:
                     f"{command} refused: '{desc.name}' could not be "
                     f"checked with VALIDATE ({result['error']}).", line,
                     hint=f"VALIDATE \"{desc.name}\" and fix what it "
-                         f"reports.")
+                         f"reports.", rule="VA-02")
             self._record_validation(result)
             last = self.runtime.validation.get(desc.id) or result
             self.out.write(
@@ -168,7 +169,7 @@ class EnforcementMixin:
             f"({problems}).", line,
             hint=f"Fix the links, or DELETE SYSTEM \"{desc.name}\" and "
                  f"MAKE SYSTEM \"{desc.name}\" again. Then VALIDATE "
-                 f"\"{desc.name}\" before calculating.")
+                 f"\"{desc.name}\" before calculating.", rule="VA-01")
 
     # ── defaults are stated, once ────────────────────────────
 

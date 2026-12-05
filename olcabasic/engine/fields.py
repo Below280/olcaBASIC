@@ -177,8 +177,10 @@ class _Refused(Exception):
     """A field that cannot be written: message and the key of the line
     that asked for it."""
 
-    def __init__(self, message: str, where: Any = None, hint: str = ""):
+    def __init__(self, message: str, where: Any = None, hint: str = "",
+                 rule: str = ""):
         self.message, self.where, self.hint = message, where, hint
+        self.rule = rule
         super().__init__(message)
 
 
@@ -325,7 +327,7 @@ class FieldsMixin:
             self._resolve_process_fields(fields, views)
             return {"ok": True}
         except _Refused as e:
-            return {"error": e.message, "where": e.where, "hint": e.hint}
+            return {"rule": e.rule, "error": e.message, "where": e.where, "hint": e.hint}
 
     def set_process_fields(self, process_id: str, fields: Dict) -> Dict:
         """
@@ -364,7 +366,7 @@ class FieldsMixin:
             return {"process_id": process.id, "process_name": process.name,
                     "changes": changes}
         except _Refused as e:
-            return {"error": e.message, "where": e.where, "hint": e.hint}
+            return {"rule": e.rule, "error": e.message, "where": e.where, "hint": e.hint}
         except Exception as ex:
             return {"error": str(ex)}
 
@@ -441,7 +443,7 @@ class FieldsMixin:
                     try:
                         cur = self._currency(str(c["currency"]))
                     except _Refused as e:
-                        raise _Refused(e.message, where, e.hint)
+                        raise _Refused(e.message, where, e.hint, e.rule)
                     p["cost"] = {"value": float(c.get("value") or 0.0),
                                  "formula": c.get("formula") or None,
                                  "currency": cur}
@@ -452,7 +454,7 @@ class FieldsMixin:
                     try:
                         p["site"] = self._location(str(spec["site"]))
                     except _Refused as e:
-                        raise _Refused(e.message, where, e.hint)
+                        raise _Refused(e.message, where, e.hint, e.rule)
             if "property" in spec and process is not None:
                 p["property"] = str(spec["property"])
             elif "property" in spec:
@@ -607,7 +609,7 @@ class FieldsMixin:
             try:
                 doc[field_name] = self._doc_value(kind, value)
             except _Refused as e:
-                raise _Refused(e.message, where, e.hint)
+                raise _Refused(e.message, where, e.hint, e.rule)
         if doc:
             plan["document"] = doc
 
@@ -620,7 +622,7 @@ class FieldsMixin:
                     o.SocialIndicator, str(entry["indicator"]),
                     "social indicator", "Make one with MAKE SOCIAL INDICATOR.")
             except _Refused as e:
-                raise _Refused(e.message, where, e.hint)
+                raise _Refused(e.message, where, e.hint, e.rule)
             risk = str(entry.get("risk") or "").upper().replace(" ", "_")
             if risk not in RISK_LEVELS:
                 raise _Refused(
@@ -643,7 +645,7 @@ class FieldsMixin:
                 try:
                     aspect.source = self._source(str(entry["source"]))
                 except _Refused as e:
-                    raise _Refused(e.message, where, e.hint)
+                    raise _Refused(e.message, where, e.hint, e.rule)
             social.append(aspect)
         if social:
             plan["social"] = social
@@ -1085,7 +1087,7 @@ class FieldsMixin:
             return {"flow_id": flow.id, "flow_name": flow.name,
                     "changes": changes}
         except _Refused as e:
-            return {"error": e.message, "hint": e.hint}
+            return {"rule": e.rule, "error": e.message, "hint": e.hint}
         except Exception as ex:
             return {"error": str(ex)}
 
@@ -1271,7 +1273,7 @@ class FieldsMixin:
             return {"system": system.name, "system_id": system.id,
                     "changes": changes}
         except _Refused as e:
-            return {"error": e.message, "where": e.where, "hint": e.hint}
+            return {"rule": e.rule, "error": e.message, "where": e.where, "hint": e.hint}
         except Exception as ex:
             return {"error": str(ex)}
 

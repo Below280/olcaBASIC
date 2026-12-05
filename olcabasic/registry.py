@@ -2554,6 +2554,8 @@ def render_help() -> str:
     out.append("  HELP <topic> shows syntax and examples: "
                + ", ".join(TOPICS))
     out.append("  HELP <command> shows one command, for example HELP MAKE PROCESS")
+    out.append("  HELP RULES lists the rules olcaBASIC enforces; a refusal "
+               "names its rule.")
     out.append("  Navigation works in two dialects: Acorn (CAT, DIR, UP) "
                "and Linux (LS, CD, CD ..).")
     out.append("")
@@ -2603,6 +2605,16 @@ def render(query: str = "") -> str:
     query = (query or "").strip().strip('"')
     if not query:
         return render_help()
+    words = _norm(query).split()
+    if words and words[0] in ("RULES", "RULE"):
+        from . import rules
+        if len(words) == 1:
+            return "\n" + rules.help_text() + "\n"
+        try:
+            return "\n" + rules.help_text(words[1].strip('"')) + "\n"
+        except KeyError:
+            return (f"\n  There is no rule {words[1]}. HELP RULES lists "
+                    f"them.\n")
     topic = topic_of(query)
     exact = find(query)
     if exact and not topic:
@@ -2717,6 +2729,8 @@ def render_overview() -> str:
         if commands:
             out.append(f"{topic}: {overview_names(commands)}")
     out.append("")
+    out.append("A refusal names its rule (RULE BR-01): olcabasic_help "
+               "with \"rules\" lists them.")
     out.append("Detail: olcabasic_help with a topic ("
                + ", ".join(t.lower() for t in TOPICS)
                + ") or a command name gives syntax, an example and notes.")
@@ -2754,6 +2768,17 @@ def render_markdown() -> str:
         out.append("\n".join(blocks))
         out.append("```")
         out.append("")
+    from . import rules
+    out.append("### Rules: what olcaBASIC refuses")
+    out.append("")
+    out.append("A program that would build or calculate a wrong model, or "
+               "harm the database, is refused with an error on the line, a "
+               "hint and the rule's ID. `HELP RULES` lists them and "
+               "`HELP RULE \"BR-01\"` shows one. Clause numbers are given "
+               "only once checked against the standard's text.")
+    out.append("")
+    out.append(rules.markdown_table())
+    out.append("")
     return "\n".join(out).rstrip() + "\n"
 
 

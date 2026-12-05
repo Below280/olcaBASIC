@@ -145,7 +145,7 @@ class ResultsInterpMixin:
         if "error" in result:
             self._emit("calculate", result)
             raise BasicError(result["error"], stmt.line,
-                             hint=result.get("hint", ""))
+                             hint=result.get("hint", ""), rule=result.get("rule", ""))
         open_now[name] = {"handle": result.pop("handle"),
                           "system": result["system"],
                           "method": result["method"], "line": stmt.line}
@@ -174,7 +174,7 @@ class ResultsInterpMixin:
         wanted = [self._eval_str(n) for n in names]
         cats = self.bridge.get_method_categories(method)
         if "error" in cats:
-            raise BasicError(cats["error"], line)
+            raise BasicError(cats["error"], line, rule=cats.get("rule", ""))
         have = [c["name"] for c in cats.get("categories", [])]
         by_lower = {h.lower(): h for h in have}
         out = []
@@ -229,7 +229,7 @@ class ResultsInterpMixin:
         result = self.bridge.result_query(info["handle"], stmt.query, **args)
         if "error" in result:
             raise BasicError(result["error"], stmt.line,
-                             hint=result.get("hint", ""))
+                             hint=result.get("hint", ""), rule=result.get("rule", ""))
         result["result"] = stmt.result_name or "(current)"
         self._cut(result, stmt.top)
         self._emit("result_query", result)
@@ -251,7 +251,7 @@ class ResultsInterpMixin:
             extra = result.get("available")
             raise BasicError(result["error"] + (
                 f". Available: {', '.join(extra)}" if extra else ""),
-                stmt.line)
+                stmt.line, rule=result.get("rule", ""))
         result["result"] = stmt.result_name or "(current)"
         rows = []
 

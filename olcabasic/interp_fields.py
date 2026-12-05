@@ -163,7 +163,7 @@ class FieldsInterpMixin:
     def _fields_error(self, result: Dict, default_line: int):
         where = result.get("where")
         line = where if isinstance(where, int) and where else default_line
-        raise BasicError(result["error"], line, hint=result.get("hint") or "")
+        raise BasicError(result["error"], line, hint=result.get("hint") or "", rule=result.get("rule", ""))
 
     # ── MAKE PROCESS ─────────────────────────────────────────
 
@@ -365,7 +365,7 @@ class FieldsInterpMixin:
             system, method, stmt.allocation or None)
         self._emit("run_parameter_sets", result)
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
         self.runtime.store_results(result, "scenarios")
         self.out.write(format_scenarios(result, shown))
 
@@ -375,12 +375,12 @@ class FieldsInterpMixin:
         result = self.bridge.get_process_fields(process_id)
         self._emit("get_process_fields", result)
         if "error" in result:
-            raise BasicError(result["error"], line)
+            raise BasicError(result["error"], line, rule=result.get("rule", ""))
         self.out.write(format_process_fields(result, part))
 
     def _show_system_fields(self, ref: str, part: str, line: int):
         result = self.bridge.get_system_fields(ref)
         self._emit("get_system_fields", result)
         if "error" in result:
-            raise BasicError(result["error"], line)
+            raise BasicError(result["error"], line, rule=result.get("rule", ""))
         self.out.write(format_system_fields(result, part))

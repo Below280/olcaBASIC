@@ -87,7 +87,7 @@ class AnalysisMixin:
                     "hint": "SHOW SYSTEM \"name\" PARAMS lists the "
                             "parameters it has."}
         if dependent_params:
-            return {"error": f"{', '.join(repr(n) for n in dependent_params[:10])} "
+            return {"rule": "PS-01", "error": f"{', '.join(repr(n) for n in dependent_params[:10])} "
                              f"{'is' if len(dependent_params) == 1 else 'are'} "
                              f"calculated from a formula and cannot be set "
                              f"in a scenario, so the scenarios were not run.",

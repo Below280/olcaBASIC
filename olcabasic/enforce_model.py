@@ -72,7 +72,7 @@ class ModelRulesMixin:
                 hint=f"Build the system again, then check it: CONFIRM "
                      f"DELETE ON, DELETE SYSTEM \"{desc.name}\", MAKE SYSTEM "
                      f"\"{desc.name}\" (or EPD SYSTEMS for an EPD), then "
-                     f"VALIDATE \"{desc.name}\".")
+                     f"VALIDATE \"{desc.name}\".", rule="ST-01")
         # The bridge rule, read from the database: holds for a system
         # made or relinked outside olcaBASIC (the openLCA app, Python).
         loose = self.bridge.system_unbridged(desc.id, self._build_folders())
@@ -89,7 +89,7 @@ class ModelRulesMixin:
                 hint="Every background input goes through a bridge. Make "
                      "the bridges (MAKE BRIDGE \"name\" ... END BRIDGE), point "
                      "the inputs at them, then build the system again "
-                     "and VALIDATE it.")
+                     "and VALIDATE it.", rule="BR-03")
         # The structure check: does the system still link what its
         # foreground processes ask for? It reads the database, so it
         # holds after RESET, in a new session, and after edits made in
@@ -108,7 +108,7 @@ class ModelRulesMixin:
                 hint=f"Build the system again, then check it: CONFIRM "
                      f"DELETE ON, DELETE SYSTEM \"{desc.name}\", MAKE SYSTEM "
                      f"\"{desc.name}\" (or EPD SYSTEMS for an EPD), then "
-                     f"VALIDATE \"{desc.name}\".")
+                     f"VALIDATE \"{desc.name}\".", rule="ST-01")
         if desc.name in self.runtime.revalidate:
             last = self.runtime.validation.get(desc.id)
             if not last or not last.get("valid", False):
@@ -117,7 +117,7 @@ class ModelRulesMixin:
                     f"after one of its processes changed, and has not "
                     f"passed VALIDATE since.", line,
                     hint=f"VALIDATE \"{desc.name}\" first (EPD CHECK does "
-                         f"it for the systems of an EPD).")
+                         f"it for the systems of an EPD).", rule="VA-02")
             self.runtime.revalidate.discard(desc.name)
 
     # ── elementary flows without characterisation factors ────
@@ -200,7 +200,7 @@ class ModelRulesMixin:
                      f"names in the database), or give the flow a factor "
                      f"in a method of your own (EDIT METHOD). To accept it "
                      f"knowingly: CALCULATE \"system\" USING \"{method}\" "
-                     f"IGNORE FACTORS \"{first}\".")
+                     f"IGNORE FACTORS \"{first}\".", rule="FA-01")
         ignored = [self.runtime.own_elementary.get(flow_id, flow_id)
                    for accepted_for, flow_id
                    in sorted(self.runtime.accepted_no_factors)
@@ -240,7 +240,7 @@ class ModelRulesMixin:
                  f"\"{g['process']}\" / ALLOCATION {g['method']} / "
                  f"\"product\", share (one line per product, adding up to "
                  f"1) / END ALLOCATION / END EDIT. (Each / is a new line.) "
-                 f"Or calculate with ALLOCATE NONE.")
+                 f"Or calculate with ALLOCATE NONE.", rule="AL-01")
 
     # ── Monte Carlo ──────────────────────────────────────────
 

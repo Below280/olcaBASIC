@@ -55,11 +55,13 @@ class BasicError(Exception):
     do about it."
     """
 
-    def __init__(self, message: str, line: int = 0, hint: str = ""):
+    def __init__(self, message: str, line: int = 0, hint: str = "",
+                 rule: str = ""):
         message, hint = explain_connection(message, hint)
         self.line = line
         self.message = message
         self.hint = hint
+        self.rule = rule or ""      # the rule that refused, or "" (0.6)
         prefix = f"Line {line}: " if line else ""
         if hint and "\n" in message:
             full = f"{message}\n  {hint}"      # a listing: hint on its own line
@@ -67,14 +69,16 @@ class BasicError(Exception):
             full = f"{message} {hint}".strip()
         else:
             full = message
+        if self.rule:
+            full = f"{full} (rule {self.rule})"
         super().__init__(f"{prefix}{full}")
 
     def at(self, line: int) -> "BasicError":
         """The same error, reported at a line."""
-        return BasicError(self.message, line, self.hint)
+        return BasicError(self.message, line, self.hint, self.rule)
 
     def as_dict(self) -> Dict:
-        return error_dict(self.message, self.line, self.hint)
+        return error_dict(self.message, self.line, self.hint, self.rule)
 
 
 def split_hint(message: str) -> Tuple[str, str]:
@@ -106,8 +110,10 @@ def split_hint(message: str) -> Tuple[str, str]:
 _LINE_PREFIX = re.compile(r"^Line (\d+): ")
 
 
-def error_dict(message: str, line: int = 0, hint: str = "") -> Dict:
-    """{line, message, hint} for structured output."""
+def error_dict(message: str, line: int = 0, hint: str = "",
+               rule: str = "") -> Dict:
+    """{line, message, hint} for structured output, and rule when a
+    rule refused (its ID in olcabasic.rules)."""
     message = str(message)
     m = _LINE_PREFIX.match(message)
     if m:
@@ -116,4 +122,7 @@ def error_dict(message: str, line: int = 0, hint: str = "") -> Dict:
     message, hint = explain_connection(message, hint)
     if not hint:
         message, hint = split_hint(message)
-    return {"line": int(line or 0), "message": message, "hint": hint}
+    out = {"line": int(line or 0), "message": message, "hint": hint}
+    if rule:
+        out["rule"] = rule
+    return out

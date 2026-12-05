@@ -272,7 +272,7 @@ class ResolveMixin:
             return {"process_id": exact[0].id}
         if len(exact) > 1:
             locs = sorted({getattr(p, "location", "") or "?" for p in exact})
-            return {"error": (
+            return {"rule": "NM-01", "error": (
                 f"'{ref}' matches {len(exact)} processes "
                 f"(locations: {', '.join(locs)}). Give the UUID of the "
                 f"one you mean (FIND PROCESS shows them)."),

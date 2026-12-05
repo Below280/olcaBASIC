@@ -140,7 +140,8 @@ class Session:
                 source = interp._process_includes(code, filename)
                 statements = parse(source)
             except ParseError as e:
-                errors.append(error_dict(e.message, e.line, e.hint))
+                errors.append(error_dict(e.message, e.line, e.hint,
+                                         getattr(e, "rule", "")))
                 sink.write(f"Parse error: {e}")
                 return self._result(sink, errors)
             except BasicError as e:

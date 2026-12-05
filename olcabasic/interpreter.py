@@ -335,7 +335,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             return
         self.out.data(self._command, call, result)
 
-    def _ask(self, prompt: str, line: int = 0, hint: str = "") -> str:
+    def _ask(self, prompt: str, line: int = 0, hint: str = "",
+             rule: str = "") -> str:
         """Ask the person at the terminal. In a Session nobody is
         there, so the program has to say what it wants instead."""
         try:
@@ -346,7 +347,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 f"({prompt.strip()}), and nobody is there to give one "
                 "when a program runs through a Session.",
                 line, hint=hint or "Run it in the olcaBASIC terminal, or "
-                                   "give the value in the program.")
+                                   "give the value in the program.",
+                rule=rule)
 
     def run_line(self, text: str) -> bool:
         """Execute a single line (REPL mode). Returns False to quit."""
@@ -983,7 +985,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if isinstance(expr, (StringLiteral, StringConcat)):
             raise BasicError(
                 "Text cannot go into an openLCA formula: an amount or a "
-                "parameter is a number.", self._line)
+                "parameter is a number.", self._line, rule="FM-03")
         if condition:
             if isinstance(expr, Comparison):
                 return (f"{self._expr_to_formula(expr.left)} {expr.op} "
@@ -1005,7 +1007,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 "The condition of IF( must be a comparison (=, <>, <, >, "
                 "<=, >=), joined with AND, OR or NOT if needed: openLCA's "
                 "if() does not take a number as true or false.", self._line,
-                hint="For example: IF(switch = 0; 1; 0)")
+                hint="For example: IF(switch = 0; 1; 0)", rule="FM-02")
         if isinstance(expr, FuncCall) and expr.name.upper() in maths.IF_NAMES:
             cond, then, other = expr.args
             return (f"if({self._expr_to_formula(cond, True)}; "
@@ -1040,7 +1042,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             if expr.op not in ("+", "-", "*", "/", "^", "DIV", "MOD"):
                 raise BasicError(
                     f"'{expr.op}' cannot go into an openLCA formula.",
-                    self._line)
+                    self._line, rule="FM-01")
             left = self._expr_to_formula(expr.left)
             right = self._expr_to_formula(expr.right)
             return f"({left} {expr.op.lower()} {right})"
@@ -1049,28 +1051,28 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 raise BasicError(
                     f"{expr.op} gives true or false, which an openLCA "
                     f"formula cannot use as a number.", self._line,
-                    hint=self._NOT_A_NUMBER_HINT)
+                    hint=self._NOT_A_NUMBER_HINT, rule="FM-01")
             operand = self._expr_to_formula(expr.operand)
             return f"(-{operand})"
         if isinstance(expr, (Comparison, LogicalOp)):
             raise BasicError(
                 f"'{expr.op}' gives true or false, which an openLCA formula "
                 f"cannot use as a number.", self._line,
-                hint=self._NOT_A_NUMBER_HINT)
+                hint=self._NOT_A_NUMBER_HINT, rule="FM-01")
         if isinstance(expr, FuncCall):
             name = expr.name.upper()
             if name in ("TRUE", "FALSE"):
                 raise BasicError(
                     f"{name}() is true or false, which an openLCA formula "
                     f"cannot use as a number.", self._line,
-                    hint=self._NOT_A_NUMBER_HINT)
+                    hint=self._NOT_A_NUMBER_HINT, rule="FM-01")
             spec = maths.FUNCTIONS.get(name)
             if spec is None:
                 raise BasicError(
                     f"{expr.name}() cannot go into an openLCA formula: it "
                     f"is not one of openLCA's functions.", self._line,
                     hint="Work the value out with LET first, or use one of "
-                         "openLCA's functions (HELP FUNCTION lists them).")
+                         "openLCA's functions (HELP FUNCTION lists them).", rule="FM-03")
             if name in ("RANDOM", "RAND"):
                 self.out.write(
                     f"  NOTE: {name}() is a new random number in openLCA "
@@ -1156,7 +1158,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 "RESULT( is the program's own: a parameter is openLCA's, "
                 "and its value cannot come from a result.", stmt.line,
                 hint=f"LET value = RESULT(...), then PARAMETER {stmt.name} "
-                     f"= value: the parameter gets the number.")
+                     f"= value: the parameter gets the number.", rule="FM-03")
         if not stmt.parameter and stmt.uncertainty != "unset":
             raise BasicError(
                 "UNCERTAINTY belongs to a parameter, and LET makes a "
@@ -1364,7 +1366,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         result = self.bridge.get_system_parameters(system)
         self._emit("get_system_parameters", result)
         if "error" in result:
-            raise BasicError(result["error"], line)
+            raise BasicError(result["error"], line, rule=result.get("rule", ""))
         glob = self.bridge.get_global_parameters("", 100000)
         formulas = {q["name"].lower(): q for q in glob.get("parameters", [])}
         found = {}
@@ -1523,7 +1525,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self._emit("create_flow", result)
             if "error" in result:
                 raise BasicError(result["error"], stmt.line,
-                                 hint=result.get("hint"))
+                                 hint=result.get("hint"), rule=result.get("rule", ""))
             existed = result.get("already_existed", False)
             if existed:
                 choice = self._on_exists(
@@ -1543,7 +1545,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     self._emit("create_flow", result)
                     if "error" in result:
                         raise BasicError(result["error"], stmt.line,
-                                         hint=result.get("hint"))
+                                         hint=result.get("hint"), rule=result.get("rule", ""))
                     existed = result.get("already_existed", False)
             status = "exists" if existed else "created"
             self.out.write(f"  Flow {status}: {name} ({stmt.unit}, {ft})")
@@ -1567,7 +1569,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 self._emit("create_flow", result)
                 if "error" in result:
                     raise BasicError(result["error"], stmt.line,
-                                     hint=result.get("hint"))
+                                     hint=result.get("hint"), rule=result.get("rule", ""))
                 self.out.write(f"  Flow created: {name} ({stmt.unit}, {ft})")
                 if ft == "elementary":
                     self._own_emission(result.get("flow_id"), name)
@@ -1590,7 +1592,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self._emit("set_flow_fields", done)
         if "error" in done:
             raise BasicError(done["error"], stmt.line,
-                             hint=done.get("hint", ""))
+                             hint=done.get("hint", ""), rule=done.get("rule", ""))
         for c in done.get("changes", []):
             self.out.write(f"    {c}")
 
@@ -1620,7 +1622,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 f"ELECTRICITY {stmt.electricity} needs the country the "
                 f"electricity is used in.", stmt.line,
                 hint='Add COUNTRY "code" inside the block, for example '
-                     'COUNTRY "GB".')
+                     'COUNTRY "GB".', rule="EPD-13")
         if not stmt.electricity and (stmt.country is not None
                                      or stmt.region is not None
                                      or stmt.energy_source is not None
@@ -1689,7 +1691,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             if "error" in prov:
                 hint = (" Or add LOCATION \"code\" after the name."
                         if prov.get("ambiguous") else "")
-                raise BasicError(prov["error"] + hint, stmt.line)
+                raise BasicError(prov["error"] + hint, stmt.line, rule=prov.get("rule", ""))
             provider_id = prov["process_id"]
 
         second_id = None
@@ -1698,7 +1700,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 self._eval_str(stmt.location_based_provider))
             if "error" in prov:
                 raise BasicError(f"LOCATION BASED PROVIDER: {prov['error']}",
-                                 stmt.line)
+                                 stmt.line, rule=prov.get("rule", ""))
             second_id = prov["process_id"]
         if epd is not None:
             info = (self.bridge.describe_process(provider_id)
@@ -1728,7 +1730,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
         if "error" in result:
             raise BasicError(result["error"], stmt.line,
-                             hint=result.get("hint"))
+                             hint=result.get("hint"), rule=result.get("rule", ""))
 
         existed = result.get("already_existed", False)
         if result.get("elsewhere"):
@@ -1768,7 +1770,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 result["process_id"], stmt.unit, **conversion)
             if "error" in done:
                 raise BasicError(done["error"], stmt.line,
-                                 hint=done.get("hint"))
+                                 hint=done.get("hint"), rule=done.get("rule", ""))
             if done.get("changed"):
                 status = "exists, its conversion updated"
         self.out.write(f"  Bridge {status}: {name} ({stmt.unit})")
@@ -1807,7 +1809,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 result["process_id"], second_id, LOCATION_SWITCH)
             if "error" in done:
                 raise BasicError(f"LOCATION BASED PROVIDER: {done['error']}",
-                                 stmt.line)
+                                 stmt.line, rule=done.get("rule", ""))
             tags["switch"] = LOCATION_SWITCH
             if not done.get("already_set"):
                 self.out.write(
@@ -1820,7 +1822,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 result["process_id"], tags, TAG_PREFIX,
                 provenance_documentation(stmt.provenance))
             if "error" in done:
-                raise BasicError(done["error"], stmt.line)
+                raise BasicError(done["error"], stmt.line, rule=done.get("rule", ""))
             if existed and (stmt.provenance or stmt.electricity):
                 self.out.write("  Declarations on the bridge updated.")
         if epd is not None:
@@ -1887,7 +1889,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 if value <= 0:
                     raise BasicError(
                         f"The {what} amount is {value}: a bridge passes on "
-                        f"a positive amount.", stmt.line)
+                        f"a positive amount.", stmt.line, rule="BR-06")
                 formula = (self._expr_to_formula(expr)
                            if self._expr_is_variable(expr) else None)
                 if formula is None:
@@ -1972,7 +1974,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                  f"a new line; SHOW PROCESS \"{name}\" shows the flow "
                  f"name). Or CONFIRM DELETE ON, DELETE PROCESS \"{name}\" "
                  f"and run the block again. Either way, build the product "
-                 f"systems that use the bridge again and VALIDATE them.")
+                 f"systems that use the bridge again and VALIDATE them.", rule="CB-02")
 
     def _exec_process(self, stmt: ProcessStmt):
         self._require_bridge(stmt.line)
@@ -2056,7 +2058,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                         f"had already created stay in the database "
                         f"({made}); running the block again reuses them.")
                 raise BasicError(e.message, e.line or stmt.line,
-                                 hint=f"{e.hint} {note}".strip()) from None
+                                 hint=f"{e.hint} {note}".strip(),
+                                 rule=e.rule) from None
             raise
 
     def _default_build_folder(self, stmt):
@@ -2256,7 +2259,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                  f"\"{name}\" first, then build its product systems again. "
                  f"IF EXISTS USE on the MAKE line uses the one that is "
                  f"there; IF EXISTS RENAME makes this one under a new "
-                 f"name.")
+                 f"name.", rule="CB-01")
 
     def _block_must_match(self, process_id, name, folder, exchanges,
                           parameters, description, location, flow_schema,
@@ -2414,7 +2417,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 raise BasicError(
                     f"'{n}' is calculated from {' and '.join(deps)}, so it "
                     f"can't be set in a {what}. Change "
-                    f"{' or '.join(deps)} instead.", line)
+                    f"{' or '.join(deps)} instead.", line, rule="PS-01")
 
     def _build_exchanges(self, stmt: ProcessStmt, folder: str,
                          ex_list: list, fields_check=None) -> list:
@@ -2547,7 +2550,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     proc_match = self.bridge.find_process_qref_flow(
                         flow_name, location_filter)
                 if proc_match and "error" in proc_match:
-                    raise BasicError(proc_match["error"], line)
+                    raise BasicError(proc_match["error"], line, rule=proc_match.get("rule", ""))
                 if not proc_match and ex.use_type == "PROCESS":
                     raise BasicError(
                         f"No process found matching '{flow_name}'. "
@@ -2629,7 +2632,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                                      f"{unit or 'unit'}{kind}. If the flow "
                                      f"should exist already, FIND FLOW "
                                      f"\"{flow_name}\" shows the names in "
-                                     f"the database.")
+                                     f"the database.", rule="FL-01")
 
             # Build exchange dict
             ex_dict = {
@@ -2689,7 +2692,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     hint = (" Or use LOCATION \"code\" on this line instead "
                             "of PROVIDER." if prov.get("ambiguous") else "")
                     raise BasicError(f"PROVIDER: {prov['error']}{hint}",
-                                     line)
+                                     line, rule=prov.get("rule", ""))
                 ex_dict["provider_id"] = prov["process_id"]
                 self._note_provider(prov["process_id"], folder, line,
                                     check_only, ex.unit or "")
@@ -2729,7 +2732,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if is_background_folder(folder):
             raise BasicError(
                 f"{command} refused: '{folder}' is a background folder.",
-                line, hint=BACKGROUND_HINT)
+                line, hint=BACKGROUND_HINT, rule="DB-01")
 
     def _refuse_background_entity(self, etype: str, entity_id: str,
                                   name: str, command: str, line: int):
@@ -2751,7 +2754,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if is_background_folder(category or ""):
             raise BasicError(
                 f"{command} refused: '{name}' is background data, in "
-                f"'{category}'.", line, hint=BACKGROUND_HINT)
+                f"'{category}'.", line, hint=BACKGROUND_HINT, rule="DB-02")
 
     def _is_own_process(self, info: dict, folder: str = "") -> bool:
         """True for a bridge, a process this session built, or a
@@ -2797,7 +2800,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                  f"name\", {unit} / PROVIDER \"{info['id']}\" / END BRIDGE, "
                  f"then INPUT USE PROCESS \"BRIDGE | short name | {unit}\", "
                  f"amount, {unit}. (Each / is a new line.) HELP BRIDGE has "
-                 f"the details.")
+                 f"the details.", rule="BR-01")
 
     def _refuse_background_only_flow(self, flow_id: str, flow_name: str,
                                      folder: str, line: int, unit: str = ""):
@@ -2833,7 +2836,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                  f"name\", {unit} / PROVIDER \"uuid\" / END BRIDGE, then "
                  f"INPUT USE PROCESS \"BRIDGE | short name | {unit}\", "
                  f"amount, {unit}. FIND PROCESS lists the providers. (Each "
-                 f"/ is a new line.)")
+                 f"/ is a new line.)", rule="BR-02")
 
     def _note_provider(self, provider_id: str, folder: str, line: int,
                        check_only: bool, unit: str = ""):
@@ -2886,7 +2889,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 'Add a FLOW SCHEMA "name" line to the PROCESS block '
                 '(FIND DQ SYSTEM "" lists the names).')
             raise BasicError(msg, self._engine_error_line(
-                result["error"], ex_lines, param_lines, stmt.line))
+                result["error"], ex_lines, param_lines, stmt.line),
+                rule=result.get("rule", ""))
 
         self._last_created = result
         if result.get("process_id"):
@@ -2912,7 +2916,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             process_id, tags, TAG_PREFIX,
             provenance_documentation(stmt.provenance))
         if "error" in done:
-            raise BasicError(done["error"], stmt.line)
+            raise BasicError(done["error"], stmt.line, rule=done.get("rule", ""))
         return True
 
     def _rating_tags(self, ratings) -> dict:
@@ -3059,7 +3063,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             f"flows (emissions and resources).")
         self.out.write(f"  {self.BACKUP_WARNING}")
         first = self._ask("  Are you sure? Type YES to go on: ", line,
-                          self.ALL_NEEDS_A_PERSON)
+                          self.ALL_NEEDS_A_PERSON, rule="PE-01")
         if first.strip().upper() != "YES":
             raise BasicError("PARAMETERISE ... ALL cancelled. Nothing was "
                              "changed.", line)
@@ -3067,7 +3071,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             f"  All {n} amounts will be rewritten in the database, and "
             f"there is no going back without a backup.")
         second = self._ask("  Are you really sure? Type PARAMETERISE to go "
-                           "ahead: ", line, self.ALL_NEEDS_A_PERSON)
+                           "ahead: ", line, self.ALL_NEEDS_A_PERSON,
+                           rule="PE-01")
         if second.strip().upper() not in ("PARAMETERISE", "PARAMETERIZE"):
             raise BasicError("PARAMETERISE ... ALL cancelled. Nothing was "
                              "changed.", line)
@@ -3096,7 +3101,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         plan = self.bridge.parameterise_process(process_id, True,
                                                 stmt.all_flows)
         if "error" in plan:
-            raise BasicError(plan["error"], stmt.line)
+            raise BasicError(plan["error"], stmt.line, rule=plan.get("rule", ""))
         n = plan["parameterised"]
         if n == 0:
             kinds = ("exchange" if stmt.all_flows
@@ -3114,7 +3119,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 f"{self.BACKUP_WARNING}", stmt.line,
                 hint=f"Back up the database in openLCA first. Then: "
                      f"PARAMETERISE PROCESS \"{ref}\"{location_part}"
-                     f"{all_part} CONFIRM")
+                     f"{all_part} CONFIRM", rule="PE-01")
         if stmt.all_flows:
             elementary = sum(1 for p in plan["parameters"]
                              if p.get("elementary"))
@@ -3124,7 +3129,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                                                   stmt.all_flows)
         self._emit("parameterise_process", result)
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
         self.out.write(f"  Parameterised: {name}")
         self._mark_stale(process_id, name, "PARAMETERISE")
         self.out.write(f"  {amounts} replaced with parameters. Each "
@@ -3216,7 +3221,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                          f"it is in. If it is not usable: DELETE SYSTEM "
                          f"\"{proc_ref}\", then MAKE SYSTEM \"{proc_ref}\" "
                          f"again.")
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
 
         sys_name = result.get("system_name", proc_ref)
         renamed = False
@@ -3239,7 +3244,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     cutoff=cutoff, system_name=new)
                 self._emit("create_system", result)
                 if "error" in result:
-                    raise BasicError(result["error"], stmt.line)
+                    raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
                 sys_name = result.get("system_name", new)
                 renamed = True
         if result.get("already_existed", False):
@@ -3280,7 +3285,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                           f"exists; its parameter sets and analysis groups "
                           f"were not written. Correct the block and put "
                           f"them in EDIT SYSTEM \"{sys_name}\" ... END "
-                          f"EDIT.").strip()) from None
+                          f"EDIT.").strip(), rule=e.rule) from None
         if rebuilt and sys_name in self.runtime.revalidate:
             self._validate_rebuilt(rebuilt, sys_name)
 
@@ -3330,9 +3335,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                      "UNCERTAINTY LOGNORMAL gm, gsd (or NORMAL mean, sd; "
                      "TRIANGLE min, mode, max; UNIFORM min, max) to an "
                      "INPUT or OUTPUT line, or to a PARAMETER. HELP MAKE PROCESS "
-                     "has the details.")
+                     "has the details.", rule="UN-01")
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
         self.runtime.store_results(result, "montecarlo")
         self._write_montecarlo(result, has.get("has_uncertainty", False))
 
@@ -3423,7 +3428,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self._emit("run_scenarios", result)
 
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
 
         self.runtime.store_results(result, "scenarios")
         self.out.write(format_scenarios(result, shown))
@@ -3467,7 +3472,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self._emit("run_sensitivity", result)
 
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
 
         self.runtime.store_results(result, "sensitivity")
         self.out.write(format_sensitivity(result, shown))
@@ -3481,7 +3486,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             return []
         result = self.bridge.get_system_parameters(system)
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
         every = [q for q in result.get("parameters", [])
                  if not re.match(r"^p\d{2}_", q["name"])]
         out, zero = [], []
@@ -3530,7 +3535,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         result = self.bridge.validate_system(ref, stmt.with_calc)
         self._emit("validate_system", result)
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
         # the bridge rule, read from the database, as CALCULATE reads it:
         # a system that would be refused there does not pass here
         sid = result.get("system_id")
@@ -3565,7 +3570,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         result = self.bridge.extract_model(folder)
         self._emit("extract_model", result)
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
         self.out.write(format_extract(result))
 
     def _exec_audit(self, stmt: AuditStmt):
@@ -3575,7 +3580,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         result = self.bridge.audit_model(folder)
         self._emit("audit_model", result)
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
         self.out.write(format_audit(result))
 
     def _exec_save_results(self, stmt: SaveResultsStmt):
@@ -3615,7 +3620,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         # (Passing the name always came back 'not found'.)
         target = self.bridge.resolve_entity_strict(etype, ref)
         if "error" in target:
-            raise BasicError(target["error"], stmt.line)
+            raise BasicError(target["error"], stmt.line, rule=target.get("rule", ""))
         if target.get("not_found"):
             self.out.write(f"  Not found: {ref} (nothing to delete)")
             return
@@ -3638,7 +3643,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     stmt.line,
                     hint="Delete the system first (CONFIRM DELETE ON, "
                          f"DELETE SYSTEM \"{names[0]}\"), or build it "
-                         "again without the process.")
+                         "again without the process.", rule="DB-03")
 
         slow_asked = False
         if etype == "flow":
@@ -3669,7 +3674,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             if "error" in usage:
                 raise BasicError(
                     f"Could not check where '{target['name']}' is used "
-                    f"({usage['error']}), so it was not deleted.", stmt.line)
+                    f"({usage['error']}), so it was not deleted.", stmt.line, rule="DB-04")
             if usage["in_use"]:
                 users = usage["used_by_processes"] + [
                     f"{c} (impact category)"
@@ -3679,7 +3684,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     f"Flow '{target['name']}' is still used by "
                     f"{', '.join(users)}, so it was not deleted.", stmt.line,
                     hint=f"Remove it from there first. SHOW FLOW "
-                         f"\"{target['name']}\" USAGE lists every use.")
+                         f"\"{target['name']}\" USAGE lists every use.", rule="DB-03")
 
         if slow_asked:
             pass                # asked already, before the long check
@@ -3701,7 +3706,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             result = self.bridge.delete_entity(etype, target["id"])
         self._emit("delete_entity", result)
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
         self.out.write(f"  Deleted: {result.get('name', ref)}")
         if etype == "flow":
             self.runtime.own_elementary.pop(target["id"], None)
@@ -3718,13 +3723,13 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             raise BasicError(
                 f"'{path}' is a folder of background data, and olcaBASIC "
                 f"does not change background data.", line,
-                hint=BACKGROUND_HINT)
+                hint=BACKGROUND_HINT, rule="DB-02")
         self.out.write(f"  Reading what is in '{path}' and what uses it "
                        f"(each process outside it once)...")
         start = _time.time()
         plan = self.bridge.clear_folder_plan(path)
         if "error" in plan:
-            raise BasicError(plan["error"], line)
+            raise BasicError(plan["error"], line, rule=plan.get("rule", ""))
         if plan["others"]:
             shown = plan["others"][:8]
             raise BasicError(
@@ -3743,7 +3748,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 f"was deleted: " + "; ".join(shown)
                 + (f"; and {len(plan['blockers']) - 8} more"
                    if len(plan["blockers"]) > 8 else "") + ".", line,
-                hint="Take it out of there first, or delete it too.")
+                hint="Take it out of there first, or delete it too.", rule="DB-03")
         counts = [(len(plan["systems"]), "product system"),
                   (len(plan["processes"]), "process"),
                   (len(plan["flows"]), "flow")]
@@ -3764,7 +3769,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         result = self.bridge.clear_folder(plan)
         self._emit("clear_folder", result)
         if "error" in result:
-            raise BasicError(result["error"], line)
+            raise BasicError(result["error"], line, rule=result.get("rule", ""))
         self.out.write(f"  Deleted {listed} "
                        f"({_time.time() - start:.0f} s; read "
                        f"{plan['read']} processes outside the folder).")
@@ -3787,10 +3792,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             raise BasicError(
                 f"'{path}' is a folder of background data, and olcaBASIC "
                 f"does not change background data.", line,
-                hint=BACKGROUND_HINT)
+                hint=BACKGROUND_HINT, rule="DB-02")
         found = self.bridge.folder_contents(path)
         if "error" in found:
-            raise BasicError(found["error"], line)
+            raise BasicError(found["error"], line, rule=found.get("rule", ""))
         if not found["folders"]:
             self.out.write(f"  Not found: folder {path} (nothing to delete)")
             return
@@ -3818,7 +3823,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         result = self.bridge.delete_folders(found["folders"])
         self._emit("delete_folders", result)
         if "error" in result:
-            raise BasicError(result["error"], line)
+            raise BasicError(result["error"], line, rule=result.get("rule", ""))
         for f in result["deleted"]:
             self.out.write(f"  Deleted {f['type']} folder: {f['path']}")
         self.bridge.refresh_caches()
@@ -3836,7 +3841,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                                                   top or 20, True)
             self._emit("search_processes", result)
             if "error" in result:
-                raise BasicError(result["error"], stmt.line)
+                raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
             self._keep_list("PROCESS", result.get("processes", []),
                             stmt.line)
             self.out.write(format_processes(result, True, top))
@@ -3855,7 +3860,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             result = self.bridge.search_flows(term, cat, top or 20)
             self._emit("search_flows", result)
             if "error" in result:
-                raise BasicError(result["error"], stmt.line)
+                raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
             self._keep_list("FLOW", result.get("flows", []), stmt.line)
             self.out.write(format_flows(result, True, top))
             self._save_list(stmt.save_to, "FLOW",
@@ -4068,7 +4073,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         found = self.bridge.find_flow(target, "", "")
         if not found:
             raise BasicError(self.bridge.not_found("Flow", target, o.Flow),
-                             stmt.line)
+                             stmt.line, rule="NM-02")
         if found.get("ambiguous"):
             raise BasicError(f"'{target}' matches {found['ambiguous']} flows. "
                              f"Give the exact name of the one you mean.",
@@ -4102,7 +4107,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             result = self.bridge.edit_flow(found["flow_id"], ops)
             self._emit("edit_flow", result)
             if "error" in result:
-                raise BasicError(result["error"], stmt.line)
+                raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
         else:
             result = {"flow_name": found.get("flow_name", target),
                       "changes": []}
@@ -4114,7 +4119,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self._emit("set_flow_fields", done)
             if "error" in done:
                 raise BasicError(done["error"], stmt.line,
-                                 hint=done.get("hint", ""))
+                                 hint=done.get("hint", ""), rule=done.get("rule", ""))
             for c in done.get("changes", []):
                 self.out.write(f"    {c}")
         # A flow outside your own folders is shared with other models
@@ -4132,7 +4137,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         target = self._eval_str(stmt.target)
         found = self.bridge.resolve_process_strict(target)
         if "error" in found:
-            raise BasicError(found["error"], stmt.line)
+            raise BasicError(found["error"], stmt.line, rule=found.get("rule", ""))
         proc_id = found["process_id"]
         self._refuse_background_entity("process", proc_id, target,
                                        "EDIT PROCESS", stmt.line)
@@ -4314,7 +4319,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 prov = self.bridge.resolve_process_strict(
                     self._eval_str(spec["provider"]))
                 if "error" in prov:
-                    raise BasicError(f"PROVIDER: {prov['error']}", line)
+                    raise BasicError(f"PROVIDER: {prov['error']}", line, rule=prov.get("rule", ""))
                 self._require_bridged(prov["process_id"],
                                       self.runtime.process_folder, line)
                 upd["provider_id"] = prov["process_id"]
@@ -4328,7 +4333,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     raise BasicError(f"No process '{prov_name}' to relink",
                                      line)
                 if "error" in match:
-                    raise BasicError(match["error"], line)
+                    raise BasicError(match["error"], line, rule=match.get("rule", ""))
                 if match["flow_id"] != ex.flow.id:
                     raise BasicError(
                         f"The '{prov_name}' at that location makes a "
@@ -4444,7 +4449,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             result = self.bridge.edit_process(proc_id, **kwargs)
             self._emit("edit_process", result)
             if "error" in result:
-                raise BasicError(result["error"], stmt.line)
+                raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
         else:
             result = {"changes": []}
         changes = result.get("changes", [])
@@ -4496,7 +4501,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 result = self.bridge.get_system_links(ref, flt)
                 self._emit("get_system_links", result)
                 if "error" in result:
-                    raise BasicError(result["error"], stmt.line)
+                    raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
                 self.out.write(format_system_links(result))
             elif sub == "PARAMS" and (stmt.from_csv is not None
                                       or stmt.save_to is not None):
@@ -4518,7 +4523,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 result = self.bridge.get_system_parameters(ref, flt)
                 self._emit("get_system_parameters", result)
                 if "error" in result:
-                    raise BasicError(result["error"], stmt.line)
+                    raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
                 self.out.write(format_params(result))
             elif sub in ("SETS", "GROUPS"):
                 self._show_system_fields(ref, sub, stmt.line)
@@ -4547,18 +4552,18 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             result = self.bridge.get_data_quality(ref)
             self._emit("get_data_quality", result)
             if "error" in result:
-                raise BasicError(result["error"], stmt.line)
+                raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
             self.out.write(format_process_quality(result))
             return
 
         if etype == "PROCESS":
             proc = self.bridge.resolve_process_strict(ref)
             if "error" in proc:
-                raise BasicError(proc["error"], stmt.line)
+                raise BasicError(proc["error"], stmt.line, rule=proc.get("rule", ""))
             result = self.bridge.get_process_details(proc["process_id"])
             self._emit("get_process_details", result)
             if "error" in result:
-                raise BasicError(result["error"], stmt.line)
+                raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
 
             if sub in ("DOCUMENT", "ALLOCATION", "SOCIAL", "FIELDS"):
                 self._show_process_fields(proc["process_id"], sub, stmt.line)
@@ -4635,7 +4640,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             found = self.bridge.find_flow(ref, "", "")
             if not found:
                 raise BasicError(self.bridge.not_found("Flow", ref, o.Flow),
-                                 stmt.line)
+                                 stmt.line, rule="NM-02")
             if found.get("ambiguous"):
                 raise BasicError(f"'{ref}' matches {found['ambiguous']} flows. "
                                  f"Give the exact name of the one you mean.",
@@ -4653,7 +4658,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                                     self.runtime.flow_folder) if f])
                 self._emit("find_flow_usage", usage)
                 if "error" in usage:
-                    raise BasicError(usage["error"], stmt.line)
+                    raise BasicError(usage["error"], stmt.line, rule=usage.get("rule", ""))
                 users = usage["used_by_processes"]
                 cats = usage["used_in_impact_categories"]
                 other = usage.get("used_elsewhere", [])
@@ -4676,14 +4681,14 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 return
             flow = self.bridge.get_flow_details(found["flow_id"])
             if "error" in flow:
-                raise BasicError(flow["error"], stmt.line)
+                raise BasicError(flow["error"], stmt.line, rule=flow.get("rule", ""))
             if sub == "DESCRIPTION":
                 self.out.write(f"  {flow['description'] or '(none)'}")
             elif sub == "FIELDS":
                 extra = self.bridge.get_flow_fields(found["flow_id"])
                 self._emit("get_flow_fields", extra)
                 if "error" in extra:
-                    raise BasicError(extra["error"], stmt.line)
+                    raise BasicError(extra["error"], stmt.line, rule=extra.get("rule", ""))
                 self.out.write(f"  {extra['flow_name']}")
                 for label, key in (("CAS", "cas"), ("FORMULA", "formula"),
                                    ("SYNONYMS", "synonyms"),
@@ -4777,7 +4782,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self._emit("edit_process", result)
 
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
 
         self.out.write(f"  Linked: {source_name} -> {target_name} "
               f"({amount} {unit})")
@@ -5084,7 +5089,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if etype == "PROCESS":
             proc = self.bridge.resolve_process_strict(ref)
             if "error" in proc:
-                raise BasicError(proc["error"], stmt.line)
+                raise BasicError(proc["error"], stmt.line, rule=proc.get("rule", ""))
             found = {"id": proc["process_id"]}
         else:
             found = self.bridge.resolve_entity_strict(kind, ref)
@@ -5105,7 +5110,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         result = self.bridge.move_entity(kind, found["id"], dest)
         self._emit("move_entity", result)
         if "error" in result:
-            raise BasicError(result["error"], stmt.line)
+            raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
 
         self.out.write(f"  Moved {etype.lower()} '{ref}' to '{dest}'")
         self.bridge.refresh_caches()

@@ -184,7 +184,7 @@ def check_definition(name: str, f: Dict, lines: Dict, line: int) -> Dict:
         raise BasicError(
             f"MODULES leaves out {', '.join(missing_a)}. Every EPD declares "
             f"A1, A2 and A3 ({CLAUSE_MODULES}).", at("modules"),
-            hint="Add them to the MODULES line.")
+            hint="Add them to the MODULES line.", rule="EPD-01")
 
     exempt = f.get("exempt")
     declared_cd = [m for m in C_AND_D if m in modules]
@@ -195,7 +195,7 @@ def check_definition(name: str, f: Dict, lines: Dict, line: int) -> Dict:
                 f"{', '.join(declared_cd)}. The exemption covers C1 to C4 "
                 f"and D together ({CLAUSE_MODULES}).", exempt.get("line", line),
                 hint="Either take C1 to C4 and D out of MODULES, or remove "
-                     "the EXEMPT block and declare all five.")
+                     "the EXEMPT block and declare all five.", rule="EPD-03")
         wanted = (("integrated", "INTEGRATED"),
                   ("not_identifiable", "NOT IDENTIFIABLE"),
                   ("eol_scenarios", "END OF LIFE SCENARIOS"))
@@ -208,13 +208,13 @@ def check_definition(name: str, f: Dict, lines: Dict, line: int) -> Dict:
                          "the product cannot be separated at end of life\", "
                          "NOT IDENTIFIABLE \"why it is no longer "
                          "identifiable\" and END OF LIFE SCENARIOS \"where "
-                         "they can be found\".")
+                         "they can be found\".", rule="EPD-03")
         if f["biogenic"]:
             raise BasicError(
                 f"A product that contains biogenic carbon cannot leave out "
                 f"C1 to C4 and D ({CLAUSE_MODULES}).", at("biogenic"),
                 hint="Remove the EXEMPT block and declare C1, C2, C3, C4 "
-                     "and D.")
+                     "and D.", rule="EPD-04")
         used = [m for m in USE_STAGE if m in modules]
         if used:
             raise BasicError(
@@ -222,7 +222,7 @@ def check_definition(name: str, f: Dict, lines: Dict, line: int) -> Dict:
                 f"The exempt EPD types cover A1 to A3, with A4 and A5 as "
                 f"options ({CLAUSE_MODULES}).", at("modules"),
                 hint="Take the B modules out, or remove the EXEMPT block "
-                     "and declare C1 to C4 and D.")
+                     "and declare C1 to C4 and D.", rule="EPD-05")
     elif len(declared_cd) != len(C_AND_D):
         missing = [m for m in C_AND_D if m not in modules]
         if declared_cd:
@@ -230,14 +230,14 @@ def check_definition(name: str, f: Dict, lines: Dict, line: int) -> Dict:
                 f"MODULES declares {', '.join(declared_cd)} but not "
                 f"{', '.join(missing)}. C1 to C4 and D are declared "
                 f"together or not at all ({CLAUSE_MODULES}).", at("modules"),
-                hint="Add the missing modules to the MODULES line.")
+                hint="Add the missing modules to the MODULES line.", rule="EPD-02")
         raise BasicError(
             f"MODULES leaves out C1 to C4 and D. Every EPD declares them "
             f"unless the product meets the exemption ({CLAUSE_MODULES}).",
             at("modules"),
             hint="Add C1, C2, C3, C4, D to the MODULES line. If the "
                  "product meets all the conditions of the exemption, add "
-                 "an EXEMPT C AND D block instead (HELP EPD).")
+                 "an EXEMPT C AND D block instead (HELP EPD).", rule="EPD-03")
 
     kind = epd_type(modules, bool(exempt))
 
@@ -248,7 +248,7 @@ def check_definition(name: str, f: Dict, lines: Dict, line: int) -> Dict:
             f"({kind.lower()}): it takes a declared unit "
             f"({CLAUSE_MODULES}).", at("unit_kind"),
             hint=f"Write DECLARED UNIT {f.get('unit_amount', 1):g}, "
-                 f"{f.get('unit', 'kg')} instead.")
+                 f"{f.get('unit', 'kg')} instead.", rule="EPD-05")
     amount = f.get("unit_amount")
     if not isinstance(amount, (int, float)) or amount <= 0:
         raise BasicError(
@@ -320,14 +320,14 @@ def check_definition(name: str, f: Dict, lines: Dict, line: int) -> Dict:
                     f"{profile.cutoff_limit_pct:g}% per module "
                     f"({profile.clause('cutoff')}).", first["line"],
                     hint="Model more of what was left out until the "
-                         "declared cut-offs are within the limit.")
+                         "declared cut-offs are within the limit.", rule="EPD-11")
 
     biogenic_content, biogenic_exports = _check_biogenic(f, modules, at)
 
     from ..background import REFUSAL_HINT, is_background_folder
     if is_background_folder(str(f["folder"])):
         raise BasicError(f"The EPD's FOLDER '{f['folder']}' is a background "
-                         f"folder.", at("folder"), hint=REFUSAL_HINT)
+                         f"folder.", at("folder"), hint=REFUSAL_HINT, rule="DB-01")
 
     return {
         "biogenic_content": biogenic_content,
@@ -372,7 +372,7 @@ def _check_biogenic(f: Dict, modules: List[str], at):
             at("biogenic"),
             hint="Add BIOGENIC CONTENT PRODUCT n kg C [PACKAGING n kg C] "
                  "per declared unit, or BIOGENIC CONTENT PRODUCT FROM MASS "
-                 "n kg DRY to work it out from the oven-dry mass of wood.")
+                 "n kg DRY to work it out from the oven-dry mass of wood.", rule="EPD-06")
     out = {"line": content["line"], "packaging": 0.0}
     for part in ("product", "packaging"):
         given = content.get(part)
@@ -398,7 +398,7 @@ def _check_biogenic(f: Dict, modules: List[str], at):
             "BIOGENIC CARBON YES, but the declared content is zero.",
             content["line"],
             hint="Give the kg of biogenic carbon in the product (and the "
-                 "packaging) per declared unit, or say BIOGENIC CARBON NO.")
+                 "packaging) per declared unit, or say BIOGENIC CARBON NO.", rule="EPD-06")
     checked = []
     for x in exports:
         if x["module"] not in PRODUCT_STAGE:
@@ -407,7 +407,7 @@ def _check_biogenic(f: Dict, modules: List[str], at):
                 f"co-products that leave the product stage, so the module "
                 f"is A1, A2 or A3.", x["line"],
                 hint="Carbon that leaves at end of life is an emission in "
-                     "the C module where it leaves; it needs no line here.")
+                     "the C module where it leaves; it needs no line here.", rule="EPD-06")
         if not isinstance(x["carbon"], (int, float)) or x["carbon"] <= 0:
             raise BasicError(
                 "The carbon a co-product carries out is a number of kg C "
@@ -559,7 +559,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
         d["method"] = interp._method(d["method"], at("method"))
         cats = interp.bridge.get_method_categories(d["method"])
         if "error" in cats:
-            raise BasicError(cats["error"], at("method"))
+            raise BasicError(cats["error"], at("method"), rule=cats.get("rule", ""))
         if cats["count"] != d["expected_categories"]:
             raise BasicError(
                 f"'{d['method']}' has {cats['count']} impact categories; "
@@ -568,7 +568,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 hint=f'Use METHOD "{EPD_METHOD}". If this method is the '
                      f'full indicator set under another name, say how many '
                      f'categories to expect: METHOD "{d["method"]}" '
-                     f'CATEGORIES {cats["count"]}.')
+                     f'CATEGORIES {cats["count"]}.', rule="EPD-07")
         if d["gwp_indicator"] and d["gwp_indicator"] not in [
                 c["name"] for c in cats["categories"]]:
             raise BasicError(
@@ -659,7 +659,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                     f"({self.profile.clause('data_quality')}).", stmt.line,
                     hint='Add a line inside the block, for example: DATA '
                          'PRIMARY SOURCE "Collected" PROVIDER "EPD owner" '
-                         'YEAR 2025')
+                         'YEAR 2025', rule="EPD-12")
             if direct and stmt.provenance["category"] != "PRIMARY":
                 raise BasicError(
                     f"'{plain}' is under the manufacturer's direct control "
@@ -687,7 +687,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 hint=f"Make a bridge to it first: MAKE BRIDGE \"short name\", "
                      f"unit ... PROVIDER \"{info['id']}\" ... END BRIDGE. "
                      f"Then INPUT USE PROCESS \"BRIDGE | short name | "
-                     f"unit\".")
+                     f"unit\".", rule="BR-01")
         if not bridged:
             seg = info["category"].strip("/").split("/")[-1].upper()
             if seg in MODULE_ORDER and seg != code:
@@ -701,7 +701,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                          f"own input: a bridge to the background process, "
                          f"or a process of its own inside MODULE {code}. "
                          f"If the process belongs in {code}, build it "
-                         f"there and not in {seg}.")
+                         f"there and not in {seg}.", rule="EPD-08")
             return
         tags = self._tags(info["id"])
         current = self.current or {}
@@ -718,7 +718,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 hint="Use a bridge declared ELECTRICITY CONTRACT (a "
                      "contractual instrument) or ELECTRICITY RESIDUAL (the "
                      "residual mix of the market). If the manufacturer "
-                     "does not control this process, mark it CONTROL NONE.")
+                     "does not control this process, mark it CONTROL NONE.", rule="EPD-14")
 
     def end_process(self, stmt, result: Optional[Dict]):
         """Called after a PROCESS inside a MODULE has been built."""
@@ -742,7 +742,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 result["process_id"], tags, TAG_PREFIX,
                 provenance_documentation(stmt.provenance))
             if "error" in done:
-                raise BasicError(done["error"], stmt.line)
+                raise BasicError(done["error"], stmt.line, rule=done.get("rule", ""))
         self._reset_progress()
 
     # ── BRIDGE while an EPD is active ────────────────────────
@@ -759,7 +759,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 f"data comes from ({p.clause('data_quality')}).", stmt.line,
                 hint='Add a line inside the block, for example: DATA '
                      'SECONDARY SOURCE "Database" PROVIDER "ecoinvent 3.11" '
-                     'YEAR 2024')
+                     'YEAR 2024', rule="EPD-12")
         looks = "electricity" in f"{name} {provider_name}".lower()
         if looks and not stmt.electricity:
             raise BasicError(
@@ -768,7 +768,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 stmt.line,
                 hint='Add ELECTRICITY CONTRACT, ELECTRICITY RESIDUAL or '
                      'ELECTRICITY CONSUMPTION, and COUNTRY "code", inside '
-                     'the block.')
+                     'the block.', rule="EPD-13")
         if not stmt.electricity:
             return
         country = self.i._eval_str(stmt.country).strip().upper()
@@ -808,7 +808,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 f"NET FLOW belongs in MODULE D, not MODULE {code}.",
                 stmt.net_flows[0]["line"],
                 hint="Net flows are what leaves the product system and is "
-                     "credited in module D.")
+                     "credited in module D.", rule="EPD-09")
         net_flows = []
         for net in stmt.net_flows:
             row = {"flow": self.i._eval_str(net["flow"]),
@@ -828,7 +828,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 f"\"{self.profile.name}\" module D states the net flow it "
                 f"credits ({self.profile.clause('module_d')}).", stmt.line,
                 hint='Add a line such as: NET FLOW "Steel scrap", 12, kg '
-                     'QUALITY 80%')
+                     'QUALITY 80%', rule="EPD-09")
 
         runtime = self.i.runtime
         if runtime.epd_module:
@@ -871,7 +871,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
         for sub in state["subs"]:
             st = self.bridge.process_structure(sub["id"])
             if "error" in st:
-                raise BasicError(st["error"], line)
+                raise BasicError(st["error"], line, rule=st.get("rule", ""))
             structures.append(st)
         ids = {st["id"] for st in structures}
         fed = {link["flow_id"] for st in structures for link in st["links"]
@@ -925,7 +925,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
             name, folder, exchanges, None, description)
         self.i._emit("create_process", result)
         if "error" in result:
-            raise BasicError(result["error"], line)
+            raise BasicError(result["error"], line, rule=result.get("rule", ""))
         state["total"] = {"id": result["process_id"], "name": name,
                           "amount": amount, "unit": unit}
         if result.get("already_existed"):
@@ -943,7 +943,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
             done = self.bridge.set_process_tags(result["process_id"], tags,
                                                 TAG_PREFIX)
             if "error" in done:
-                raise BasicError(done["error"], line)
+                raise BasicError(done["error"], line, rule=done.get("rule", ""))
             self.out.write(
                 f"  Total created: {name} ({len(used)} "
                 f"process{'es' if len(used) != 1 else ''}, "
@@ -1162,7 +1162,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                     f"EPD CHECK SKIP is not allowed under PROGRAMME "
                     f"\"{self.profile.name}\": an EPD for a programme is "
                     f"checked, with no exceptions.", line,
-                    hint="Run EPD CHECK and fix what it finds.")
+                    hint="Run EPD CHECK and fix what it finds.", rule="EPD-15")
             if not reason.strip():
                 raise BasicError("EPD CHECK SKIP needs a reason.", line)
             self.check_state, self.check_reason = "skipped", reason.strip()
@@ -1246,7 +1246,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                     else "Run EPD CHECK first. To calculate without it, "
                          "say why: EPD CHECK SKIP \"reason\".")
             raise BasicError(
-                f"EPD CALCULATE refused: EPD CHECK {why}.", line, hint=hint)
+                f"EPD CALCULATE refused: EPD CHECK {why}.", line, hint=hint, rule="EPD-10")
         systems = self._require_systems(line, "EPD CALCULATE")
         self.i._default("ALLOCATE")
         names = [c["name"] for c in self.categories]
@@ -1686,7 +1686,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                            "stored results.")
         if "id" not in found and not found.get("not_found"):
             raise BasicError(found["error"], line,
-                             hint=found.get("hint", ""))
+                             hint=found.get("hint", ""), rule=found.get("rule", ""))
         folder = f"{self.folder}/{self.RESULTS_FOLDER}"
         modules = []
         for code, system in systems.items():
@@ -1747,7 +1747,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
             d["unit_amount"], d["unit"], fields, replace=replace)
         if "error" in result:
             raise BasicError(result["error"], line,
-                             hint=result.get("hint") or "")
+                             hint=result.get("hint") or "", rule=result.get("rule", ""))
         self.i._emit("epd_save", dict(result, results=modules,
                                       folder=self.folder))
         verb = "replaced" if result.get("replaced") else "saved"

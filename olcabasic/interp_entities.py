@@ -41,7 +41,8 @@ class EntitiesInterpMixin:
         names when it names one."""
         where = result.get("where")
         at = where if isinstance(where, int) and where else line
-        raise BasicError(result["error"], at, hint=result.get("hint") or "")
+        raise BasicError(result["error"], at, hint=result.get("hint") or "",
+                         rule=result.get("rule", ""))
 
     def _text(self, expr) -> Optional[str]:
         return None if expr is None else self._eval_str(expr)
@@ -259,14 +260,14 @@ class EntitiesInterpMixin:
             raise BasicError(
                 f"'{name}' was not made by olcaBASIC, and {command} would "
                 f"{what} {factors} characterisation "
-                f"factor{'s' if factors != 1 else ''}.", line, hint=ahead)
+                f"factor{'s' if factors != 1 else ''}.", line, hint=ahead, rule="PE-02")
         self.out.write(
             f"  '{name}' was not made by olcaBASIC. This will {what} "
             f"{factors} characterisation factor{'s' if factors != 1 else ''}"
             f" that every model using the method relies on.")
         self.out.write(f"  {FOREIGN_BACKUP}")
         answer = self._ask("  Are you sure? Type YES to go on: ", line,
-                           FOREIGN_NEEDS_A_PERSON)
+                           FOREIGN_NEEDS_A_PERSON, rule="PE-02")
         if answer.strip().upper() != "YES":
             raise BasicError(f"{command} cancelled. Nothing was changed.",
                              line)
@@ -323,7 +324,7 @@ class EntitiesInterpMixin:
             if result.get("in_use"):
                 raise BasicError(
                     result["error"].rstrip(".") + ", so it was not deleted.",
-                    stmt.line, hint=result.get("hint", ""))
+                    stmt.line, hint=result.get("hint", ""), rule=result.get("rule", "DB-03"))
             self._engine_fail(result, stmt.line)
         self._emit("delete_any", result)
         extra = (f" and {result['categories_deleted']} of its categories"
@@ -416,7 +417,7 @@ class EntitiesInterpMixin:
                 f"'{info['folder']}'.", stmt.line,
                 hint=f"COPY {stmt.entity_type} \"{info['name']}\" AS "
                      f"\"{new_name}\" makes a copy of your own under the "
-                     f"new name. " + BACKGROUND_HINT)
+                     f"new name. " + BACKGROUND_HINT, rule="DB-02")
         result = self.bridge.rename_entity(stmt.entity_type, info["id"],
                                            new_name)
         if "error" in result:
@@ -834,11 +835,11 @@ class EntitiesInterpMixin:
                 "SHUTDOWN SERVER stops openLCA's IPC server and closes its "
                 "database: nothing can reach openLCA afterwards until the "
                 "server is started again by hand.", stmt.line,
-                hint="If that is what you want: SHUTDOWN SERVER CONFIRM.")
+                hint="If that is what you want: SHUTDOWN SERVER CONFIRM.", rule="PE-03")
         answer = self._ask(
             "  Stop openLCA's IPC server? Type YES to go on: ", stmt.line,
             "SHUTDOWN SERVER needs a person at the olcaBASIC terminal; it "
-            "cannot be done through a Session or the MCP.")
+            "cannot be done through a Session or the MCP.", rule="PE-03")
         if answer.strip().upper() != "YES":
             raise BasicError("SHUTDOWN SERVER cancelled.", stmt.line)
         self.close_results()

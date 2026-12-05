@@ -713,7 +713,7 @@ class BuildMixin:
                             break
                 if flow_name and bridge_flow_id and \
                         bridge_flow_name != flow_name:
-                    return {"error": (
+                    return {"rule": "BR-05", "error": (
                         f"The bridge '{name}' exists already, and its flow "
                         f"is '{bridge_flow_name}', not '{flow_name}'. A "
                         f"bridge keeps the flow it was made with, because "
@@ -811,7 +811,7 @@ class BuildMixin:
                         for f in factors if f.flow_property)
                     ref_name = (ref_fp.flow_property.name
                                 if ref_fp.flow_property else "?")
-                    return {"error": (
+                    return {"rule": "BR-04", "error": (
                         f"The bridge is in {unit_name}, but the provider's "
                         f"flow '{bg_flow.name}' is measured in "
                         f"{ref_name}"
@@ -1302,7 +1302,7 @@ class BuildMixin:
         parts = [x.strip() for x in name.split("|")]
         short, unit = ((parts[1], parts[2]) if len(parts) >= 3
                        else (name, "unit"))
-        return {"error": (
+        return {"rule": "BR-05", "error": (
             f"There is already a {name} "
             + "; and one ".join(reasons) + ". Two bridges with one name "
             f"can't be told apart where they are used."),
@@ -1551,7 +1551,7 @@ class BuildMixin:
                                      f"not a finite number."}
                 if ex_def.get("is_qref") and amt <= 0:
                     word = "negative" if amt < 0 else "zero"
-                    return {
+                    return {"rule": "QR-01",
                         "error": f"Exchange {i}: quantitative reference "
                                  f"amount ({amt:g}) cannot be {word}. "
                                  f"Use a positive value."
@@ -2438,7 +2438,7 @@ class BuildMixin:
             if fp is not None and flow2 is not None and not any(
                     f.flow_property and f.flow_property.id == fp.id
                     for f in flow2.flow_properties or []):
-                return {"error": (
+                return {"rule": "BR-04", "error": (
                     f"'{second.name}' gives '{flow2.name}', which openLCA "
                     f"cannot measure in {getattr(first.unit, 'name', '?')}, "
                     f"the bridge's unit; 1 of one would be taken as 1 of "
@@ -2566,7 +2566,7 @@ class BuildMixin:
                     return usage
                 if (not usage["in_use"] and usage["processes_checked"]
                         < usage["processes_total"]):
-                    return {"error": (
+                    return {"rule": "DB-04", "error": (
                         f"Only {usage['processes_checked']} of "
                         f"{usage['processes_total']} processes could be "
                         f"checked for uses of flow '{name}', so it was "
@@ -2577,7 +2577,7 @@ class BuildMixin:
                         for c in usage["used_in_impact_categories"]
                     ] + list(usage.get("used_elsewhere", []))
                     more = "" if usage["complete"] else " (and possibly others)"
-                    return {"error": (
+                    return {"rule": "DB-03", "error": (
                         f"Flow '{name}' is still used by "
                         f"{', '.join(where)}{more}. Remove it from those "
                         f"first; deleting it now would leave them broken."),
@@ -2685,7 +2685,7 @@ class BuildMixin:
         # B07: Validate target_amount if provided
         if target_amount is not None:
             if target_amount <= 0:
-                return {
+                return {"rule": "SY-01", 
                     "error": f"target_amount must be positive, got "
                              f"{target_amount}. Use a positive value "
                              f"representing the functional unit quantity.",

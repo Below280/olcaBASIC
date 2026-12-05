@@ -131,7 +131,7 @@ class EntitiesMixin:
         try:
             cls = self._entity_class(word)
         except _Refused as e:
-            return {"error": e.message}
+            return {"rule": e.rule, "error": e.message}
         low = (term or "").lower()
         rows = []
         for d in self._get_descriptors(cls):
@@ -155,7 +155,7 @@ class EntitiesMixin:
         try:
             cls = self._entity_class(word)
         except _Refused as e:
-            return {"error": e.message}
+            return {"rule": e.rule, "error": e.message}
         items = self._get_descriptors(cls)
         found = [d for d in items if d.id == ref]
         if not found:
@@ -530,7 +530,7 @@ class EntitiesMixin:
                     "complete": len(found) < max_hits,
                     "how": f"read {checked} entities"}
         except _Refused as e:
-            return {"error": e.message}
+            return {"rule": e.rule, "error": e.message}
         except Exception as ex:
             return {"error": str(ex)}
 
@@ -560,7 +560,7 @@ class EntitiesMixin:
                 return usage
             if usage["in_use"]:
                 more = "" if usage["complete"] else " (and possibly others)"
-                return {"error": f"The {label} '{entity.name}' is still "
+                return {"rule": "DB-03", "error": f"The {label} '{entity.name}' is still "
                                  f"used by {', '.join(usage['users'])}"
                                  f"{more}.",
                         "hint": "Take it out of those first; deleting it "
@@ -592,7 +592,7 @@ class EntitiesMixin:
                 out["categories_deleted"] = deleted_categories
             return out
         except _Refused as e:
-            return {"error": e.message}
+            return {"rule": e.rule, "error": e.message}
         except Exception as ex:
             return {"error": str(ex)}
 
@@ -634,7 +634,7 @@ class EntitiesMixin:
             return {"moved": True, "type": word, "id": entity.id,
                     "name": entity.name, "from": before, "to": folder}
         except _Refused as e:
-            return {"error": e.message}
+            return {"rule": e.rule, "error": e.message}
         except Exception as ex:
             return {"error": str(ex)}
 
@@ -693,7 +693,7 @@ class EntitiesMixin:
                 attach = self._fill_entity(word, entity, dict(fields),
                                            items, editing)
             except _Refused as e:
-                return {"error": e.message, "hint": e.hint,
+                return {"rule": e.rule, "error": e.message, "hint": e.hint,
                         "where": where.get(e.where, e.where)}
             self.client.put(entity)
             self._cache.pop(cls.__name__, None)
@@ -712,7 +712,7 @@ class EntitiesMixin:
                     out["attached"] = done["file"]
             return out
         except _Refused as e:
-            return {"error": e.message, "hint": e.hint}
+            return {"rule": e.rule, "error": e.message, "hint": e.hint}
         except Exception as ex:
             return {"error": str(ex)}
 
@@ -951,7 +951,7 @@ class EntitiesMixin:
         try:
             return fn(*args)
         except _Refused as e:
-            raise _Refused(e.message, e.where or key, e.hint)
+            raise _Refused(e.message, e.where or key, e.hint, e.rule)
 
     def _reference_currencies(self, exclude: str = "") -> list:
         out = []
@@ -1113,7 +1113,7 @@ class EntitiesMixin:
                 factor.uncertainty = made
             return factor
         except _Refused as e:
-            raise _Refused(e.message, where, e.hint)
+            raise _Refused(e.message, where, e.hint, e.rule)
 
     @staticmethod
     def _factor_key(f) -> Tuple:
@@ -1282,7 +1282,7 @@ class EntitiesMixin:
                     result["source_dropped"] = True
             return result
         except _Refused as e:
-            return {"error": e.message, "where": e.where, "hint": e.hint}
+            return {"rule": e.rule, "error": e.message, "where": e.where, "hint": e.hint}
         except Exception as ex:
             return {"error": str(ex)}
 
@@ -1451,7 +1451,7 @@ class EntitiesMixin:
             out["edited"] = True
             return out
         except _Refused as e:
-            return {"error": e.message, "where": e.where, "hint": e.hint}
+            return {"rule": e.rule, "error": e.message, "where": e.where, "hint": e.hint}
         except Exception as ex:
             return {"error": str(ex)}
 
@@ -1518,7 +1518,7 @@ class EntitiesMixin:
             return {"id": project.id, "name": name, "created": True,
                     "type": "PROJECT", "variants": len(project.variants)}
         except _Refused as e:
-            return {"error": e.message, "where": e.where, "hint": e.hint}
+            return {"rule": e.rule, "error": e.message, "where": e.where, "hint": e.hint}
         except Exception as ex:
             return {"error": str(ex)}
 
@@ -1538,7 +1538,7 @@ class EntitiesMixin:
         if v.get("amount") is not None:
             if float(v["amount"]) <= 0:
                 raise _Refused(f"The amount of variant '{v['name']}' must "
-                               f"be above 0.", where)
+                               f"be above 0.", where, rule="PJ-01")
             variant.amount = float(v["amount"])
             unit = self._get_unit_ref(str(v.get("unit") or ""))
             if unit is None:
@@ -1689,7 +1689,7 @@ class EntitiesMixin:
                 out["costs"] = costs
             return out
         except _Refused as e:
-            return {"error": e.message}
+            return {"rule": e.rule, "error": e.message}
         except Exception as ex:
             return {"error": str(ex)}
 
@@ -1882,7 +1882,7 @@ class EntitiesMixin:
                     "replaced": existing is not None,
                     "product": ref.flow.name, "modules": len(modules)}
         except _Refused as e:
-            return {"error": e.message, "where": e.where, "hint": e.hint}
+            return {"rule": e.rule, "error": e.message, "where": e.where, "hint": e.hint}
         except Exception as ex:
             return {"error": str(ex)}
 
@@ -1909,7 +1909,7 @@ class EntitiesMixin:
             return {"exported": True, "type": word, "name": found["name"],
                     "path": path, "note": str(data or "")}
         except _Refused as e:
-            return {"error": e.message}
+            return {"rule": e.rule, "error": e.message}
         except Exception as ex:
             return {"error": str(ex)}
 
