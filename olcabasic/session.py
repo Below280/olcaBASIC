@@ -38,6 +38,7 @@ from .output import RecordingSink
 from .parser import ParseError, parse
 from .runtime import Runtime
 from . import dryrun
+from .trace import CALCULATIONS, Tracer, calculation_summary
 
 
 @dataclass
@@ -62,12 +63,15 @@ class Session:
     """One connection to openLCA and the state that goes with it."""
 
     def __init__(self, port: int = 8080, offline: bool = False,
-                 client=None, engine=None):
+                 client=None, engine=None, trace=None):
         """port: openLCA's IPC port.
         offline: no connection at all; BASIC still runs, anything that
         needs openLCA is refused.
         client / engine: use an existing olca_ipc.Client (or anything
-        with the same methods) or an existing Engine."""
+        with the same methods) or an existing Engine.
+        trace: a file name (or a Tracer) to record each run in, one JSON
+        object a line; without it, the OLCABASIC_TRACE environment
+        variable names the file, and with neither there is no trace."""
         self.port = port
         self.offline = offline
         self.lock = threading.RLock()
@@ -80,6 +84,12 @@ class Session:
             self.bridge = LCABridge(port=port, engine=engine)
         self.interpreter = Interpreter(self.bridge, out=RecordingSink(),
                                        runtime=self.runtime)
+        if isinstance(trace, str):
+            trace = Tracer(trace)
+        self.tracer = trace if trace is not None else \
+            Tracer.from_environment()
+        self.interpreter.tracer = self.tracer
+        self._runs = 0
         if not offline and self.bridge is None:
             self.connect()
         atexit.register(_close_at_exit, weakref.ref(self))
@@ -131,6 +141,29 @@ class Session:
         that starts after the limit. A single long openLCA calculation
         is not cut short: it finishes, and the next line is refused.
         """
+        with self.lock:
+            tracer = self.tracer
+            if tracer is None:
+                return self._run(code, dry_run, filename, time_limit)
+            self._runs += 1
+            started = time.monotonic()
+            tracer.write("run", run=self._runs, code=code, dry_run=dry_run,
+                         filename=filename)
+            result = self._run(code, dry_run, filename, time_limit)
+            for e in result.errors:
+                if e.get("rule"):
+                    tracer.write("rule", run=self._runs, rule=e["rule"],
+                                 line=e.get("line", 0), outcome="refused",
+                                 message=e.get("message", ""),
+                                 hint=e.get("hint", ""))
+            tracer.write("run_end", run=self._runs, ok=result.ok,
+                         errors=result.errors,
+                         warnings=len(result.warnings),
+                         seconds=round(time.monotonic() - started, 3))
+            return result
+
+    def _run(self, code: str, dry_run: bool, filename: str,
+             time_limit: Optional[float]) -> RunResult:
         with self.lock:
             sink = RecordingSink()
             interp = self.interpreter
@@ -201,11 +234,15 @@ class Session:
                     continue
                 if interp._stop_requested:
                     break
+                step = time.monotonic()
+                seen = len(sink.results)
                 try:
                     interp._execute(stmt)
                 except BasicError as e:
                     errors.append(e.as_dict())
                     sink.write(f"  Error: {e}")
+                    self._trace_line(stmt, "error", step, sink, seen,
+                                     e.rule)
                     break
                 except RecursionError:
                     line = sink.line or getattr(stmt, "line", 0)
@@ -217,6 +254,7 @@ class Session:
                         "recursion a way to stop.")
                     errors.append(err)
                     sink.write(f"  Error: Line {line}: {err['message']}")
+                    self._trace_line(stmt, "error", step, sink, seen)
                     break
                 except Exception as e:  # engine or openLCA failure
                     line = sink.line or getattr(stmt, "line", 0)
@@ -225,7 +263,10 @@ class Session:
                     shown = " ".join(p for p in (err["message"],
                                                  err["hint"]) if p)
                     sink.write(f"  Error: Line {line}: {shown}")
+                    self._trace_line(stmt, "error", step, sink, seen)
                     break
+                else:
+                    self._trace_line(stmt, "ok", step, sink, seen)
             interp._flush_print()   # a last PRINT ...; is still written
             interp.deadline, interp.time_limit = outer_limit
             if not errors and not all(
@@ -235,6 +276,27 @@ class Session:
                     for st in statements):
                 self.runtime.program_history.append(code)
             return self._result(sink, errors)
+
+    def _trace_line(self, stmt, outcome: str, started: float,
+                    sink: RecordingSink, seen: int, rule: str = "") -> None:
+        """One top-level statement in the trace (a block counts as one,
+        at its first line), and the calculations it made."""
+        tracer = self.tracer
+        if tracer is None:
+            return
+        fields = {"run": self._runs, "line": getattr(stmt, "line", 0),
+                  "command": type(stmt).__name__.replace("Stmt", ""),
+                  "outcome": outcome,
+                  "seconds": round(time.monotonic() - started, 3)}
+        if rule:
+            fields["rule"] = rule
+        tracer.write("line", **fields)
+        for item in sink.results[seen:]:
+            if item.get("call") in CALCULATIONS:
+                tracer.write("calculation", run=self._runs,
+                             line=item.get("line", 0),
+                             **calculation_summary(item["call"],
+                                                   item.get("result")))
 
     @staticmethod
     def _result(sink: RecordingSink, errors: List[Dict]) -> RunResult:

@@ -118,11 +118,23 @@ given; your own processes in any `00:` folder link to each other
 directly; a program that sets no folder builds in `00: Default folder`
 ([docs/CHANGELOG-0.5.2.md](docs/CHANGELOG-0.5.2.md)).
 
+## What 0.6 changed
+
+Every rule has an ID, and a refusal names it: `(rule BR-01)` at the end
+of the error, and `"rule": "BR-01"` in a `Session` error. `HELP RULES`
+lists the rules, `HELP RULE "BR-01"` shows one, and [the table at the end
+of the command reference](#rules-what-olcabasic-refuses) has them all,
+with where each comes from. A `Session` can keep a trace of what it did,
+one JSON object a line: `Session(trace="run.jsonl")` or the environment
+variable `OLCABASIC_TRACE` ([docs/TRACE_SCHEMA.md](docs/TRACE_SCHEMA.md)).
+See [docs/CHANGELOG-0.6.0.md](docs/CHANGELOG-0.6.0.md).
+
 ### What the language refuses
 
 A model that is built or calculated wrongly without an error is worse
 than one that does not build. Each of these stops the program with the
-line and what to type instead, and none has an override:
+line, what to type instead and the rule's ID (`HELP RULES`), and none
+has an override:
 
 - a background process used without a [bridge](#bridges), directly or
   through `USE FLOW`, and a bridge in a unit its provider cannot be
@@ -1592,7 +1604,8 @@ r = s.run('''
 r.ok          # True, or False if the program stopped at an error
 r.text        # what the terminal would have shown
 r.data        # results as dictionaries: [{"command", "line", "call", "result"}]
-r.errors      # [{"line": 3, "message": "...", "hint": "what to type instead"}]
+r.errors      # [{"line": 3, "message": "...", "hint": "what to type instead",
+              #   "rule": "BR-01"}]  (rule only when a rule refused)
 r.warnings    # [{"line": 2, "message": "...", "level": "warning" or "note"}]
 ```
 

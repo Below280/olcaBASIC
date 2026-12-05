@@ -1174,7 +1174,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
 
         problems, notes = [], []
         for code, system in systems.items():
-            result = self.bridge.validate_system(system["id"], False)
+            result = self.i._validate(system["id"], False, "EPD CHECK")
             if "error" in result:
                 raise BasicError(f"Module {code}: {result['error']}", line)
             self.i._record_validation(result)

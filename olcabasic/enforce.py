@@ -8,6 +8,7 @@ model is right). Advice can be ignored; a refusal cannot. Each rule
 here is a refusal with a line number and a hint that says what to type.
 """
 
+import time
 from typing import Dict, List
 
 from .errors import BasicError
@@ -109,6 +110,21 @@ class EnforcementMixin:
 
     # ── validation before calculation ────────────────────────
 
+    def _validate(self, system_id: str, with_calc: bool, why: str) -> Dict:
+        """VALIDATE, timed for the trace (an automatic check costs time
+        a calculation does not: the trace keeps it apart)."""
+        start = time.monotonic()
+        result = self.bridge.validate_system(system_id, with_calc)
+        tracer = getattr(self, "tracer", None)
+        if tracer is not None:
+            tracer.write("validate", line=self._line, system_id=system_id,
+                         why=why, seconds=round(time.monotonic() - start, 3),
+                         valid=(result.get("valid") if isinstance(result, dict)
+                                else None),
+                         error=(result.get("error")
+                                if isinstance(result, dict) else None))
+        return result
+
     def _record_validation(self, result: Dict):
         """Remember how the last VALIDATE of each system went."""
         system_id = result.get("system_id")
@@ -146,7 +162,7 @@ class EnforcementMixin:
             when = "just now"
             # Not validated in this session (a new session, or after
             # RESET): VALIDATE now, so a failure is never forgotten.
-            result = self.bridge.validate_system(desc.id, False)
+            result = self._validate(desc.id, False, "before calculating")
             if "error" in result:
                 raise BasicError(
                     f"{command} refused: '{desc.name}' could not be "

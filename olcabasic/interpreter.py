@@ -3292,7 +3292,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
     def _validate_rebuilt(self, system_id: str, name: str):
         """A system built again after one of its processes changed is
         checked straight away, so CALCULATE need not wait for VALIDATE."""
-        result = self.bridge.validate_system(system_id, False)
+        result = self._validate(system_id, False, "rebuilt after a change")
         if "error" in result:
             return          # CALCULATE asks for VALIDATE, as before
         self._record_validation(result)
@@ -3532,7 +3532,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self._require_bridge(stmt.line)
         ref = self._renamed("system", self._eval_str(stmt.system))
         self.out.write(f"  Validating: {ref}...")
-        result = self.bridge.validate_system(ref, stmt.with_calc)
+        result = self._validate(ref, stmt.with_calc, "VALIDATE")
         self._emit("validate_system", result)
         if "error" in result:
             raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
