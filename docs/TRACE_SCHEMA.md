@@ -9,6 +9,8 @@ A trace records what a Session did, one JSON object a line, appended to one file
 
 The trace only writes. A program runs and prints the same with or without it (tested).
 
+**A trace holds your model.** It records each program in full and the results it calculated, so on a client's model it holds the client's data: process names, amounts, parameters and impact results. Keep it where the model is kept, and don't send it to anyone you would not send the model to.
+
 ## Fields every record has
 
 | Field | Meaning |

@@ -127,6 +127,8 @@ of the command reference](#rules-what-olcabasic-refuses) has them all,
 with where each comes from. A `Session` can keep a trace of what it did,
 one JSON object a line: `Session(trace="run.jsonl")` or the environment
 variable `OLCABASIC_TRACE` ([docs/TRACE_SCHEMA.md](docs/TRACE_SCHEMA.md)).
+A trace holds the programs in full and their results, so on a client's
+model it holds the client's data: keep it with the model.
 See [docs/CHANGELOG-0.6.0.md](docs/CHANGELOG-0.6.0.md).
 
 ### What the language refuses

@@ -22,7 +22,7 @@ A rule is a refusal of a program that could have been carried out but would give
 
 ## The trace
 
-`Session(trace="run.jsonl")`, or the environment variable `OLCABASIC_TRACE`, writes a record of each run: the program, each top-level statement with its outcome and time, each rule that refused, each validation with its time, and each calculation with its results, one JSON object a line. `OLCABASIC_TRACE_CONTEXT` adds a JSON object of your own to the first record (a run ID, a task). [TRACE_SCHEMA.md](TRACE_SCHEMA.md) describes every record. With no trace asked for, nothing is written, and a traced run prints the same as one without (tested).
+`Session(trace="run.jsonl")`, or the environment variable `OLCABASIC_TRACE`, writes a record of each run: the program, each top-level statement with its outcome and time, each rule that refused, each validation with its time, and each calculation with its results, one JSON object a line. `OLCABASIC_TRACE_CONTEXT` adds a JSON object of your own to the first record (a run ID, a task). [TRACE_SCHEMA.md](TRACE_SCHEMA.md) describes every record. With no trace asked for, nothing is written, and a traced run prints the same as one without (tested). A trace holds the programs in full and their results, so on a client's model it holds the client's data: keep it with the model.
 
 Validations are timed on their own because olcaBASIC validates a product system by itself before its first calculation in a session, and when `MAKE SYSTEM` builds it again after a change.
 
