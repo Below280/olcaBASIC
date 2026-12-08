@@ -30,6 +30,29 @@ The trace only writes. A program runs and prints the same with or without it (te
 | `versions` | `olcabasic`, `olca-ipc`, `olca-schema`, `b280-olca-mcp` when installed, `build_tag` when set |
 | `python`, `platform` | where it ran |
 
+### `database`: once, when the Session first reaches openLCA
+
+What can be read of the database through IPC. openLCA does not report its own version or the database's name through IPC; a harness that knows them puts them in `OLCABASIC_TRACE_CONTEXT`.
+
+| Field | Meaning |
+|---|---|
+| `processes`, `flows`, `product_systems`, `impact_methods` | how many there are |
+| `family` | `ecoinvent`, `flcac` or `unknown` |
+| `fingerprint` | SHA-256 of the sorted IDs and names of the processes, flows, product systems and impact methods: the same database gives the same fingerprint, and adding, removing or renaming any of them changes it (amounts inside them do not) |
+| `error` | instead of the above, if they could not be read |
+
+### `write`: each create, update or delete olcaBASIC makes in openLCA
+
+Recorded where the write happens (every write goes through the one client), so a reader can put changes and calculations in order without olcaBASIC's own checks.
+
+| Field | Meaning |
+|---|---|
+| `line` | the line being run |
+| `op` | `create`, `update`, or `delete` (`create or update` if openLCA could not be asked first) |
+| `type` | `Process`, `Flow`, `ProductSystem`, `Parameter`, `ImpactMethod` ... |
+| `id`, `name` | the entity |
+| `from_process` | for a product system, the process it was built from |
+
 ### `mcp_call` and `mcp_reply`: each MCP tool call (B280-olca-MCP 2.2)
 
 | Field | Meaning |
@@ -82,7 +105,7 @@ Kept apart so its time can be left out of comparisons: olcaBASIC validates a sys
 |---|---|
 | `line` | the line |
 | `call` | `calculate`, `monte_carlo`, `run_scenarios`, `run_scenarios_csv`, `run_sensitivity`, `run_sensitivity_csv` or `run_parameter_sets` |
-| `system`, `method`, `allocation`, `iterations` | when the result names them |
+| `system`, `system_id`, `method`, `allocation`, `iterations` | when the result names them |
 | `impacts` | up to 50 rows of `category`, `amount`, `unit` (and `mean`, `sd` for Monte Carlo) |
 | `scenarios` | the scenario names, for scenario runs |
 
@@ -108,4 +131,4 @@ Kept apart so its time can be left out of comparisons: olcaBASIC validates a sys
 
 ## What the trace does not hold
 
-Model turns and tokens: those belong to whatever calls the model (an evaluation harness), which can write its own records into the same file, with the same `event`, `time` and `t` fields, and its own event names.
+Model turns and tokens: those belong to whatever calls the model (an evaluation harness). It should write them to a file of its own, not into this one: two processes appending to one file can break each other's lines, and `t` is counted from each writer's own start. Merge the two files on `time` (UTC, milliseconds). For an evaluation harness, these event names are suggested: `harness_start` (run ID, arm, task, repeat, model and its version, database hash at the start), `model_turn` (tokens in and out, seconds), `harness_end` (outcome, the final answer, database hash at the end).

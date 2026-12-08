@@ -125,7 +125,7 @@ class AnalysisMixin:
                 result.dispose()
 
         result = {
-            "system": system.name,
+            "system": system.name, "system_id": system.id,
             "method": method.name,
             "scenario_count": len(results),
             "results": results,
@@ -197,7 +197,7 @@ class AnalysisMixin:
                     result.get_total_impacts())
             finally:
                 result.dispose()
-        return {"system": system.name, "method": method.name,
+        return {"system": system.name, "system_id": system.id, "method": method.name,
                 "scenario_count": len(results), "results": results,
                 "baseline": next((s.name for s in sets if s.is_baseline), "")}
 
@@ -449,7 +449,7 @@ class AnalysisMixin:
                     result.dispose()
 
         result = {
-            "system": system.name,
+            "system": system.name, "system_id": system.id,
             "method": method.name,
             "variation_pct": variation_pct,
             "baseline": baseline,

@@ -184,7 +184,7 @@ class CalculateMixin:
                     root["other"] = {"count": len(rest), "amount": other,
                                      "share": (other / grand * 100) if grand else 0.0}
             return {
-                "system": system.name,
+                "system": system.name, "system_id": system.id,
                 "method": method.name,
                 "category": impact_ref.name,
                 "unit": getattr(impact_ref, "ref_unit", "") or "",
@@ -253,7 +253,7 @@ class CalculateMixin:
                     imp.impact_category, "ref_unit", "") or ""
             by_id = {tf.provider.id: tf for tf in result.get_tech_flows()
                      if tf.provider}
-            out = {"system": system.name, "method": method.name,
+            out = {"system": system.name, "system_id": system.id, "method": method.name,
                    "totals": totals, "units": units, "direct": {},
                    "upstream": {}, "names": {}, "missing": []}
             for kind, ids, getter in (
@@ -296,7 +296,7 @@ class CalculateMixin:
         try:
             impacts = result.get_total_impacts()
             return {
-                "system": system.name,
+                "system": system.name, "system_id": system.id,
                 "method": method.name,
                 "impacts": self._impacts_to_list(impacts),
             }
@@ -409,7 +409,7 @@ class CalculateMixin:
                 }
 
             return {
-                "system": system.name,
+                "system": system.name, "system_id": system.id,
                 "method": method.name,
                 "threshold_pct": threshold_pct,
                 "categories_analysed": len(output_cats),
@@ -535,7 +535,7 @@ class CalculateMixin:
             )
 
             output = {
-                "system": system.name,
+                "system": system.name, "system_id": system.id,
                 "method": method.name,
                 "iterations": len(next(iter(distributions.values()), [])),
                 "statistics": stats,
@@ -613,7 +613,7 @@ class CalculateMixin:
             flows = flows[:max_flows]
 
             return {
-                "system": system.name,
+                "system": system.name, "system_id": system.id,
                 "method": method.name,
                 "flow_count": len(flows),
                 "total_flows_in_system": len(total_flows),

@@ -38,7 +38,8 @@ from .output import RecordingSink
 from .parser import ParseError, parse
 from .runtime import Runtime
 from . import dryrun
-from .trace import CALCULATIONS, Tracer, calculation_summary
+from .trace import (CALCULATIONS, Tracer, TracingClient, calculation_summary,
+                    database_record)
 
 
 @dataclass
@@ -90,6 +91,9 @@ class Session:
             Tracer.from_environment()
         self.interpreter.tracer = self.tracer
         self._runs = 0
+        self._database_traced = False
+        if self.tracer is not None:
+            self._trace_writes()
         if not offline and self.bridge is None:
             self.connect()
         atexit.register(_close_at_exit, weakref.ref(self))
@@ -108,6 +112,8 @@ class Session:
         if bridge.connect():
             self.bridge = bridge
             self.interpreter.bridge = bridge
+            if getattr(self, "tracer", None) is not None:
+                self._trace_writes()
             return True
         return False
 
@@ -276,6 +282,23 @@ class Session:
                     for st in statements):
                 self.runtime.program_history.append(code)
             return self._result(sink, errors)
+
+    def _trace_writes(self) -> None:
+        """Put the openLCA client behind one that records every write,
+        and record once what database this is."""
+        engine = getattr(self.bridge, "engine", None)
+        if engine is None or self.tracer is None:
+            return
+        if not isinstance(engine.client, TracingClient):
+            engine.client = TracingClient(
+                engine.client, self.tracer,
+                lambda: getattr(self.interpreter, "_line", 0))
+        if not self._database_traced:
+            self._database_traced = True
+            try:
+                self.tracer.write("database", **database_record(engine))
+            except Exception as e:
+                self.tracer.write("database", error=str(e))
 
     def _trace_line(self, stmt, outcome: str, started: float,
                     sink: RecordingSink, seen: int, rule: str = "") -> None:

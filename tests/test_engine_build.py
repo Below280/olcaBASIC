@@ -455,7 +455,7 @@ def test_scenarios_and_sensitivity_shapes(engine, widget):
                                {"More": {name: 4.0, "nope": 1}})
     assert "no input parameter called 'nope'" in bad["error"]
     v = engine.run_sensitivity("Widget", "IPCC 2021", [name], 20.0)
-    assert set(v) == {"system", "method", "variation_pct", "baseline",
+    assert set(v) == {"system", "system_id", "method", "variation_pct", "baseline",
                       "sensitivity", "tested", "missing"}
     assert set(v["sensitivity"][name]) == {"baseline_value", "minus", "plus"}
     assert "variation_pct must be positive" in engine.run_sensitivity(

@@ -1505,7 +1505,7 @@ def nothing_left_open(client: "FakeClient"):
     when a test ends."""
     from olcabasic.engine import results
     for engine in list(results._ENGINES):
-        if engine.client is client:
+        if getattr(engine.client, "_client", engine.client) is client:
             engine.close_all_results()
     assert client.undisposed() == 0, (
         f"{client.undisposed()} calculation result(s) were never disposed")

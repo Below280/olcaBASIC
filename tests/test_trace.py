@@ -85,3 +85,41 @@ def test_the_trace_does_not_change_what_runs(tmp_path):
                 trace=str(tmp_path / "t.jsonl")).run(code).to_dict()
     assert a["ok"] and b["ok"], (a["errors"], b["errors"])
     assert a["text"] == b["text"] and a["warnings"] == b["warnings"]
+
+
+def test_writes_the_database_and_system_ids_are_traced(tmp_path):
+    import shortcut_cases as sc
+    path = tmp_path / "w.jsonl"
+    s = Session(client=sc.database("standard"), trace=str(path))
+    assert s.run(WIDGET + f'\nCALCULATE "Widget" USING "{EF}"').ok
+    recs = records(path)
+    db = [x for x in recs if x["event"] == "database"]
+    assert len(db) == 1 and db[0]["processes"] > 0
+    assert len(db[0]["fingerprint"]) == 64
+    writes = [x for x in recs if x["event"] == "write"]
+    made = {(w["type"], w["name"]) for w in writes if w["op"] == "create"}
+    assert ("Process", "Widget") in made
+    systems = [w for w in writes if w["type"] == "ProductSystem"]
+    assert systems and systems[0]["id"]
+    calc = [x for x in recs if x["event"] == "calculation"][0]
+    assert calc["system_id"] == systems[-1]["id"]
+    assert all(w["line"] > 0 for w in writes)
+    # an edit is an update, a deletion a delete
+    s.run('EDIT PROCESS "Widget"\n  SET DESCRIPTION "x"\nEND EDIT\n'
+          'CONFIRM DELETE ON\nDELETE SYSTEM "Widget"')
+    later = [x for x in records(path) if x["event"] == "write"][len(writes):]
+    ops = {(w["op"], w["type"]) for w in later}
+    assert ("update", "Process") in ops
+    assert any(op == "delete" for op, _ in ops)
+
+
+def test_the_same_database_gives_the_same_fingerprint(tmp_path):
+    import shortcut_cases as sc
+    from olcabasic.trace import database_record
+    a = Session(client=sc.database("standard"))
+    b = Session(client=sc.database("standard"))
+    fa = database_record(a.bridge.engine)["fingerprint"]
+    assert fa == database_record(b.bridge.engine)["fingerprint"]
+    a.run('SET PROCESS FOLDER "00: T"\nMAKE FLOW "new thing", kg, PRODUCT')
+    a.bridge.engine._cache.clear()
+    assert database_record(a.bridge.engine)["fingerprint"] != fa

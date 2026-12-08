@@ -101,7 +101,7 @@ def calculation_summary(call: str, result: Any) -> Dict[str, Any]:
     if not isinstance(result, dict):
         return {"call": call}
     out: Dict[str, Any] = {"call": call}
-    for key in ("system", "system_name", "method", "method_name",
+    for key in ("system", "system_id", "system_name", "method", "method_name",
                 "allocation", "iterations"):
         if result.get(key) not in (None, ""):
             out[key] = result[key]
@@ -120,4 +120,94 @@ def calculation_summary(call: str, result: Any) -> Dict[str, Any]:
     elif isinstance(scen, list):
         out["scenarios"] = [s.get("name") if isinstance(s, dict) else s
                             for s in scen[:50]]
+    return out
+
+
+def _type_name(x) -> str:
+    rt = getattr(x, "ref_type", None)
+    if rt is not None:
+        return getattr(rt, "value", str(rt))
+    return type(x).__name__
+
+
+class TracingClient:
+    """Stands in for the openLCA client and writes a `write` record for
+    every create, update or delete, so a reader of the trace can put the
+    changes and the calculations in order without olcaBASIC's own
+    checks. Everything else passes straight through."""
+
+    def __init__(self, client, tracer: "Tracer", line_of):
+        self._client = client
+        self._tracer = tracer
+        self._line_of = line_of      # () -> the line being run
+
+    def __getattr__(self, name):
+        return getattr(self._client, name)
+
+    def _existed(self, entity) -> Optional[bool]:
+        uid = getattr(entity, "id", None)
+        if not uid:
+            return False
+        try:
+            return self._client.get_descriptor(type(entity), uid) is not None
+        except Exception:
+            return None
+
+    def put(self, entity):
+        existed = self._existed(entity)
+        ref = self._client.put(entity)
+        op = {True: "update", False: "create"}.get(existed, "create or update")
+        self._tracer.write("write", line=self._line_of(), op=op,
+                           type=type(entity).__name__,
+                           id=getattr(ref, "id", None) or getattr(entity, "id", None),
+                           name=getattr(entity, "name", None))
+        return ref
+
+    def delete(self, entity):
+        out = self._client.delete(entity)
+        self._tracer.write("write", line=self._line_of(), op="delete",
+                           type=_type_name(entity),
+                           id=getattr(entity, "id", None),
+                           name=getattr(entity, "name", None))
+        return out
+
+    def create_product_system(self, process, config=None):
+        ref = (self._client.create_product_system(process, config)
+               if config is not None
+               else self._client.create_product_system(process))
+        self._tracer.write("write", line=self._line_of(), op="create",
+                           type="ProductSystem",
+                           id=getattr(ref, "id", None),
+                           name=getattr(ref, "name", None),
+                           from_process=getattr(process, "id", None))
+        return ref
+
+
+def database_record(engine) -> Dict[str, Any]:
+    """What can be read of the database through IPC: counts, the name
+    family, and a fingerprint of its contents (a hash of the IDs and
+    names of its processes, flows, product systems and impact methods,
+    so two runs can be checked to have used the same database). openLCA
+    does not report its version or the database's name through IPC; a
+    harness can add them with OLCABASIC_TRACE_CONTEXT."""
+    import hashlib
+    import olca_schema as o
+    client = getattr(engine, "_client", None) or engine.client
+    out: Dict[str, Any] = {}
+    h = hashlib.sha256()
+    for key, cls in (("processes", o.Process), ("flows", o.Flow),
+                     ("product_systems", o.ProductSystem),
+                     ("impact_methods", o.ImpactMethod)):
+        items = sorted((d.id or "", d.name or "")
+                       for d in client.get_descriptors(cls))
+        out[key] = len(items)
+        h.update(key.encode())
+        for i, n in items:
+            h.update(i.encode())
+            h.update(n.encode("utf-8"))
+    out["fingerprint"] = h.hexdigest()
+    try:
+        out["family"] = engine.database_family
+    except Exception:
+        pass
     return out
