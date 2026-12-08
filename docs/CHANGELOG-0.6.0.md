@@ -29,3 +29,7 @@ Validations are timed on their own because olcaBASIC validates a product system 
 ## Why
 
 For the paper on olcaBASIC and the MCP: the experiment compares assistants with and without the rules, and needs each rule to be named in what the assistant was told and in the record of what it did. The release has no way round its rules; an experiment build that logs a rule instead of enforcing it exists only on a tagged branch.
+
+## Fixed
+
+With openLCA's IPC server running but no database open, a program that made a flow or a bridge was refused with 'the database family is not known'. It now says that no database is open in openLCA.

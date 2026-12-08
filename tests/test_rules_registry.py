@@ -119,3 +119,19 @@ def test_the_printed_error_names_the_rule():
     result = session.run(case.program)
     assert "(rule FL-01)" in result.text
     assert "(rule" not in result.errors[0]["message"]
+
+
+def test_no_database_open_is_said_so(monkeypatch):
+    """openLCA's IPC server answering with no database open looked like
+    an unknown database family (0.6.0)."""
+    client = sc.database("standard")
+    session = Session(client=client)
+    engine = session.bridge.engine
+    monkeypatch.setattr(type(engine), "database_family",
+                        property(lambda self: "unknown"))
+    monkeypatch.setattr(client, "get_descriptors", lambda cls: [])
+    r = session.run('SET PROCESS FOLDER "00: T"\n'
+                    'MAKE FLOW "x", kg, PRODUCT')
+    assert not r.ok
+    assert "no database is open" in r.errors[0]["message"]
+    assert "rule" not in r.errors[0]

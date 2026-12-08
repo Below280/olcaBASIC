@@ -40,6 +40,12 @@ class EnforcementMixin:
         """Anything that picks a flow property from a unit needs to know
         which family of names the database uses."""
         family = self.bridge.database_family
+        if family not in ("ecoinvent", "flcac") and not self._database_open():
+            raise BasicError(
+                "openLCA's IPC server answers, but no database is open in "
+                "openLCA (or the open one is empty).", line,
+                hint="Open the database in openLCA's Navigation panel, "
+                     "then run the program again.")
         if family not in ("ecoinvent", "flcac"):
             raise BasicError(
                 f"The database family is not known, so {what} can't choose "
@@ -47,6 +53,19 @@ class EnforcementMixin:
                 hint='Say which it is first: DATABASE FAMILY "ecoinvent" '
                      '(ecoinvent, EN15804GD, HiQLCD, BAFU) or DATABASE '
                      'FAMILY "flcac" (US LCA Commons, US LCI, USEEIO).', rule="DF-02")
+
+    def _database_open(self) -> bool:
+        """Every openLCA database has unit groups; none means no
+        database is open (openLCA's answers then fail, and olca-ipc
+        gives back empty lists)."""
+        try:
+            import olca_schema as o
+            engine = getattr(self.bridge, "engine", None)
+            if engine is None:
+                return True
+            return bool(engine.client.get_descriptors(o.UnitGroup))
+        except Exception:
+            return True
 
     # ── impact methods ───────────────────────────────────────
 
