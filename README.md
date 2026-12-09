@@ -62,63 +62,7 @@ openLCA. olcaBASIC cannot read this setting through IPC, so it can only
 tell you afterwards: when openLCA drops the connection, the error says
 so and points here.
 
-## What 0.4 changed
-
-olcaBASIC now holds the engine that talks to openLCA, and no longer
-needs `b280-olca-mcp` (the MCP server depends on olcaBASIC instead).
-Rules that used to be advice are enforced by the language: a name that
-could mean several processes is an error, impact methods are named in
-full, nothing is built until the database family is known, and a system
-that failed `VALIDATE` cannot be calculated. Every error gives its line
-and what to type instead.
-
-It also reaches all of openLCA's IPC server: results that stay open
-and can be queried ([Reading more from a result](#reading-more-from-a-result)),
-uncertainty, costs, allocation factors and documentation on a process,
-and every other entity type, from actors to impact methods
-([Everything else in the database](#everything-else-in-the-database)).
-
-See [docs/CHANGELOG-0.4.0.md](docs/CHANGELOG-0.4.0.md) for the list and
-the fix for each change in behaviour.
-
-## What 0.5 changed
-
-`PARAMETER` makes an openLCA parameter, and `LET` is a program variable
-that never writes to openLCA ([Parameters](#parameters)). Programs that
-used `LET` for parameters change `LET` to `PARAMETER` on those lines;
-olcaBASIC refuses `LET` inside `MAKE PROCESS`, `BRIDGE` and `SCENARIO`
-and says so. Lists are numbered and take `TOP n` and `SAVE`, `INPUT`
-runs unattended with a `DEFAULT` and picks from a list, parameter values
-can be read from a file and saved, `VARY ALL IN PROCESS` varies a
-process's parameters, and `RESULT("category")` puts a result into a
-variable ([Lists, questions and results in a
-program](#lists-questions-and-results-in-a-program)). See
-[docs/CHANGELOG-0.5.0.md](docs/CHANGELOG-0.5.0.md).
-
-## What 0.5.1 changed
-
-One command for each job. `FIND` searches, `SHOW` gives the detail of
-one thing, and `PRINT` prints values: the `PRINT PROCESSES`, `PRINT
-DETAILS` and other list forms are gone, and each says what replaces it.
-`CONTRIBUTION`, `TREE` and `INVENTORY` are now `CALCULATE` followed by
-`RESULT CONTRIBUTION`, `RESULT TREE` (with pedigree scores) and `RESULT
-FLOWS`. Everything that creates something in openLCA starts with `MAKE`:
-`MAKE PROCESS`, `MAKE FLOW`, `MAKE BRIDGE`, `MAKE SYSTEM`. `STORE RESULT`
-writes a result into the database (`SAVE` always writes a file), and
-`UNIT GROUP` and `FLOW PROPERTY` are the type words. `PRINT` takes `;`
-as BBC BASIC did, and `COPY`, `RENAME` and `IMPORT` are new ([Copying,
-renaming and importing](#copying-renaming-and-importing)). See
-[docs/CHANGELOG-0.5.1.md](docs/CHANGELOG-0.5.1.md).
-
-0.5.2: `python -m olcabasic run` asks each `INPUT` at a terminal, as `RUN`
-does, and `--unattended` takes the `DEFAULT`s; `MAKE ... IF EXISTS USE |
-PAUSE | RENAME | ASK` and `SET IF EXISTS` say what to do when what `MAKE`
-makes is there already, and `MAKE` asks at a terminal when neither is
-given; your own processes in any `00:` folder link to each other
-directly; a program that sets no folder builds in `00: Default folder`
-([docs/CHANGELOG-0.5.2.md](docs/CHANGELOG-0.5.2.md)).
-
-## What 0.6 changed
+## What's new in 0.6
 
 Every rule has an ID, and a refusal names it: `(rule BR-01)` at the end
 of the error, and `"rule": "BR-01"` in a `Session` error. `HELP RULES`
@@ -132,6 +76,7 @@ model it holds the client's data: keep it with the model.
 See [docs/CHANGELOG-0.6.0.md](docs/CHANGELOG-0.6.0.md); 0.6.1 fixed a
 process in another of your 00: folders being refused at `CALCULATE`, and
 adds a NOTE when a process uses one ([docs/CHANGELOG-0.6.1.md](docs/CHANGELOG-0.6.1.md)).
+Earlier versions are under [Changes](#changes).
 
 ### What the language refuses
 
@@ -1776,6 +1721,69 @@ not programmers could use a computer: John Kemeny and Thomas Kurtz,
 Dartmouth College, 1964. The folder commands (`CAT`, `DIR`, `CDIR`)
 come from the Acorn machines many of us learned on, and each has its
 Linux form (`LS`, `CD`, `MKDIR`) beside it.
+
+## Changes
+
+What each earlier version changed, newest last. Each changelog in
+[docs/](docs/) lists the changes and what to do about each.
+
+### 0.4
+
+olcaBASIC now holds the engine that talks to openLCA, and no longer
+needs `b280-olca-mcp` (the MCP server depends on olcaBASIC instead).
+Rules that used to be advice are enforced by the language: a name that
+could mean several processes is an error, impact methods are named in
+full, nothing is built until the database family is known, and a system
+that failed `VALIDATE` cannot be calculated. Every error gives its line
+and what to type instead.
+
+It also reaches all of openLCA's IPC server: results that stay open
+and can be queried ([Reading more from a result](#reading-more-from-a-result)),
+uncertainty, costs, allocation factors and documentation on a process,
+and every other entity type, from actors to impact methods
+([Everything else in the database](#everything-else-in-the-database)).
+
+See [docs/CHANGELOG-0.4.0.md](docs/CHANGELOG-0.4.0.md) for the list and
+the fix for each change in behaviour.
+
+### 0.5
+
+`PARAMETER` makes an openLCA parameter, and `LET` is a program variable
+that never writes to openLCA ([Parameters](#parameters)). Programs that
+used `LET` for parameters change `LET` to `PARAMETER` on those lines;
+olcaBASIC refuses `LET` inside `MAKE PROCESS`, `BRIDGE` and `SCENARIO`
+and says so. Lists are numbered and take `TOP n` and `SAVE`, `INPUT`
+runs unattended with a `DEFAULT` and picks from a list, parameter values
+can be read from a file and saved, `VARY ALL IN PROCESS` varies a
+process's parameters, and `RESULT("category")` puts a result into a
+variable ([Lists, questions and results in a
+program](#lists-questions-and-results-in-a-program)). See
+[docs/CHANGELOG-0.5.0.md](docs/CHANGELOG-0.5.0.md).
+
+### 0.5.1
+
+One command for each job. `FIND` searches, `SHOW` gives the detail of
+one thing, and `PRINT` prints values: the `PRINT PROCESSES`, `PRINT
+DETAILS` and other list forms are gone, and each says what replaces it.
+`CONTRIBUTION`, `TREE` and `INVENTORY` are now `CALCULATE` followed by
+`RESULT CONTRIBUTION`, `RESULT TREE` (with pedigree scores) and `RESULT
+FLOWS`. Everything that creates something in openLCA starts with `MAKE`:
+`MAKE PROCESS`, `MAKE FLOW`, `MAKE BRIDGE`, `MAKE SYSTEM`. `STORE RESULT`
+writes a result into the database (`SAVE` always writes a file), and
+`UNIT GROUP` and `FLOW PROPERTY` are the type words. `PRINT` takes `;`
+as BBC BASIC did, and `COPY`, `RENAME` and `IMPORT` are new ([Copying,
+renaming and importing](#copying-renaming-and-importing)). See
+[docs/CHANGELOG-0.5.1.md](docs/CHANGELOG-0.5.1.md).
+
+### 0.5.2
+
+`python -m olcabasic run` asks each `INPUT` at a terminal, as `RUN`
+does, and `--unattended` takes the `DEFAULT`s; `MAKE ... IF EXISTS USE |
+PAUSE | RENAME | ASK` and `SET IF EXISTS` say what to do when what `MAKE`
+makes is there already, and `MAKE` asks at a terminal when neither is
+given; your own processes in any `00:` folder link to each other
+directly; a program that sets no folder builds in `00: Default folder`
+([docs/CHANGELOG-0.5.2.md](docs/CHANGELOG-0.5.2.md)).
 
 ## Requirements
 
