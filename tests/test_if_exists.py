@@ -258,6 +258,16 @@ def test_with_no_folder_set_it_builds_in_the_default_folder(c):
     assert p.category == f.category == "00: Default folder"
 
 
+def test_a_system_made_with_no_folder_set_goes_with_its_process(s, c):
+    """It was said to go in '00: Default folder' (0.6.2)."""
+    r = Session(client=c).run('MAKE SYSTEM "Bracket"')
+    assert r.ok, r.errors
+    assert "00: Default folder" not in r.text
+    system, = named(c, o.ProductSystem, "Bracket")
+    process, = named(c, o.Process, "Bracket")
+    assert system.category == process.category
+
+
 def test_a_folder_path_under_00_counts_as_your_own(s, c):
     r = s.run('SET FOLDER "00:training/composites/infrastructure"\n'
               'MAKE PROCESS "Deck"\n'

@@ -550,11 +550,40 @@ class AuditMixin:
                         zero_count = sum(1 for i in impacts if i.amount == 0)
                         total_count = len(impacts)
 
+                        # A system that is not linked has an empty
+                        # inventory. Zero impacts with a non-zero
+                        # inventory mean only that the test method has no
+                        # factors for these flows (on US LCI the first
+                        # method listed is USEEIO, which has none for a
+                        # system process): a warning, not a failure
+                        # (0.6.2)
+                        flows = 0
                         if zero_count == total_count:
+                            try:
+                                flows = sum(
+                                    1 for f in result.get_total_flows() or []
+                                    if f.amount)
+                            except Exception:
+                                flows = 0
+                        method_name = getattr(method, "name", "") or "?"
+                        if zero_count == total_count and flows:
+                            findings.append({
+                                "severity": "warning",
+                                "check": "zero_with_method",
+                                "message": (
+                                    f"The test calculation with "
+                                    f"'{method_name}' is zero in every "
+                                    f"category, but the inventory has "
+                                    f"{flows} non-zero flows, so the system "
+                                    f"is linked: '{method_name}' has no "
+                                    f"factors for them. CALCULATE with the "
+                                    f"method you mean."),
+                            })
+                        elif zero_count == total_count:
                             findings.append({
                                 "severity": "error",
                                 "check": "all_zero",
-                                "message": "All impact results are zero - system may not be linked correctly",
+                                "message": "All impact results are zero and the inventory is empty - system may not be linked correctly",
                             })
                         elif zero_count > total_count * 0.8:
                             findings.append({

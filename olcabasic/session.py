@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional
 
 from .bridge import LCABridge
 from .errors import BasicError, error_dict
-from .interpreter import Interpreter
+from .interpreter import source_that_ran, Interpreter
 from .output import RecordingSink
 from .parser import ParseError, parse
 from .runtime import Runtime
@@ -235,9 +235,9 @@ class Session:
             # a program always starts at the top level, whatever the last
             # one was doing when it stopped
             interp.runtime.current_scope = interp.runtime.global_scope
-            for stmt in statements:
-                if stmt is None:
-                    continue
+            ran = set()
+            tops = [st for st in statements if st is not None]
+            for index, stmt in enumerate(tops):
                 if interp._stop_requested:
                     break
                 step = time.monotonic()
@@ -272,6 +272,7 @@ class Session:
                     self._trace_line(stmt, "error", step, sink, seen)
                     break
                 else:
+                    ran.add(index)
                     self._trace_line(stmt, "ok", step, sink, seen)
             interp._flush_print()   # a last PRINT ...; is still written
             interp.deadline, interp.time_limit = outer_limit
@@ -281,6 +282,14 @@ class Session:
                                           "RunMemoryStmt")
                     for st in statements):
                 self.runtime.program_history.append(code)
+            elif errors and len(ran) < len(tops):
+                # what ran before the error may have changed the model,
+                # so the saved program keeps it (0.6.2)
+                stopped = tops[len(ran)].line if ran == set(
+                    range(len(ran))) else 0
+                kept = source_that_ran(source, tops, ran, stopped)
+                if kept:
+                    self.runtime.program_history.append(kept)
             return self._result(sink, errors)
 
     def _trace_writes(self) -> None:

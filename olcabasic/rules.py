@@ -171,8 +171,8 @@ RULES: List[Rule] = [
          "create_flow", False, group="Flows and calculations"),
     Rule("FA-01", CHECKS,
          "A new elementary flow that the method has no factor for is not "
-         "calculated silently: it is named, and accepted with WITHOUT "
-         "FACTORS.",
+         "calculated silently: it is named, and accepted with CALCULATE "
+         "... IGNORE FACTORS \"flow\".",
          BELOW280, "enforce_model._accept_no_factors, _require_factors",
          "no check", True,
          messages=("no characterisation factor in",),

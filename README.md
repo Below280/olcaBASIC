@@ -33,7 +33,7 @@ python -m olcabasic
 ```
 
 ```
-olcaBASIC v0.6.1
+olcaBASIC v0.6.2
 Connected to openLCA on port 8080
 Database: 2586 processes, 8 methods
 Family:   flcac (auto-detected)
@@ -76,6 +76,9 @@ model it holds the client's data: keep it with the model.
 See [docs/CHANGELOG-0.6.0.md](docs/CHANGELOG-0.6.0.md); 0.6.1 fixed a
 process in another of your 00: folders being refused at `CALCULATE`, and
 adds a NOTE when a process uses one ([docs/CHANGELOG-0.6.1.md](docs/CHANGELOG-0.6.1.md)).
+0.6.2 stops `VALIDATE ... WITH CALCULATION` failing a linked system on a
+database without EF v3.1, and `SAVE PROGRAM` keeps what ran before an
+error ([docs/CHANGELOG-0.6.2.md](docs/CHANGELOG-0.6.2.md)).
 Earlier versions are under [Changes](#changes).
 
 ### What the language refuses
@@ -94,8 +97,12 @@ has an override:
   uses, or a flow that anything still uses, is not deleted;
 - a name that could mean several processes or flows, and a method name
   that is not the full name;
-- a `MAKE PROCESS` block that is run again after it was changed (an
-  identical block is a quiet no-op, so a program can be run twice);
+- a `MAKE PROCESS`, `MAKE BRIDGE`, `MAKE SYSTEM` or `MAKE FLOW` that
+  finds something different already there: it asks at a terminal and
+  pauses when nobody can answer, unless `IF EXISTS` or `SET IF EXISTS`
+  says what to do ([When what MAKE makes is there
+  already](#when-what-make-makes-is-there-already)); an identical
+  `MAKE PROCESS` block uses what is there, so a program can be run twice;
 - calculating a product system after one of its processes was edited,
   linked, moved or parameterised, until it is built again and passes
   `VALIDATE`; and calculating one that failed `VALIDATE`;
@@ -780,14 +787,19 @@ NEXT
 The program in memory works as it did on a BBC Micro. `LOAD "file"`
 puts a program there without running it, `LIST` shows it, `RUN` on its
 own runs it, and `SAVE "file.baslca"` writes it out. Everything you run
-without an error is added to it, so `SAVE` at the end of a session keeps
-a program that repeats the work.
+is added to it, so `SAVE` at the end of a session keeps a program that
+repeats the work. A program that stopped with an error is added up to
+the error, with a `REM` where it stopped, because the lines before it may
+have changed the model. Looking-up lines (`FIND`, `SHOW`) and slow
+analyses (`MONTECARLO`) are kept too, and `SAVE` says how many, so you
+can delete them from the file if you want only the model.
 
 ## Deleting
 
-Re-running a program leaves existing processes and systems as they are,
-with a warning. To rebuild, delete them first, systems before the
-processes they use:
+Re-running a program uses what is there when it is the same, and asks
+or pauses when it is not ([When what MAKE makes is there
+already](#when-what-make-makes-is-there-already)). To rebuild from
+scratch, delete first, systems before the processes they use:
 
 ```basic
 CONFIRM DELETE ON
@@ -1501,7 +1513,7 @@ A program that would build or calculate a wrong model, or harm the database, is 
 | VA-01 | checks a result | A product system that failed VALIDATE is not calculated (also after RESET or in a new session). | Below280 convention |
 | VA-02 | checks a result | A product system not checked in the session is validated before its first calculation, and when MAKE SYSTEM builds it again after a change; it is refused if it fails. | Below280 convention |
 | FL-01 | refuses before writing | An OUTPUT naming a flow that does not exist does not create one: only OUTPUT MAKE FLOW does. | Below280 convention |
-| FA-01 | checks a result | A new elementary flow that the method has no factor for is not calculated silently: it is named, and accepted with WITHOUT FACTORS. | Below280 convention |
+| FA-01 | checks a result | A new elementary flow that the method has no factor for is not calculated silently: it is named, and accepted with CALCULATE ... IGNORE FACTORS "flow". | Below280 convention |
 | AL-01 | checks a result | Allocation is not calculated when the processes have no factors for it. | Below280 convention |
 | UN-01 | checks a result | Monte Carlo is refused when nothing in the system's own processes is uncertain. | Below280 convention |
 | DF-01 | refuses before writing | SENSITIVITY says how far to vary (BY): no silent percentage. | Below280 convention |

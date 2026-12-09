@@ -490,3 +490,28 @@ def test_every_calculation_result_is_disposed(engine, client, widget):
     engine.monte_carlo("Widget", "EF v3.1", 3)
     engine.upstream_tree("Widget", "EF v3.1", "Climate change")
     assert len(client.results) >= 5 and client.undisposed() == 0
+
+
+def test_validate_with_calculation_reads_the_inventory(engine, client, widget,
+                                                       monkeypatch):
+    """With no "EF v3.1" the test calculation used the first method
+    listed. On US LCI that is USEEIO, zero for a system process, and a
+    linked system failed (0.6.2, found writing the knowledge base)."""
+    flow = engine.create_flow("Burner", "kg", "00: Test")
+    co2 = client.by_name(o.Flow, "Carbon dioxide, fossil")[0]
+    assert "error" not in engine.create_process("Burner", "00: Test", [
+        {"flow_id": flow["flow_id"], "unit": "kg", "amount": 1.0,
+         "is_input": False, "is_qref": True},
+        {"flow_id": co2.id, "unit": "kg", "amount": 3.0, "is_input": False}])
+    engine.create_product_system("Burner")
+    empty = client.add_method("Only its own flows", {"Jobs": "count"})
+    monkeypatch.setattr(engine, "_resolve_method", lambda name: None)
+    real = engine._get_descriptors
+    monkeypatch.setattr(engine, "_get_descriptors", lambda cls: (
+        [o.Ref(id=empty.id, name=empty.name)] if cls is o.ImpactMethod
+        else real(cls)))
+    v = engine.validate_system("Burner", test_calculate=True)
+    assert v["valid"], v["findings"]
+    zero, = [f for f in v["findings"] if f["check"] == "zero_with_method"]
+    assert zero["severity"] == "warning"
+    assert "'Only its own flows'" in zero["message"]

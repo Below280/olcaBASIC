@@ -225,6 +225,16 @@ def test_result_tree_reads_the_open_result(calc, client):
     assert calculations(client) == 1 and client.undisposed() == 1
 
 
+def test_save_results_after_a_tree_saves_the_impacts(calc, tmp_path):
+    """SAVE RESULTS after RESULT TREE stopped the program (0.6.2)."""
+    target = tmp_path / "r.csv"
+    r = calc.run(f'RESULT TREE CATEGORY "{FOSSIL}"\n'
+                 f'SAVE RESULTS "{target.as_posix()}"')
+    assert r.ok, r.errors
+    assert "SAVE RESULTS writes impacts" in r.text
+    assert FOSSIL in target.read_text(encoding="utf-8")
+
+
 def test_result_tree_reads_it_whatever_its_allocation(session, client):
     assert session.run(CALC.strip() + " ALLOCATE NONE").ok
     assert session.run(f'RESULT TREE CATEGORY "{FOSSIL}"').ok

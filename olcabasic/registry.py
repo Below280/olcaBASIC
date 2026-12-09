@@ -2123,10 +2123,13 @@ END BRIDGE''',
         summary="Write the program in memory to a file",
         example='SAVE PROGRAM "my_model.baslca"',
         notes="The program in memory is what LOAD put there, plus every "
-              "program that has run without an error since. The file is "
-              "the reproducible record of the work: RUN "
-              "\"my_model.baslca\" repeats it. SAVE with a name ending in "
-              ".baslca does the same.",
+              "program that has run since. A program that stopped with an "
+              "error is kept up to the error, with a REM where it stopped, "
+              "because the lines before it may have changed the model. The "
+              "file is the reproducible record of the work: RUN "
+              "\"my_model.baslca\" repeats it, FIND, SHOW and MONTECARLO "
+              "lines too (a NOTE counts them, so they can be deleted from "
+              "the file). SAVE with a name ending in .baslca does the same.",
         statements=("SaveProgramStmt",)),
 
     # ── PROGRAMMING ──────────────────────────────────────────

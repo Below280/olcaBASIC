@@ -52,6 +52,34 @@ from .formatting import (
 PROGRAM_COMMANDS = (SaveProgramStmt, HelpStmt, LoadStmt, ListStmt,
                     RunMemoryStmt)
 
+
+def source_that_ran(source: str, statements: list, ran: set,
+                    stopped_at: int = 0) -> str:
+    """The lines of a program whose top-level statements in `ran` ran
+    without an error, for SAVE PROGRAM. A program that failed partway
+    may have changed the database before the error; leaving it all out
+    made the saved file rebuild the model as it was before (0.6.2). A
+    statement that failed is left out, with a REM saying where."""
+    lines = source.splitlines()
+    tops = [st for st in statements if st is not None]
+    if not any(i in ran and not isinstance(st, PROGRAM_COMMANDS)
+               for i, st in enumerate(tops)):
+        return ""
+    kept = []
+    for i, st in enumerate(tops):
+        start = (st.line - 1) if i else 0
+        end = (tops[i + 1].line - 1) if i + 1 < len(tops) else len(lines)
+        if i in ran:
+            kept.extend(lines[start:end])
+        elif stopped_at and st.line == stopped_at:
+            kept.append(f"REM SAVE PROGRAM: line {stopped_at} gave an error "
+                        f"here, so it and the lines after it are left out.")
+            break
+        else:
+            kept.append(f"REM SAVE PROGRAM: a line here gave an error and "
+                        f"is left out.")
+    return "\n".join(kept) + "\n"
+
 # A flow named by its UUID in place of its name (USE FLOW "uuid").
 _UUID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
@@ -366,28 +394,29 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self.out.write(f"  Error: {e}")
             return True
 
-        failed = False
-        for stmt in statements:
-            if stmt is None:
-                continue
+        ran = set()
+        tops = [st for st in statements if st is not None]
+        for i, stmt in enumerate(tops):
             if isinstance(stmt, ExitStmt):
                 return False
             try:
                 self._execute(stmt)
+                ran.add(i)
             except BasicError as e:
-                failed = True
                 self.out.write(f"  Error: {e}")
             except RuntimeError as e:
-                failed = True
                 self.out.write(f"  Error: {e}")
             except Exception as e:
-                failed = True
                 message, hint = explain_connection(str(e))
                 self.out.write(f"  Error: {' '.join(p for p in (message, hint) if p)}")
         self._flush_print()
-        if not failed and not all(isinstance(st, PROGRAM_COMMANDS)
-                                  for st in statements):
-            self.runtime.program_history.append(text)
+        if len(ran) == len(tops):
+            if not all(isinstance(st, PROGRAM_COMMANDS) for st in tops):
+                self.runtime.program_history.append(text)
+        else:
+            kept = source_that_ran(text, tops, ran)
+            if kept:
+                self.runtime.program_history.append(kept)
 
         return True
 
@@ -664,8 +693,12 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         elif isinstance(stmt, PwdStmt):
             mode = self.runtime.navigation_mode
             here = self.runtime.nav_folders.get(mode, "") or "(root)"
-            pf = self.runtime.process_folder or "(root)"
-            ff = self.runtime.flow_folder or "(root)"
+            # with none set, MAKE builds in '00: Default folder' (0.5.2)
+            unset = f"{DEFAULT_FOLDER} (none set)"
+            pf = self.runtime.process_folder or unset
+            ff = (self.runtime.flow_folder
+                  or (f"{self.runtime.process_folder} (the process folder)"
+                      if self.runtime.process_folder else unset))
             self.out.write(f"  Browsing:         [{mode.title()}] {here}")
             self.out.write(f"  Build processes:  {pf}")
             self.out.write(f"  Build flows:      {ff}")
@@ -2062,6 +2095,19 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                                  rule=e.rule) from None
             raise
 
+    def _process_folder_of(self, name: str):
+        """The folder of the process a system is made from, or None if
+        it can't be told (the engine then reports what is wrong)."""
+        try:
+            found = self.bridge.resolve_process_strict(name)
+            if "error" in found:
+                return None
+            info = self.bridge.describe_process(found["process_id"])
+        except Exception:
+            return None
+        category = ((info or {}).get("category") or "").strip("/")
+        return category or None
+
     def _default_build_folder(self, stmt):
         """With no SET PROCESS FOLDER (or SET FOLDER), what a program
         makes goes in '00: Default folder', not at the top of the
@@ -2071,6 +2117,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if rt.process_folder or getattr(stmt, "folder", None) is not None \
                 or getattr(rt, "epd", None):
             return
+        if isinstance(stmt, SystemStmt):
+            return      # a system goes with its process (0.6.2)
         rt.process_folder = DEFAULT_FOLDER
         if not rt.flow_folder:
             rt.flow_folder = DEFAULT_FOLDER
@@ -3216,6 +3264,12 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                                  self._eval_str(stmt.process_ref))
         folder = self._eval_str(stmt.folder) if stmt.folder else None
         self._refuse_background_folder(folder or "", "FOLDER", stmt.line)
+        if folder is None:
+            # with no FOLDER on the line the system goes in its
+            # process's folder, said explicitly so openLCA does not
+            # choose (0.6.2: with no folder set, a rebuilt system was
+            # said to go in '00: Default folder', away from its process)
+            folder = self._process_folder_of(proc_ref)
         linking = stmt.linking.lower()
         target_amount = float(self._eval(stmt.target_amount)) if stmt.target_amount else 1.0
         target_unit = stmt.target_unit or None
@@ -3622,6 +3676,18 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         csv_str = results_to_csv(
             self.runtime.last_results,
             self.runtime.last_results_type)
+        kept = getattr(self.runtime, "impact_results", None)
+        if not csv_str.strip() and kept and kept[0]:
+            # after RESULT TREE (or another listing SAVE RESULTS can't
+            # write) save the impacts of the last CALCULATE, which is
+            # what the results are to a reader (0.6.2)
+            shown = self.runtime.last_results_type or "the last listing"
+            csv_str = results_to_csv(*kept)
+            if csv_str.strip():
+                self.out.write(
+                    f"  NOTE: SAVE RESULTS writes impacts; the {shown} "
+                    f"result is not saved, so these are the impacts of the "
+                    f"last {'RUN SCENARIOS' if kept[1] == 'scenarios' else 'CALCULATE'}.")
         if not csv_str.strip():
             raise BasicError(
                 f"SAVE RESULTS doesn't support "
@@ -3911,13 +3977,31 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         elif etype == "UNIT":
             result = self.bridge.find_unit(term)
             self._emit("find_unit", result)
-            self.out.write(format_generic(result))
+            self.out.write(self._unit_text(result))
         else:
             self.out.write(f"  Unknown FIND type: {etype}")
 
         # Store result if assigned to a variable
         if stmt.assign_to:
             self.runtime.set_var(stmt.assign_to, result)
+
+    @staticmethod
+    def _unit_text(result: dict) -> str:
+        """FIND UNIT in a sentence, not field names and a Python list
+        (0.6.2)."""
+        if "error" in result:
+            sample = ", ".join(result.get("available_sample") or [])
+            return (f"  {result['error']}."
+                    + (f" Units in the database include: {sample}." if
+                       sample else ""))
+        name = result.get("unit_name", "")
+        prop = result.get("flow_property_name") or "no flow property"
+        others = [p for p in result.get("flow_properties") or []
+                  if p != prop]
+        text = f"  {name} is a unit of {prop}"
+        if others:
+            text += f" (also of {', '.join(others)}: PROPERTY \"...\" picks one)"
+        return text + f".\n  Unit UUID: {result.get('unit_id', '')}"
 
     # ── Control flow ─────────────────────────────────────
 
@@ -5038,6 +5122,37 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         self.out.write(f"  Program saved to {filename} "
                        f"({len(text.splitlines())} lines). "
                        f"RUN \"{filename}\" repeats it.")
+        if any(part.startswith("REM SAVE PROGRAM:") or
+               "\nREM SAVE PROGRAM:" in part for part in history):
+            self.out.write("  NOTE: a program that stopped with an error "
+                           "is saved up to the error, because what ran "
+                           "before it changed the model. The file has a "
+                           "REM where each error was.")
+        self._note_lookups_saved(text)
+
+    def _note_lookups_saved(self, text: str):
+        """The file repeats everything that ran, the looking up and the
+        slow analyses too: say so, so a person who wants only the model
+        knows which lines to take out (0.6.2)."""
+        try:
+            statements = parse(text)
+        except Exception:
+            return
+        names = [type(st).__name__ for st in statements if st is not None]
+        lookups = sum(n in ("FindStmt", "ShowStmt", "DirStmt", "PwdStmt")
+                      for n in names)
+        slow = sum(n in ("MonteCarloStmt", "SensitivityStmt") for n in names)
+        parts = []
+        if lookups:
+            parts.append(f"{lookups} FIND, SHOW, DIR or PWD line"
+                         f"{'s' if lookups != 1 else ''}")
+        if slow:
+            parts.append(f"{slow} MONTECARLO or SENSITIVITY run"
+                         f"{'s' if slow != 1 else ''}")
+        if parts:
+            self.out.write(f"  NOTE: it keeps {' and '.join(parts)}, which "
+                           f"RUN repeats. Delete them from the file to keep "
+                           f"only what builds and calculates the model.")
 
     def _exec_up(self):
         """UP — go up one level in the active tree."""

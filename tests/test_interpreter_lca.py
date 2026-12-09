@@ -92,7 +92,7 @@ def test_find_method(run):
 
 def test_find_unit(run):
     out = run('FIND UNIT "kWh"')
-    assert "flow_property_name: Energy" in out
+    assert "kWh is a unit of Energy" in out
 
 
 # ── MAKE PROCESS ─────────────────────────────────────────────

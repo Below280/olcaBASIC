@@ -793,6 +793,40 @@ def test_save_program_writes_what_ran(session, tmp_path):
     assert replay.ok and replay.text.strip() == "2"
 
 
+def test_save_program_keeps_what_ran_before_an_error(session, tmp_path):
+    """The lines before an error may have changed the model: leaving
+    the program out made the saved file rebuild it as it was (0.6.2,
+    found writing the knowledge base)."""
+    target = tmp_path / "work.baslca"
+    session.run("LET a = 1")
+    r = session.run("LET a = 2.8\nPRINT missing_variable\nLET c = 9")
+    assert not r.ok
+    r = session.run(f'SAVE PROGRAM "{target.as_posix()}"')
+    saved = target.read_text(encoding="utf-8")
+    assert saved.startswith("LET a = 1\nLET a = 2.8\nREM SAVE PROGRAM: line 2")
+    assert "LET c = 9" not in saved
+    assert "saved up to the error" in r.text
+    replay = Session(offline=True)
+    assert replay.run(f'RUN "{target.as_posix()}"\nPRINT a').text \
+        .strip().endswith("2.8")
+
+
+def test_a_program_that_failed_on_its_first_line_is_not_saved(session,
+                                                               tmp_path):
+    target = tmp_path / "work.baslca"
+    session.run("LET a = 1")
+    session.run("PRINT missing_variable\nLET a = 5")
+    session.run(f'SAVE PROGRAM "{target.as_posix()}"')
+    assert target.read_text(encoding="utf-8") == "LET a = 1\n"
+
+
+def test_save_program_says_what_it_repeats(session, tmp_path):
+    target = tmp_path / "work.baslca"
+    session.run('LET a = 1\nFIND PROCESS "steel"\nPWD')
+    r = session.run(f'SAVE PROGRAM "{target.as_posix()}"')
+    assert "it keeps 2 FIND, SHOW, DIR or PWD lines" in r.text
+
+
 def test_save_with_baslca_name_saves_the_program(session, tmp_path):
     target = tmp_path / "x.baslca"
     session.run("PARAMETER a = 1")
@@ -810,3 +844,17 @@ def test_save_csv_still_saves_results(session, tmp_path):
     r = session.run(WIDGET + f'CALCULATE "Widget" USING "EF v3.1"\n'
                     f'SAVE "{target.as_posix()}"')
     assert r.ok and "Climate change" in target.read_text(encoding="utf-8")
+
+
+def test_find_unit_is_a_sentence(session):
+    """FIND UNIT printed field names and a Python list (0.6.2)."""
+    text = session.run('FIND UNIT "kWh"').text
+    assert text.startswith("  kWh is a unit of Energy")
+    assert "flow_property_id" not in text and "[" not in text
+
+
+def test_pwd_says_where_make_will_build(session):
+    text = session.run("PWD").text
+    assert "Build processes:  00: Default folder (none set)" in text
+    text = session.run('SET PROCESS FOLDER "00: Mine"\nPWD').text
+    assert "Build flows:      00: Mine (the process folder)" in text
