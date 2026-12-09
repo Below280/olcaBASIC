@@ -33,7 +33,7 @@ python -m olcabasic
 ```
 
 ```
-olcaBASIC v0.4.0
+olcaBASIC v0.6.1
 Connected to openLCA on port 8080
 Database: 2586 processes, 8 methods
 Family:   flcac (auto-detected)
@@ -216,7 +216,10 @@ A background process is one the program did not build: anything outside
 the folders it builds in and outside your own folders (those whose
 names start with `00:`), such as a dataset of the database you bought.
 Your own processes link to each other directly, with `INPUT USE PROCESS
-"Bracket"`, wherever in a `00:` folder they are. A process of your own
+"Bracket"`, wherever in a `00:` folder they are. When the process is in
+a different `00:` folder from the one the program builds in, a NOTE
+names that folder: a name one character away from yours can match a
+process in someone else's model. A process of your own
 never uses a background one directly. It uses a bridge, a one-line
 process of yours that passes the background dataset through:
 
