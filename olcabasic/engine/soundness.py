@@ -234,7 +234,7 @@ class SoundnessMixin:
         rule holds however the system was made. A bridge is a process
         named 'BRIDGE | ...' or in a Bridges folder; the foreground is
         the folder of the reference process and the program's build
-        folders."""
+        folders, and a provider in any 00: folder is the user's own."""
         try:
             desc = self.find_system(system_ref)
             if desc is None:
@@ -260,6 +260,11 @@ class SoundnessMixin:
                 pname = prov.name
                 if _named_bridge(
                         prov.name, getattr(prov, "category", "")):
+                    continue
+                # a process of the user's own, in any 00: folder, links
+                # directly (0.5.2): it is not background
+                if (getattr(prov, "category", "") or "").strip("/") \
+                        .startswith("00:"):
                     continue
                 msg = (f"'{user.name}' takes '{pname}' from the "
                        f"background with no bridge")

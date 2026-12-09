@@ -204,6 +204,21 @@ def test_a_process_in_another_00_folder_links_directly(s, c):
     assert r.ok, r.errors
 
 
+def test_a_system_using_another_00_folder_calculates(s, c):
+    """The bridge rule at CALCULATE (BR-03) read a process in another
+    00: folder as background, so MAKE PROCESS let it in and CALCULATE
+    refused it (0.6.0, found live 09/12/2026)."""
+    assert s.run(SETUP + bracket()).ok
+    r = s.run('SET PROCESS FOLDER "00: Day 5"\nSET FLOW FOLDER "00: Day 5"\n'
+              'MAKE PROCESS "Frame"\n'
+              '  OUTPUT MAKE FLOW "Frame", 1, kg, PRODUCT\n'
+              '  INPUT USE PROCESS "Bracket", 4, kg\n'
+              'END PROCESS\n'
+              'MAKE SYSTEM "Frame"\n'
+              'CALCULATE "Frame" USING "EF v3.1"')
+    assert r.ok, r.errors
+
+
 def test_a_process_outside_00_folders_still_needs_a_bridge(s, c):
     r = s.run(SETUP + 'MAKE PROCESS "Frame"\n'
               '  OUTPUT MAKE FLOW "Frame", 1, kg, PRODUCT\n'
