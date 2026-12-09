@@ -219,6 +219,26 @@ def test_a_system_using_another_00_folder_calculates(s, c):
     assert r.ok, r.errors
 
 
+def test_a_process_from_another_00_folder_gets_a_note(s, c):
+    """A name that matches a process in someone else's 00: folder links
+    to it directly; say so (0.6.1)."""
+    later = Session(client=c)
+    frame = ('MAKE PROCESS "Frame"\n'
+             '  OUTPUT MAKE FLOW "Frame", 1, kg, PRODUCT\n'
+             '  INPUT USE PROCESS "Bracket", 4, kg\n'
+             'END PROCESS\n')
+    r = later.run('SET FOLDER "00: Day 5"\n' + frame)
+    assert r.ok, r.errors
+    assert r.text.count("NOTE: 'Bracket' is in") == 1
+    assert "another of your 00: folders" in r.text
+    bracket_folder, = {p.category for p in named(c, o.Process, "Bracket")}
+    again = Session(client=c)
+    r = again.run(f'SET FOLDER "{bracket_folder}"\n'
+                  + frame.replace("Frame", "Frame2"))
+    assert r.ok, r.errors
+    assert "NOTE: 'Bracket' is in" not in r.text
+
+
 def test_a_process_outside_00_folders_still_needs_a_bridge(s, c):
     r = s.run(SETUP + 'MAKE PROCESS "Frame"\n'
               '  OUTPUT MAKE FLOW "Frame", 1, kg, PRODUCT\n'

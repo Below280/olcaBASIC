@@ -2786,7 +2786,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         opt-out: a bridge keeps each background choice in one place and
         named, and the data quality split depends on it."""
         info = self.bridge.describe_process(provider_id)
-        if info is None or self._is_own_process(info, folder):
+        if info is None:
+            return info
+        if self._is_own_process(info, folder):
+            self._note_other_own_folder(info, folder)
             return info
         if getattr(self, "_editing_bridge", False):
             return info
@@ -2801,6 +2804,34 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                  f"then INPUT USE PROCESS \"BRIDGE | short name | {unit}\", "
                  f"amount, {unit}. (Each / is a new line.) HELP BRIDGE has "
                  f"the details.", rule="BR-01")
+
+    def _note_other_own_folder(self, info: dict, folder: str = ""):
+        """A process from another of the user's 00: folders links
+        directly, which is easy to do by mistake (a name that matches
+        someone else's model): say so, once for each process (0.6.1)."""
+        if info["id"] in self.runtime.built_processes:
+            return
+        if self._is_bridge(info["name"], info["category"]):
+            return
+        theirs = (info["category"] or "").strip("/")
+        if not theirs.startswith(OWN_PREFIX):
+            return
+        low = theirs.lower()
+        tops = self._build_folders(folder) or [DEFAULT_FOLDER.lower()]
+        if any(low == top or low.startswith(top + "/") for top in tops):
+            return
+        here = (folder or self.runtime.process_folder
+                or DEFAULT_FOLDER).strip("/")
+        if isinstance(self.out, _QuietSink):
+            return      # the look-up pass; the real pass says it
+        noted = self.__dict__.setdefault("_noted_other_folders", set())
+        if info["id"] in noted:
+            return
+        noted.add(info["id"])
+        self.out.write(
+            f"  NOTE: '{info['name']}' is in '{theirs}', another of your "
+            f"00: folders, so it is used directly (no bridge). If you "
+            f"meant a process of your own in '{here}', check the name.")
 
     def _refuse_background_only_flow(self, flow_id: str, flow_name: str,
                                      folder: str, line: int, unit: str = ""):

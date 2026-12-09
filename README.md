@@ -129,7 +129,9 @@ one JSON object a line: `Session(trace="run.jsonl")` or the environment
 variable `OLCABASIC_TRACE` ([docs/TRACE_SCHEMA.md](docs/TRACE_SCHEMA.md)).
 A trace holds the programs in full and their results, so on a client's
 model it holds the client's data: keep it with the model.
-See [docs/CHANGELOG-0.6.0.md](docs/CHANGELOG-0.6.0.md).
+See [docs/CHANGELOG-0.6.0.md](docs/CHANGELOG-0.6.0.md); 0.6.1 fixed a
+process in another of your 00: folders being refused at `CALCULATE`, and
+adds a NOTE when a process uses one ([docs/CHANGELOG-0.6.1.md](docs/CHANGELOG-0.6.1.md)).
 
 ### What the language refuses
 
