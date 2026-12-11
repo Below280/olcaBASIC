@@ -321,7 +321,7 @@ def test_a_new_emission_without_a_factor_is_refused(session, client):
     assert e["line"] == line_of(code, "CALCULATE")
     assert f"'{EF}' has no characterisation factor for 'Mystery gas'" \
         in e["message"]
-    assert "which this program created" in e["message"]
+    assert "which olcaBASIC created" in e["message"]
     assert 'IGNORE FACTORS "Mystery gas"' in e["hint"]
     assert client.undisposed() == 0
 

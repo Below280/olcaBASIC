@@ -33,6 +33,10 @@ class ModelRulesMixin:
         longer shows the model, and says so until it is rebuilt."""
         if not process_id or self.bridge is None:
             return
+        # an EPD's checks and results no longer show the model (0.6.4:
+        # LINK, MOVE and PARAMETERISE left them standing)
+        if getattr(self.runtime, "epd", None) is not None:
+            self.runtime.epd._reset_progress()
         found = self.bridge.systems_containing(process_id)
         if "error" in found:
             # which systems hold it can't be read now: ask again before
@@ -108,6 +112,7 @@ class ModelRulesMixin:
                 self.runtime.revalidate.add(
                     (system["name"], system.get("ref_process", "")))
                 self._forget_validation(system["id"])
+                self._system_changed(system["id"])
 
     def _require_fresh(self, desc, line: int, command: str):
         if self.runtime.unmarked_changes:
@@ -230,14 +235,24 @@ class ModelRulesMixin:
                          accepted: bool = True,
                          system: str = "") -> List[Dict]:
         own = list(self.runtime.own_elementary)
-        if own and system:
+        if system:
             # only the flows of yours that this system holds: one made
             # for another model, or deleted since, does not matter here
             used = self.bridge.foreground_flow_ids(system,
                                                    self._build_folders())
-            if "error" not in used:
-                inside = set(used["flows"])
-                own = [f for f in own if f in inside]
+            if "error" in used:
+                # not known which flows it holds: not calculated (0.6.4)
+                raise BasicError(
+                    f"Whether '{method}' has factors for the flows of this "
+                    f"system could not be checked ({used['error']}).", line,
+                    hint="Check that openLCA is running, then try again.",
+                    rule="FA-01")
+            inside = set(used["flows"])
+            own = [f for f in own if f in inside]
+            # and those an earlier program or session made (0.6.4: a new
+            # session knew none)
+            own += [f for f in used.get("own_elementary", [])
+                    if f not in own]
         if not own:
             return []
         found = self.bridge.uncharacterised_flows(method, own)
@@ -258,7 +273,7 @@ class ModelRulesMixin:
             first = missing[0]["name"]
             raise BasicError(
                 f"{command} refused: '{method}' has no characterisation "
-                f"factor for {names}, which this program created. "
+                f"factor for {names}, which olcaBASIC created. "
                 f"{'It' if one else 'They'} would add nothing to any "
                 f"result.", line,
                 hint=f"Use a flow the method knows (FIND FLOW shows the "

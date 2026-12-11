@@ -153,6 +153,7 @@ class DocumentMixin:
                      for k in missing)
 
         register = self._remember_register(self._dq_analyse(line))
+        self._document_line = line      # for errors while rendering
         text = self._render(g, statements, register, draft)
         skipped: List[str] = []
         try:
@@ -808,7 +809,8 @@ class DocumentMixin:
                   [[c["module"], c["item"], f"{c['percent']:g}"]
                    for c in cut])
 
-        electricity = self._electricity_rows(0)
+        electricity = self._electricity_rows(
+            getattr(self, "_document_line", 0))
         if electricity:
             heading(3, "Electricity")
             unit = self.units.get(self.gwp_indicator, "") or "kg CO2 eq."

@@ -69,8 +69,12 @@ class ExistsMixin:
         return self.runtime.renamed.get(kind, {}).get(name, name)
 
     def _remember_rename(self, kind: str, old: str, new: str):
-        if kind in ("process", "flow", "bridge"):
+        if kind in ("process", "bridge"):
             self.runtime.renamed["process"][old] = new
+        # a flow's new name is for the lines that name a flow, not for
+        # those that name a process (0.6.4)
+        if kind == "flow":
+            self.runtime.renamed.setdefault("flow", {})[old] = new
         # a system takes its process's name, so it follows too
         if kind in ("process", "system"):
             self.runtime.renamed["system"][old] = new
@@ -165,4 +169,5 @@ class ExistsMixin:
                  + (f" To change the {kind} that is there, EDIT "
                     f"{'PROCESS' if kind in ('process', 'bridge') else kind.upper()} "
                     f"\"{name}\" ... END EDIT." if kind in
-                    ("process", "bridge") else ""))
+                    ("process", "bridge") else ""),
+            rule="CB-01" if kind == "process" else "CB-02")

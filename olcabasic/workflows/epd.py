@@ -384,7 +384,7 @@ def _check_biogenic(f: Dict, modules: List[str], at):
             if not isinstance(mass, (int, float)) or mass < 0:
                 raise BasicError(
                     "The oven-dry mass is a number of kg, zero or more.",
-                    content["line"])
+                    content["line"], rule="EPD-06")
             out[part] = float(mass) * en15804.CARBON_FRACTION_OF_DRY_WOOD
             out[part + "_from_mass"] = float(mass)
         else:
@@ -392,7 +392,7 @@ def _check_biogenic(f: Dict, modules: List[str], at):
             if not isinstance(carbon, (int, float)) or carbon < 0:
                 raise BasicError(
                     "The biogenic carbon content is a number of kg C, zero "
-                    "or more.", content["line"])
+                    "or more.", content["line"], rule="EPD-06")
             out[part] = float(carbon)
     if out["product"] + out["packaging"] <= 0:
         raise BasicError(
@@ -412,7 +412,7 @@ def _check_biogenic(f: Dict, modules: List[str], at):
         if not isinstance(x["carbon"], (int, float)) or x["carbon"] <= 0:
             raise BasicError(
                 "The carbon a co-product carries out is a number of kg C "
-                "above zero.", x["line"])
+                "above zero.", x["line"], rule="EPD-06")
         checked.append({"module": x["module"], "item": str(x["item"]),
                         "carbon": float(x["carbon"])})
     return out, checked
@@ -905,11 +905,15 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                   "unit": q["unit"], "is_input": not q["is_input"],
                   "is_qref": False, "provider_id": st["id"]}
             formula = q["formula"]
-            if formula and formula in st["parameters"]:
-                ex["amount"] = float(st["parameters"][formula])
+            # openLCA's parameter names are the same whatever their
+            # case (0.6.4)
+            own = {n.lower(): v for n, v in st["parameters"].items()}
+            if formula and formula.strip().lower() in own:
+                ex["amount"] = float(own[formula.strip().lower()])
             elif formula:
                 local = [n for n in st["parameters"]
-                         if re.search(rf"\b{re.escape(n)}\b", formula)]
+                         if re.search(rf"\b{re.escape(n)}\b", formula,
+                                      re.IGNORECASE)]
                 if local:
                     raise BasicError(
                         f"The output of '{st['name']}' is the formula "
@@ -1193,6 +1197,25 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
             if "error" in result:
                 raise BasicError(f"Module {code}: {result['error']}", line)
             self.i._record_validation(result)
+            # out of date, or background linked with no bridge: as
+            # CALCULATE would refuse it (0.6.4)
+            stale = self.i.runtime.stale_systems.get(system["id"])
+            if stale:
+                problems.append(("ST-01",
+                    f"{code}: the product system is out of date: "
+                    f"'{stale['process']}' changed ({stale['why']}) after "
+                    f"it was built."))
+            loose = self.bridge.system_unbridged(
+                system["id"], self.i._build_folders())
+            if "error" in loose:
+                raise BasicError(
+                    f"Module {code}: whether background processes are "
+                    f"linked with no bridge could not be read "
+                    f"({loose['error']}).", line, rule="BR-03")
+            for u in loose.get("unbridged", [])[:5]:
+                problems.append(("BR-03",
+                    f"{code}: background process linked with no bridge: "
+                    f"{u}"))
             for finding in result.get("findings", []):
                 text = f"{code}: {finding['message']}"
                 if finding.get("severity") == "error":
@@ -1282,7 +1305,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                     hint="BIOGENIC CARBON YES checks the carbon balance on "
                          "that indicator. openLCA's EN 15804 method packs "
                          "name it 'Climate change - Biogenic "
-                         "(GWP-biogenic)'.")
+                         "(GWP-biogenic)'.", rule="EPD-07")
         results = {}
         bio_split = {}
         for code, system in systems.items():
@@ -1443,9 +1466,10 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
         and EPD DOCUMENT left one in the database for each electricity
         bridge). A system of the bridge that was there already is used
         and kept, and its result is divided by its own amount."""
+        # no folder: a system put in a folder makes the folder, and the
+        # folder would stay when the system is deleted (0.6.4)
         made = self.bridge.create_system(
-            b["id"], "prefer_defaults", 1.0, "kWh", None,
-            self.bridges_folder)
+            b["id"], "prefer_defaults", 1.0, "kWh", None, None)
         if "error" in made:
             raise BasicError(
                 f"Electricity bridge '{b['name']}': {made['error']}", line,
@@ -1816,7 +1840,9 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
         if total:
             tags = self._tags(total["id"])
             for key in sorted(k for k in tags if k.startswith("netflow")):
-                flow, amount, unit, quality = (tags[key].split("|") + [""] * 4)[:4]
+                # a flow's name may hold a | itself (0.6.4)
+                flow, amount, unit, quality = (
+                    tags[key].rsplit("|", 3) + [""] * 4)[:4]
                 out.append({"flow": flow, "amount": float(amount or 0),
                             "unit": unit,
                             "quality": float(quality) if quality else None})

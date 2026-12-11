@@ -114,7 +114,8 @@ class Runtime:
         # this run: later lines naming the old one get the new one
         self.if_exists: str = ""
         self.renamed: Dict[str, Dict[str, str]] = {"process": {},
-                                                   "system": {}}
+                                                   "system": {},
+                                                   "flow": {}}
         self.previous_folder: str = ""  # for BACK command
 
         # Navigation mode and per-tree folder tracking
@@ -315,7 +316,7 @@ class Runtime:
         self.process_folder = ""
         self.flow_folder = ""
         self.if_exists = ""
-        self.renamed = {"process": {}, "system": {}}
+        self.renamed = {"process": {}, "system": {}, "flow": {}}
         self.previous_folder = ""
         self.navigation_mode = "PROCESSES"
         self.nav_folders = {

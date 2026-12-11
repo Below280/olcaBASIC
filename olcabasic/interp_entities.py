@@ -32,6 +32,15 @@ FOREIGN_NEEDS_A_PERSON = (
     "copy of your own, which EDIT METHOD changes freely.")
 
 
+def _json_category(d: Dict) -> str:
+    """The folder of a JSON-LD object: a path (openLCA 2) or a Category
+    reference (openLCA 1.x)."""
+    cat = d.get("category") or ""
+    if isinstance(cat, dict):
+        cat = cat.get("name") or ""
+    return str(cat)
+
+
 class EntitiesInterpMixin:
 
     # ── helpers ──────────────────────────────────────────────
@@ -272,6 +281,18 @@ class EntitiesInterpMixin:
             raise BasicError(f"{command} cancelled. Nothing was changed.",
                              line)
 
+    def _refuse_background_found(self, found: Dict, command: str,
+                                 line: int):
+        """An actor, source, location or other entity filed in a
+        background folder is background data: not edited, moved or
+        deleted (0.6.4)."""
+        folder = found.get("folder") or ""
+        if is_background_folder(folder):
+            raise BasicError(
+                f"{command} refused: '{found.get('name', '')}' is background "
+                f"data, in '{folder}'.", line, hint=BACKGROUND_HINT,
+                rule="DB-02")
+
     def _exec_entity_delete(self, stmt):
         self._require_bridge(stmt.line)
         self._refuse_flow_map(stmt)
@@ -285,6 +306,7 @@ class EntitiesInterpMixin:
         if "id" not in found:
             self._engine_fail(found, stmt.line)
         name = found["name"]
+        self._refuse_background_found(found, "DELETE", stmt.line)
 
         foreign = False
         slow_asked = False
@@ -340,7 +362,11 @@ class EntitiesInterpMixin:
         ref = self._eval_str(stmt.ref)
         dest = self._eval_str(stmt.destination)
         self._refuse_background_folder(dest, "MOVE", stmt.line)
-        result = self.bridge.move_any(stmt.entity_type, ref, dest)
+        found = self.bridge.resolve_one(stmt.entity_type, ref)
+        if "id" not in found:
+            self._engine_fail(found, stmt.line)
+        self._refuse_background_found(found, "MOVE", stmt.line)
+        result = self.bridge.move_any(stmt.entity_type, found["id"], dest)
         if "error" in result:
             self._engine_fail(result, stmt.line)
         self._emit("move_any", result)
@@ -464,6 +490,20 @@ class EntitiesInterpMixin:
         background = [p for p in differ if is_background_folder(
             getattr(p[2], "category", "") or "")]
         changed = [p for p in differ if p not in background]
+        # 0.6.4: nothing new is written into a background folder
+        into_bg = [d for _, d in plan["new"]
+                   if is_background_folder(_json_category(d))]
+        if into_bg:
+            names = ", ".join(f"'{d.get('name', d['@id'])}' "
+                              f"({_json_category(d)})" for d in into_bg[:5])
+            more = (f" and {len(into_bg) - 5} more"
+                    if len(into_bg) > 5 else "")
+            raise BasicError(
+                f"IMPORT refused: {len(into_bg)} new "
+                f"object{'s' if len(into_bg) != 1 else ''} in the file "
+                f"would go into background folders: {names}{more}. Nothing "
+                f"was imported.", stmt.line, hint=BACKGROUND_HINT,
+                rule="DB-01")
         write = [(cls, d) for cls, d in plan["new"]]
         if stmt.overwrite:
             write += [(cls, d) for cls, d, _ in changed]
@@ -481,6 +521,14 @@ class EntitiesInterpMixin:
             if changed and stmt.overwrite:
                 self.out.write(f"  ({len(changed)} of them written over "
                                f"what the database had.)")
+                # 0.6.4: a process written over changes the systems
+                # that hold it, and an EPD's checks
+                for cls, d, _ in changed:
+                    if cls.__name__ == "Process":
+                        self._mark_stale(d["@id"], d.get("name", d["@id"]),
+                                         "IMPORT OVERWRITE")
+            if self.runtime.epd is not None:
+                self.runtime.epd._reset_progress()
         else:
             self.out.write(f"  Nothing to import from {full}.")
         if changed and not stmt.overwrite:
@@ -584,6 +632,11 @@ class EntitiesInterpMixin:
         folder = None
         if not stmt.editing:
             folder = self._build_folder(stmt.folder, stmt.line) or None
+        else:
+            found = self.bridge.resolve_one(etype, name)
+            if "id" in found:
+                self._refuse_background_found(found, f"EDIT {etype}",
+                                              stmt.line)
         fields["__where__"] = where
         result = self.bridge.make_entity(etype, name, folder, fields, items,
                                          editing=stmt.editing)
@@ -792,13 +845,21 @@ class EntitiesInterpMixin:
         name = self._eval_str(stmt.name)
         # every variant goes through the same gate as CALCULATE
         plan = self.bridge.project_systems(name)
-        if "error" not in plan:
-            for v in plan["variants"]:
-                self._require_valid(
-                    v["system_id"], stmt.line, "CALCULATE PROJECT",
-                    method=plan["method"],
-                    allocation=("" if v["allocation"] in ("", "AS_DEFINED")
-                                else v["allocation"]))
+        if "error" in plan:
+            # its systems can't be checked, so it is not calculated
+            # (0.6.4: it was calculated unchecked)
+            raise BasicError(
+                f"CALCULATE PROJECT refused: the product systems of "
+                f"'{name}' could not be read to check them "
+                f"({plan['error']}).", stmt.line,
+                hint="Check the project's name with FIND PROJECT, and that "
+                     "openLCA is running.", rule="VA-02")
+        for v in plan["variants"]:
+            self._require_valid(
+                v["system_id"], stmt.line, "CALCULATE PROJECT",
+                method=plan["method"],
+                allocation=("" if v["allocation"] in ("", "AS_DEFINED")
+                            else v["allocation"]))
         self.out.write(f"  Calculating project: {name}...")
         result = self.bridge.calculate_project(name)
         if "error" in result:

@@ -28,6 +28,7 @@ TAGS_LIMIT = 255
 logger = logging.getLogger("olcabasic.engine.engine")
 
 from . import ratings_block
+from ..background import in_folder
 from .validators import (
     validate_category as _validate_category,
     validate_param_name as _validate_param_name,
@@ -536,8 +537,7 @@ class BuildMixin:
             # asked for in "Elementary flows/emission to air" lands in
             # "Elementary flows/Emission to air". Compare the same way,
             # or every run makes another flow of the same name.
-            if f.name == name and (not category
-                                   or category.lower() in f_cat.lower()):
+            if f.name == name and in_folder(f_cat, category):
                 have = getattr(f, "flow_type", None)
                 have = getattr(have, "value", have) or ""
                 want = {"product": "PRODUCT_FLOW", "waste": "WASTE_FLOW",
@@ -701,7 +701,7 @@ class BuildMixin:
         existing = self._get_descriptors(o.Process)
         for p in existing:
             p_cat = getattr(p, "category", "") or ""
-            if p.name == name and (not category or category in p_cat):
+            if p.name == name and in_folder(p_cat, category):
                 # Bridge process exists, find its bridge flow too
                 bridge_flow_id = None
                 proc = self.client.get(o.Process, p.id)
@@ -781,7 +781,7 @@ class BuildMixin:
                         have = ", ".join(sorted(
                             f.flow_property.name or "?" for f in factors
                             if f.flow_property))
-                        return {"error": (
+                        return {"rule": "BR-04", "error": (
                             f"The provider's flow '{bg_flow.name}' has no "
                             f"unit {provider_unit}: it is measured in "
                             f"{have or 'nothing'}."),
@@ -1324,7 +1324,7 @@ class BuildMixin:
                           if d.name in makers})
         listed = (", ".join(makers[:-1]) + " and " + makers[-1]
                   if len(makers) > 1 else makers[0])
-        return {"error": (
+        return {"rule": "BR-05", "error": (
             f"The flow {name} is already made by {listed}"
             + (f" ({'; '.join(f for f in folders if f)})"
                if any(folders) else "") + "."),
@@ -1343,10 +1343,11 @@ class BuildMixin:
         if not same:
             return {}
         if len(same) > 1:
-            here = [f for f in same if category and category.lower()
-                    in (getattr(f, "category", "") or "").lower()]
+            here = [f for f in same if category and in_folder(
+                getattr(f, "category", "") or "", category)]
             if len(here) != 1:
-                return {"error": f"{len(same)} flows are called "
+                return {"rule": "NM-02",
+                        "error": f"{len(same)} flows are called "
                                  f"'{flow_name}', so FLOW cannot tell which "
                                  f"one the bridges share.",
                         "hint": "Give the shared flow a name of its own."}
@@ -1370,7 +1371,7 @@ class BuildMixin:
                          if prop and prop.unit_group else None)
                 units += [u.name for u in (group.units or [])] \
                     if group else []
-            return {"error": (
+            return {"rule": "BR-04", "error": (
                 f"The flow '{flow_name}' has no unit {unit_name}: its units "
                 f"are {', '.join(units[:12]) or 'none'}"
                 + (", ..." if len(units) > 12 else "") + "."),
@@ -1561,8 +1562,7 @@ class BuildMixin:
             existing = [] if _build_only else self._get_descriptors(o.Process)
             for p in existing:
                 p_cat = getattr(p, "category", "") or ""
-                if p.name == name and (not category
-                                       or category.lower() in p_cat.lower()):
+                if p.name == name and in_folder(p_cat, category):
                     return {
                         "process_id": p.id,
                         "process_name": p.name,
@@ -2754,6 +2754,24 @@ class BuildMixin:
         if cutoff:
             config.cutoff = float(cutoff)
 
+        # The target unit must belong to a property of the reference
+        # flow, or openLCA would swap it for another unit. Checked before
+        # the system is made, so a wrong unit leaves no system behind
+        # (0.6.4: it left one)
+        target_fp_ref = target_u_ref = None
+        if target_unit:
+            full = self.client.get(o.Process, process.id)
+            qref = next((ex for ex in ((full.exchanges if full else None) or [])
+                         if getattr(ex, "is_quantitative_reference", False)
+                         and ex.flow), None)
+            if qref is None:
+                return {"error": "the process has no reference flow "
+                                 "to apply target_unit to"}
+            target_fp_ref, target_u_ref, u_err = self._exchange_unit(
+                qref.flow.id, target_unit)
+            if u_err:
+                return {"error": f"target_unit: {u_err}"}
+
         system_id = None
         warnings = []
 
@@ -2817,22 +2835,9 @@ class BuildMixin:
                         )
 
                 if target_unit:
-                    # The unit must belong to a property of the reference
-                    # flow, or openLCA would swap it for another unit
-                    full = self.client.get(o.Process, process.id)
-                    qref = next((ex for ex in ((full.exchanges if full else None) or [])
-                                 if getattr(ex, "is_quantitative_reference", False)
-                                 and ex.flow), None)
-                    if qref is None:
-                        return {"error": "the process has no reference flow "
-                                         "to apply target_unit to"}
-                    fp_ref, u_ref, u_err = self._exchange_unit(
-                        qref.flow.id, target_unit)
-                    if u_err:
-                        return {"error": f"target_unit: {u_err}"}
-                    system.target_unit = u_ref
+                    system.target_unit = target_u_ref
                     if not target_flow_property:
-                        system.target_flow_property = fp_ref
+                        system.target_flow_property = target_fp_ref
 
                 self.client.put(system)
 

@@ -33,7 +33,7 @@ python -m olcabasic
 ```
 
 ```
-olcaBASIC v0.6.3
+olcaBASIC v0.6.4
 Connected to openLCA on port 8080
 Database: 2586 processes, 8 methods
 Family:   flcac (auto-detected)
@@ -80,7 +80,10 @@ adds a NOTE when a process uses one ([docs/CHANGELOG-0.6.1.md](docs/CHANGELOG-0.
 database without EF v3.1, and `SAVE PROGRAM` keeps what ran before an
 error ([docs/CHANGELOG-0.6.2.md](docs/CHANGELOG-0.6.2.md)). 0.6.3 lets
 `SHOW FLOW` take a UUID, and `FIND CHEMICAL` list the processes and flows
-it finds ([docs/CHANGELOG-0.6.3.md](docs/CHANGELOG-0.6.3.md)).
+it finds ([docs/CHANGELOG-0.6.3.md](docs/CHANGELOG-0.6.3.md)). 0.6.4
+closes routes round the rules found in a second review: background
+actors and imports, checks that could not be made, and an EPD's rules
+for `LINK` and `EDIT PROCESS` ([docs/CHANGELOG-0.6.4.md](docs/CHANGELOG-0.6.4.md)).
 Earlier versions are under [Changes](#changes).
 
 ### What the language refuses

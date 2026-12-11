@@ -397,9 +397,10 @@ def test_a_background_process_used_directly_is_refused_at_calculate(
         session, client):
     build(session, client)
     use_directly(client, "A1 | Forestry and sawing", STEEL, 0.5)
-    e = refused(session.run(STEPS), "EPD CALCULATE refused",
-                "no bridge", "A1 | Forestry and sawing")
-    assert "BRIDGE" in e["hint"]
+    # 0.6.4: EPD CHECK finds it first, as CALCULATE would refuse it
+    r = session.run(STEPS)
+    refused(r, "EPD CHECK found 1 problem")
+    assert "linked with no bridge" in r.text and "(rule BR-03)" in r.text
 
 
 def test_a_background_process_used_directly_gives_a_residual_error(
@@ -1317,7 +1318,9 @@ def test_the_bridge_rule_holds_across_products(session, client):
     two.name = "A1 | Forestry and sawing (two)"
     use_directly(client, two.name, STEEL, 0.5)
     two.name = "A1 | Forestry and sawing"
-    refused(session.run(STEPS), "EPD CALCULATE refused", "no bridge")
+    r = session.run(STEPS)
+    refused(r, "EPD CHECK found 1 problem")
+    assert "linked with no bridge" in r.text and "(rule BR-03)" in r.text
 
 
 # ── dry run and help ─────────────────────────────────────────

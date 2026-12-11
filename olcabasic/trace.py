@@ -24,7 +24,8 @@ SCHEMA = 1
 # engine calls whose results are calculations
 CALCULATIONS = {"calculate", "monte_carlo", "run_scenarios",
                 "run_scenarios_csv", "run_sensitivity",
-                "run_sensitivity_csv", "run_parameter_sets"}
+                "run_sensitivity_csv", "run_parameter_sets",
+                "calculate_project"}
 
 
 def _now() -> str:
@@ -169,6 +170,29 @@ class TracingClient:
                            type=_type_name(entity),
                            id=getattr(entity, "id", None),
                            name=getattr(entity, "name", None))
+        return out
+
+    def rpc_call(self, method, params=None):
+        """Raw IPC calls pass through; those that write (data/delete of
+        a folder, data/put) are recorded as writes too (0.6.4)."""
+        out = self._client.rpc_call(method, params)
+        if method in ("data/delete", "data/put") and isinstance(params, dict):
+            _, err = out if isinstance(out, tuple) else (out, None)
+            if not err:
+                self._tracer.write(
+                    "write", line=self._line_of(),
+                    op="delete" if method == "data/delete" else
+                    "create or update",
+                    type=params.get("@type"), id=params.get("@id"),
+                    name=params.get("name"))
+        return out
+
+    def put_source_file(self, *args, **kwargs):
+        out = self._client.put_source_file(*args, **kwargs)
+        ref = args[0] if args else None
+        self._tracer.write("write", line=self._line_of(), op="update",
+                           type="Source", id=getattr(ref, "id", ref),
+                           name=getattr(ref, "name", None), file=True)
         return out
 
     def create_product_system(self, process, config=None):

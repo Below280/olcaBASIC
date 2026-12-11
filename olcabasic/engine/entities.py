@@ -557,7 +557,9 @@ class EntitiesMixin:
             usage = self.entity_usage(word, entity.id, entity.name,
                                       max_hits=5, progress=progress)
             if "error" in usage:
-                return usage
+                return dict(usage, rule="DB-04", error=(
+                    f"Could not check where the {label} '{entity.name}' is "
+                    f"used ({usage['error']}), so it was not deleted."))
             if usage["in_use"]:
                 more = "" if usage["complete"] else " (and possibly others)"
                 return {"rule": "DB-03", "error": f"The {label} '{entity.name}' is still "
@@ -1488,7 +1490,9 @@ class EntitiesMixin:
                         "already_existed": True, "type": "PROJECT"}
             found = self.find_method_strict(method)
             if "error" in found:
-                raise _Refused(found["error"], "method")
+                raise _Refused(found["error"], "method",
+                               found.get("hint", ""),
+                               rule=found.get("rule", "NM-03"))
             m = next(d for d in self._get_descriptors(o.ImpactMethod)
                      if d.id == found["id"])
             project = o.Project(
@@ -1565,13 +1569,17 @@ class EntitiesMixin:
                     copies = [c for c in copies if c["context"] is not None
                               and c["context"].name == value["process"]]
                 if not copies:
+                    calculated = any(not c["is_input"] for c in
+                                     targets.get(value["name"], []))
                     raise _Refused(
                         f"'{system.name}' has no parameter "
                         f"'{value['name']}' that can be set"
+                        + (" (it is calculated from a formula)"
+                           if calculated else "")
                         + (f" in process '{value['process']}'"
                            if value.get("process") else "") + ".", vw,
                         hint=f"SHOW SYSTEM \"{system.name}\" PARAMS lists "
-                             f"them.")
+                             f"them.", rule="PS-01" if calculated else "")
                 for c in copies:
                     redefs.append(o.ParameterRedef(
                         name=value["name"], value=float(value["value"]),

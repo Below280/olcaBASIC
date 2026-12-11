@@ -43,6 +43,21 @@ def set_database_family(family: str) -> None:
 _NAICS = re.compile(r"^(1[1-9]|[2-9]\d)(\s*-\s*\d{2})?\s*:")
 
 
+def in_folder(have: str, want: str) -> bool:
+    """True when the folder path HAVE is WANT or a folder inside it,
+    compared by whole folder names and whatever their case (openLCA
+    does not tell folder names apart by case): '00: Model/Bridges' is in
+    '00: Model', '000: Model 2' is not. A blank WANT matches any folder."""
+    def norm(x):
+        return "/".join(seg.strip().lower()
+                        for seg in (x or "").strip().strip("/").split("/"))
+    w = norm(want)
+    if not w:
+        return True
+    h = norm(have)
+    return h == w or h.startswith(w + "/")
+
+
 def top_folder(category: str) -> str:
     return (category or "").strip().strip("/").split("/")[0].strip()
 

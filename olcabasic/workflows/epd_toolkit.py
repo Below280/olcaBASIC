@@ -146,7 +146,12 @@ class EpdToolkitMixin:
             seen.add(pid)
             st = self.bridge.process_structure(pid)
             if "error" in st:
-                continue
+                # a process that can't be read can't be checked, nor
+                # its impacts split (0.6.4: it was passed over)
+                raise BasicError(
+                    f"Module {code}: a process it uses could not be read "
+                    f"({st['error']}), so the module can't be checked.",
+                    hint="Check that openLCA is running, then try again.")
             bridged = self.i._is_bridge(st["name"], st["category"])
             mine = self.in_folder(st["category"])
             if not bridged and not mine:

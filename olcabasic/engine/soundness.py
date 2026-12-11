@@ -479,13 +479,27 @@ class SoundnessMixin:
             desc = self.find_system(system_ref)
             if desc is None:
                 return {"error": f"Product system '{system_ref}' not found"}
-            ids = set()
+            ids, elementary = set(), set()
             for d in self._foreground(desc, folders):
                 proc = self.client.get(o.Process, d.id)
                 for ex in (proc.exchanges or []) if proc else []:
                     if ex.flow:
                         ids.add(ex.flow.id)
-            return {"flows": sorted(ids)}
+                        kind = getattr(ex.flow, "flow_type", None)
+                        if str(getattr(kind, "value", kind) or "") \
+                                == "ELEMENTARY_FLOW":
+                            elementary.add(ex.flow.id)
+            # the elementary flows olcaBASIC made, whichever program or
+            # session made them (they carry its tag): FA-01 holds for
+            # them in a new session too (0.6.4)
+            seen = self.__dict__.setdefault("_own_flow_cache", {})
+            own = []
+            for fid in sorted(elementary):
+                if fid not in seen:
+                    seen[fid] = self.flow_is_own(fid)
+                if seen[fid]:
+                    own.append(fid)
+            return {"flows": sorted(ids), "own_elementary": own}
         except Exception as ex:
             return {"error": str(ex)}
 

@@ -12,11 +12,20 @@ def validate_category(category: str) -> Optional[str]:
     """Return an error message if the category contains path traversal, else None."""
     if not category:
         return None
-    if '/..' in category or '../' in category or category == '..':
+    # 0.6.4: every folder of the path, not just '../' and '/..'
+    parts = [p.strip() for p in category.split("/")]
+    if any(p in (".", "..") for p in parts):
         return (
-            f"Category '{category}' contains path traversal sequences (..). "
-            f"Use a plain category path like 'Processes/Energy'."
+            f"Category '{category}' contains path traversal (a . or .. "
+            f"folder). Use a plain category path like 'Processes/Energy'."
         )
+    if "\\" in category:
+        return (
+            f"Category '{category}' has a \\ in it. openLCA folders are "
+            f"separated by /."
+        )
+    if any(ord(c) < 32 for c in category):
+        return f"Category '{category}' has a control character in it."
     return None
 
 

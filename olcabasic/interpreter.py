@@ -20,7 +20,8 @@ from .runtime import Runtime
 from .bridge import LCABridge
 from .output import OutputSink, PrintSink, NoInteraction
 from .parser import parse, parse_line, ParseError
-from .background import REFUSAL_HINT as BACKGROUND_HINT, is_background_folder
+from .background import (REFUSAL_HINT as BACKGROUND_HINT,
+                         is_background_folder, in_folder)
 from .errors import BasicError, explain_connection, split_hint
 from .enforce import EnforcementMixin
 from .enforce_model import ModelRulesMixin
@@ -1686,7 +1687,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         # anything is built (0.5.2)
         policy = self._exists_policy(stmt) if epd is None else ""
         if policy in ("USE", "PAUSE", "RENAME") and any(
-                not folder or folder.lower() in c["category"].lower()
+                in_folder(c["category"], folder)
                 for c in self.bridge.process_candidates(name)):
             choice = self._on_exists("bridge", name, folder, stmt.line,
                                      policy)
@@ -2132,7 +2133,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                        f'your own.')
 
     def _process_there(self, name: str, folder: str) -> bool:
-        return any(not folder or folder.lower() in c["category"].lower()
+        return any(in_folder(c["category"], folder)
                    for c in self.bridge.process_candidates(name))
 
     def _rename_process(self, name: str, folder: str, line: int) -> str:
@@ -2268,7 +2269,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         flow that is not in the database, the block has changed: say
         so now, before the flow is made."""
         same = [c for c in self.bridge.process_candidates(name)
-                if not folder or folder.lower() in c["category"].lower()]
+                if in_folder(c["category"], folder)]
         if not same:
             return
         new = []
@@ -2333,7 +2334,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if "error" in result:
             raise BasicError(
                 f"{what} \"{name}\": the process exists, and the block "
-                f"could not be compared with it: {result['error']}", line)
+                f"could not be compared with it: {result['error']}", line,
+                rule="CB-01")
         differences = list(result["differences"])
         if stmt is not None:
             differences += self._declared_differences(process_id, stmt)
@@ -2508,8 +2510,11 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 self.out.write("  NOTE: INPUT NEW and OUTPUT NEW are deprecated. Use "
                       "INPUT MAKE FLOW and OUTPUT MAKE FLOW instead; the old "
                       "form will be removed in a future version.")
-            flow_name = self._renamed("process",
-                                      self._eval_str(ex.flow_name))
+            given = self._eval_str(ex.flow_name)
+            flow_name = self._renamed("flow", given)
+            if flow_name == given:
+                # a process's product flow is renamed with it
+                flow_name = self._renamed("process", given)
             unit = ex.unit
 
             # Determine flow type. New foreground flows go in the
@@ -2811,8 +2816,15 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                 f"could not be read ({e}).", line,
                 hint="Check that openLCA is running, then try again.",
                 rule="DB-02") from None
-        category = getattr(d, "category", "") if d is not None else ""
-        if is_background_folder(category or ""):
+        if d is None:
+            # 0.6.4: not found, so not known to be the model's
+            raise BasicError(
+                f"{command} refused: '{name}' could not be read, so whether "
+                f"it is background data is not known.", line,
+                hint="Check the name with FIND, then try again.",
+                rule="DB-02")
+        category = getattr(d, "category", "") or ""
+        if is_background_folder(category):
             raise BasicError(
                 f"{command} refused: '{name}' is background data, in "
                 f"'{category}'.", line, hint=BACKGROUND_HINT, rule="DB-02")
@@ -2906,8 +2918,14 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             import olca_schema as o
             providers = self.bridge.client.get_providers(
                 o.Ref(id=flow_id, ref_type=o.RefType.Flow))
-        except Exception:
-            return
+        except Exception as e:
+            # not known who makes it: not linked unchecked (0.6.4)
+            raise BasicError(
+                f"Which processes make '{flow_name}' could not be read "
+                f"({e}), so whether USE FLOW would link background data "
+                f"with no bridge is not known.", line,
+                hint="Check that openLCA is running, then try again.",
+                rule="BR-02") from None
         if not providers:
             return
         for tf in providers:
@@ -2915,7 +2933,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             if prov is None:
                 continue
             info = self.bridge.describe_process(prov.id)
-            if info is None or self._is_own_process(info, folder):
+            if info is None:
+                continue            # not read: not taken as your own
+            if self._is_own_process(info, folder):
                 return              # one of your own processes makes it
         unit = unit or "unit"
         first = providers[0].provider
@@ -2942,7 +2962,42 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             if info is not None:
                 epd.check_provider(info, line)
             return
+        editing = getattr(self, "_editing_process", None)
+        if epd is not None and editing and self._epd_check_into(
+                editing, provider_id, line):
+            return
         self._require_bridged(provider_id, folder, line, unit)
+
+    def _epd_check_into(self, process_id: str, provider_id: str,
+                        line: int) -> bool:
+        """EDIT PROCESS and LINK give a process of an EPD's module a new
+        provider: the EPD's provider rules (EPD-08, EPD-14) apply as
+        inside its MODULE block (0.6.4). True when they were applied."""
+        epd = getattr(self.runtime, "epd", None)
+        if epd is None:
+            return False
+        info = self.bridge.describe_process(process_id)
+        if info is None or not epd.in_folder(info["category"]):
+            return False
+        from .workflows.epd import MODULE_ORDER
+        code = info["category"].strip("/").split("/")[-1].upper()
+        if code not in MODULE_ORDER:
+            return False
+        provider = self.bridge.describe_process(provider_id)
+        if provider is None:
+            return False
+        control = epd._tags(process_id).get("control", "")
+        direct = epd._control_of(code, control)
+        saved = (self.runtime.epd_module, epd.current)
+        self.runtime.epd_module = code
+        epd.current = {"module": code, "name": info["name"],
+                       "direct": direct,
+                       "control": "DIRECT" if direct else "NONE"}
+        try:
+            epd.check_provider(provider, line)
+        finally:
+            self.runtime.epd_module, epd.current = saved
+        return True
 
     def _lint_direct_background(self):
         """Kept for callers: background inputs are errors now, so there
@@ -3639,7 +3694,14 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         sid = result.get("system_id")
         if sid:
             loose = self.bridge.system_unbridged(sid, self._build_folders())
-            if "error" not in loose and loose.get("unbridged"):
+            if "error" in loose:
+                # not known whether it keeps the bridge rule: it does
+                # not pass (0.6.4: it passed)
+                result["valid"] = False
+                self.out.write(f"  Whether background processes are linked "
+                               f"with no bridge could not be read "
+                               f"({loose['error']}).")
+            elif loose.get("unbridged"):
                 result["valid"] = False
                 shown = loose["unbridged"][:5]
                 more = len(loose["unbridged"]) - len(shown)
@@ -3741,6 +3803,15 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if etype == "process":
             # A system that holds the process would link to nothing
             held = self.bridge.systems_containing(target["id"])
+            if "error" in held:
+                # not known whether a system holds it (0.6.4: it was
+                # deleted anyway)
+                raise BasicError(
+                    f"Could not check which product systems hold "
+                    f"'{target['name']}' ({held['error']}), so it was not "
+                    f"deleted.", stmt.line,
+                    hint="Check that openLCA is running, then try again.",
+                    rule="DB-04")
             names = [s["name"] for s in held.get("systems", [])]
             if names:
                 listed = ", ".join(f'"{n}"' for n in names[:5]) + (
@@ -3818,6 +3889,8 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         if "error" in result:
             raise BasicError(result["error"], stmt.line, rule=result.get("rule", ""))
         self.out.write(f"  Deleted: {result.get('name', ref)}")
+        if self.runtime.epd is not None:
+            self.runtime.epd._reset_progress()
         if etype == "flow":
             self.runtime.own_elementary.pop(target["id"], None)
         if etype == "product_system":
@@ -4167,7 +4240,17 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         except BasicError as e:
             raise BasicError(e.message.replace("Include file not found",
                                                "File not found"), stmt.line)
-        self.run_program(source, filename)
+        # run inside this program: a parse error stops it, and the
+        # results it has open stay open (0.6.4: run_program printed the
+        # error, went on, and closed the caller's results)
+        source = self._process_includes(source, filename)
+        try:
+            statements = parse(source)
+        except ParseError as e:
+            raise BasicError(f"RUN \"{filename}\": parse error: {e}",
+                             stmt.line) from None
+        self._execute_block(statements)
+        self._flush_print()
 
     def _exec_update_param(self, stmt: UpdateParamStmt):
         """UPDATE PARAMETER: set the variable, and write the openLCA
@@ -4277,6 +4360,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         # one may point it at another background process.
         self._editing_bridge = self._is_bridge(
             proc.name, getattr(proc, "category", "") or "")
+        self._editing_process = proc_id
         # The process's own parameters can be used in the block's amounts,
         # as in a PROCESS block: an amount that uses one keeps its formula
         outer = getattr(self, "_process_params", {})
@@ -4298,6 +4382,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             self.runtime.pop_scope()
             self._process_params = outer
             self._editing_bridge = False
+            self._editing_process = None
 
     def _edit_process(self, stmt, target, proc_id, proc, current):
 
@@ -4435,6 +4520,11 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                     self._note_let_values(spec["amount"])
             if "formula" in spec:
                 upd["formula"] = self._eval_str(spec["formula"])
+                # its program variables become global parameters, as in
+                # a MAKE PROCESS block (0.6.4)
+                for var_name in self._referenced_globals(upd["formula"]):
+                    if var_name.lower() not in self._process_params:
+                        self._sync_global(var_name, line)
             if "unit" in spec:
                 upd["unit"] = spec["unit"]
             if "pedigree" in spec:
@@ -4561,6 +4651,9 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             kwargs["description"] = self._eval_str(stmt.set_description)
         if stmt.set_category is not None:
             kwargs["category"] = self._eval_str(stmt.set_category)
+            # 0.6.4: a process is not moved into background data
+            self._refuse_background_folder(kwargs["category"], "EDIT PROCESS",
+                                           stmt.line)
         if stmt.set_location is not None:
             kwargs["location"] = self._eval_str(stmt.set_location)
         if not kwargs and not fields:
@@ -4867,16 +4960,21 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         # Both ends must identify exactly one process
         src = self.bridge.resolve_process_strict(source_name)
         if "error" in src:
-            raise BasicError(f"Source: {src['error']}", stmt.line)
+            raise BasicError(f"Source: {src['error']}", stmt.line,
+                             rule=src.get("rule", ""))
         tgt = self.bridge.resolve_process_strict(target_name)
         if "error" in tgt:
-            raise BasicError(f"Target: {tgt['error']}", stmt.line)
+            raise BasicError(f"Target: {tgt['error']}", stmt.line,
+                             rule=tgt.get("rule", ""))
         # LINK adds an input to the target: never to background data
         # (0.6.3; found in a review by Gemini)
         self._refuse_background_entity("process", tgt["process_id"],
                                        target_name, "LINK", stmt.line)
-        if not self._is_bridge(tgt.get("process_name", target_name),
-                               tgt.get("category", "")):
+        if self._epd_check_into(tgt["process_id"], src["process_id"],
+                                stmt.line):
+            pass        # the EPD's rules for its modules (0.6.4)
+        elif not self._is_bridge(tgt.get("process_name", target_name),
+                                 tgt.get("category", "")):
             self._require_bridged(src["process_id"],
                                   self.runtime.process_folder, stmt.line,
                                   stmt.unit or "")
