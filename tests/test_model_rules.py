@@ -845,3 +845,70 @@ def test_a_deleted_emission_is_forgotten(session, client):
                     'DELETE PROCESS "Widget"\nDELETE FLOW "Mystery gas"')
     assert r.ok, r.errors
     assert gas not in session.runtime.own_elementary
+
+
+# ── checks that cannot be made refuse (0.6.3) ────────────────
+
+@pytest.mark.parametrize("check, rule", [
+    ("system_unbridged", "BR-03"),
+    ("system_drift", "ST-01"),
+    ("allocation_gaps", "AL-01"),
+])
+def test_a_check_that_cannot_be_made_refuses(session, client, monkeypatch,
+                                             check, rule):
+    """An openLCA error in a check let the calculation go ahead."""
+    assert session.run(BUILT).ok
+    monkeypatch.setattr(session.engine, check,
+                        lambda *a, **k: {"error": "the read failed"})
+    e = err(session.run(CALC))
+    assert e["rule"] == rule
+    assert "could not be checked" in e["message"]
+    assert "the read failed" in e["message"]
+
+
+def test_a_change_whose_systems_could_not_be_read_is_looked_up_again(
+        session, client, monkeypatch):
+    assert session.run(BUILT).ok
+    real = session.engine.systems_containing
+    monkeypatch.setattr(session.engine, "systems_containing",
+                        lambda pid: {"error": "the read failed"})
+    change = (f'EDIT PROCESS "Widget"\n  UPDATE INPUT "{B_STEEL}", 1.5, kg'
+              f'\nEND EDIT')
+    assert session.run(change).ok
+    # still unreadable: not known whether the system is out of date
+    e = err(session.run(CALC))
+    assert e["rule"] == "ST-01" and "can't be read" in e["message"]
+    # readable again: it is out of date, as if marked at the edit
+    monkeypatch.setattr(session.engine, "systems_containing", real)
+    stale(session)
+
+
+def test_a_same_named_system_elsewhere_is_not_held_up(session, client):
+    """Systems to check again were known by name alone, so changing one
+    held up another of the same name in another folder (0.6.3)."""
+    assert session.run(BUILT).ok
+    assert session.run(SETUP.replace("00: Test", "00: Other") + f'''MAKE PROCESS "Gadget"
+  OUTPUT MAKE FLOW "Gadget", 1, kg, PRODUCT
+  INPUT USE PROCESS "{B_STEEL}", 1, kg
+END PROCESS
+MAKE SYSTEM "Gadget"
+''').ok
+    gadget = client.by_name(o.ProductSystem, "Gadget")[0]
+    gadget.name = "Widget"              # same name, another folder
+    client.put(gadget)
+    change = (f'EDIT PROCESS "Widget"\n  UPDATE INPUT "{B_STEEL}", 1.5, kg'
+              f'\nEND EDIT')
+    assert session.run(change).ok
+    widget = next(x for x in client.by_name(o.ProductSystem, "Widget")
+                  if x.id != gadget.id)
+    assert session.interpreter._revalidate_entry("Widget", widget.id)
+    assert session.interpreter._revalidate_entry("Widget", gadget.id) is None
+
+
+def test_a_bridge_that_cannot_be_read_again_is_refused(session, client,
+                                                       monkeypatch):
+    assert session.run(SETUP + BRIDGES).ok
+    monkeypatch.setattr(session.engine, "process_structure",
+                        lambda *a, **k: {"error": "the read failed"})
+    e = err(session.run(SETUP + BRIDGES))
+    assert e["rule"] == "CB-02" and "the read failed" in e["message"]

@@ -1982,7 +1982,12 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             return
         st = self.bridge.process_structure(bridge_id)
         if "error" in st:
-            return
+            # could not be checked: the bridge is not used (0.6.3)
+            raise BasicError(
+                f"MAKE BRIDGE \"{name}\": the bridge exists, and which "
+                f"provider it passes on could not be read ({st['error']}).",
+                line, hint="Check that openLCA is running, then run the "
+                           "block again.", rule="CB-02")
         have = {link["provider_id"]: link["provider"]
                 for link in st["links"]}
         missing = [p for p in wanted if p not in have]
@@ -3371,7 +3376,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
                           f"were not written. Correct the block and put "
                           f"them in EDIT SYSTEM \"{sys_name}\" ... END "
                           f"EDIT.").strip(), rule=e.rule) from None
-        if rebuilt and sys_name in self.runtime.revalidate:
+        if rebuilt and self._revalidate_entry(sys_name, rebuilt) is not None:
             self._validate_rebuilt(rebuilt, sys_name)
 
     def _validate_rebuilt(self, system_id: str, name: str):

@@ -35,12 +35,18 @@ class ModelRulesMixin:
             return
         found = self.bridge.systems_containing(process_id)
         if "error" in found:
+            # which systems hold it can't be read now: ask again before
+            # anything is calculated, and refuse if it still can't be
+            # (0.6.3: this used to be passed over)
+            self.runtime.unmarked_changes.append(
+                (process_id, process_name, why))
             return
         marked = []
         for system in found["systems"]:
             self.runtime.stale_systems[system["id"]] = {
                 "name": system["name"], "process": process_name, "why": why}
-            self.runtime.revalidate.add(system["name"])
+            self.runtime.revalidate.add(
+                (system["name"], system.get("ref_process", "")))
             self._forget_validation(system["id"])
             # an open result of this system no longer matches it
             self._system_changed(system["id"])
@@ -62,7 +68,50 @@ class ModelRulesMixin:
         if self.bridge is not None:
             self.bridge.forget_system_members(system_id)
 
+    def _revalidate_key(self, desc):
+        """The entry in runtime.revalidate for this system, or None.
+        A system to be checked again after a rebuild is known by its
+        name and its reference process: a rebuilt system has a new id
+        but keeps both, and a system of the same name in another folder,
+        made from another process, is not confused with it (0.6.3). An
+        entry with no reference process (openLCA said which systems hold
+        a process without the systems being read) matches by name."""
+        return self._revalidate_entry(desc.name, desc.id)
+
+    def _revalidate_entry(self, name: str, system_id: str):
+        entries = [k for k in self.runtime.revalidate if k[0] == name]
+        if not entries:
+            return None
+        ref = self.bridge.system_reference(system_id)
+        return next((k for k in entries if not k[1] or k[1] == ref), None)
+
+    def _mark_pending(self, line: int, command: str, name: str):
+        """Changes whose product systems could not be read when they
+        were made are looked up now; if they still can't be, nothing is
+        calculated (it is not known whether the system is out of date)."""
+        pending, self.runtime.unmarked_changes = \
+            self.runtime.unmarked_changes, []
+        for i, (pid, pname, why) in enumerate(pending):
+            found = self.bridge.systems_containing(pid)
+            if "error" in found:
+                self.runtime.unmarked_changes = pending[i:]
+                raise BasicError(
+                    f"{command} refused: '{pname}' was changed ({why}), and "
+                    f"which product systems contain it can't be read "
+                    f"({found['error']}), so it is not known whether "
+                    f"'{name}' is out of date.", line,
+                    hint="Check that openLCA is running, then try again.",
+                    rule="ST-01")
+            for system in found["systems"]:
+                self.runtime.stale_systems[system["id"]] = {
+                    "name": system["name"], "process": pname, "why": why}
+                self.runtime.revalidate.add(
+                    (system["name"], system.get("ref_process", "")))
+                self._forget_validation(system["id"])
+
     def _require_fresh(self, desc, line: int, command: str):
+        if self.runtime.unmarked_changes:
+            self._mark_pending(line, command, desc.name)
         stale = self.runtime.stale_systems.get(desc.id)
         if stale is not None:
             raise BasicError(
@@ -76,7 +125,16 @@ class ModelRulesMixin:
         # The bridge rule, read from the database: holds for a system
         # made or relinked outside olcaBASIC (the openLCA app, Python).
         loose = self.bridge.system_unbridged(desc.id, self._build_folders())
-        if "error" not in loose and loose.get("unbridged"):
+        if "error" in loose:
+            # the check could not be made: nothing is calculated on a
+            # system that may break the rule (0.6.3: it was passed over)
+            raise BasicError(
+                f"{command} refused: whether '{desc.name}' links background "
+                f"processes without a bridge could not be checked "
+                f"({loose['error']}).", line,
+                hint="Check that openLCA is running, then try again.",
+                rule="BR-03")
+        if loose.get("unbridged"):
             shown = loose["unbridged"][:5]
             more = len(loose["unbridged"]) - len(shown)
             listing = "\n".join(f"    {u}" for u in shown)
@@ -95,7 +153,13 @@ class ModelRulesMixin:
         # holds after RESET, in a new session, and after edits made in
         # the openLCA app.
         drift = self.bridge.system_drift(desc.id, self._build_folders())
-        if "error" not in drift and drift.get("drift"):
+        if "error" in drift:
+            raise BasicError(
+                f"{command} refused: whether '{desc.name}' still matches its "
+                f"processes could not be checked ({drift['error']}).", line,
+                hint="Check that openLCA is running, then try again.",
+                rule="ST-01")
+        if drift.get("drift"):
             shown = drift["drift"][:5]
             more = len(drift["drift"]) - len(shown)
             listing = "\n".join(f"    {d}" for d in shown)
@@ -109,7 +173,8 @@ class ModelRulesMixin:
                      f"DELETE ON, DELETE SYSTEM \"{desc.name}\", MAKE SYSTEM "
                      f"\"{desc.name}\" (or EPD SYSTEMS for an EPD), then "
                      f"VALIDATE \"{desc.name}\".", rule="ST-01")
-        if desc.name in self.runtime.revalidate:
+        key = self._revalidate_key(desc)
+        if key is not None:
             last = self.runtime.validation.get(desc.id)
             if not last or not last.get("valid", False):
                 raise BasicError(
@@ -118,7 +183,7 @@ class ModelRulesMixin:
                     f"passed VALIDATE since.", line,
                     hint=f"VALIDATE \"{desc.name}\" first (EPD CHECK does "
                          f"it for the systems of an EPD).", rule="VA-02")
-            self.runtime.revalidate.discard(desc.name)
+            self.runtime.revalidate.discard(key)
 
     # ── elementary flows without characterisation factors ────
 
@@ -221,7 +286,12 @@ class ModelRulesMixin:
         found = self.bridge.allocation_gaps(system, allocation or None,
                                             self._build_folders())
         if "error" in found:
-            return                  # the engine reports a bad system or word
+            # could not be checked: nothing is calculated (0.6.3: this
+            # used to be passed over)
+            raise BasicError(
+                f"{command} refused: whether the processes in '{system}' "
+                f"have the allocation factors this calculation needs could "
+                f"not be checked ({found['error']}).", line, rule="AL-01")
         gaps = found["gaps"]
         if not gaps:
             return

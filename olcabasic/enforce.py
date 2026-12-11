@@ -175,7 +175,7 @@ class EnforcementMixin:
     def _require_validated(self, desc, line: int, command: str):
         last = self.runtime.validation.get(desc.id)
         when = "earlier in this session"
-        if last is None and desc.name in self.runtime.revalidate:
+        if last is None and self._revalidate_key(desc) is not None:
             return      # rebuilt after a change: _require_fresh asks for VALIDATE
         if last is None:
             when = "just now"

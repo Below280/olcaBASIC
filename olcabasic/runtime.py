@@ -186,7 +186,10 @@ class Runtime:
         # them changed: id -> {"name", "process", "why"}; and the names
         # of systems that must pass VALIDATE again once rebuilt
         self.stale_systems: Dict[str, Dict] = {}
+        # (name, reference process id) of systems to check again once
+        # rebuilt; changes whose systems could not be read yet
         self.revalidate: set = set()
+        self.unmarked_changes: list = []
 
         # Elementary flows olcaBASIC created (id -> name), the flows
         # already looked at, and the (method, flow id) pairs accepted

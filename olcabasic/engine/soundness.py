@@ -115,6 +115,15 @@ class SoundnessMixin:
         else:
             cache.pop(system_id, None)
 
+    def system_reference(self, system_id: str) -> str:
+        """The id of a product system's reference process, or ''. With
+        the system's name, this is what a system rebuilt from the same
+        process keeps, though its own id is new."""
+        try:
+            return self._system_info(system_id)[0] or ""
+        except Exception:
+            return ""
+
     def systems_containing(self, process_id: str) -> Dict:
         """The product systems that contain a process:
         {"systems": [{"id", "name"}], "how"}. A server with data/get/usage
@@ -129,7 +138,8 @@ class SoundnessMixin:
                     {"@type": "Process", "@id": process_id})
                 if not err:
                     return {"process_id": process_id, "systems": [
-                        {"id": d.get("@id"), "name": d.get("name", "")}
+                        {"id": d.get("@id"), "name": d.get("name", ""),
+                         "ref_process": ""}
                         for d in data or []
                         if d.get("@type") == "ProductSystem"],
                         "how": "asked openLCA"}
@@ -137,7 +147,8 @@ class SoundnessMixin:
             found = []
             for d in self._get_descriptors(o.ProductSystem):
                 if process_id in self._system_members(d.id):
-                    found.append({"id": d.id, "name": d.name})
+                    found.append({"id": d.id, "name": d.name,
+                                  "ref_process": self.system_reference(d.id)})
             return {"process_id": process_id, "systems": found,
                     "how": "read every product system"}
         except Exception as ex:
