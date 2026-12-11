@@ -146,7 +146,7 @@ class DocumentMixin:
                 f"missing or wrong here ({p.clause('document')}):\n"
                 f"{listing}", line,
                 hint="Add the lines to the EPD DOCUMENT block. HELP EPD "
-                     "DOCUMENT shows each one. Nothing was written.")
+                     "DOCUMENT shows each one. Nothing was written.", rule="EPD-19")
 
         statements, missing = self._statements(g, line)
         draft.extend(f"the statement '{k}' ({p.statement_keys[k]})"

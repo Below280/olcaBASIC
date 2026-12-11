@@ -316,3 +316,28 @@ def test_indicator_names_of_the_installed_pack():
         "Global warming potential except emissions and uptake of "
         "biogenic carbon")
     assert plain("Test climate change, total") == "Test climate change, total"
+
+
+@pytest.mark.parametrize("line, new", [
+    ('CONTENT "Timber", 1 kg BIOGENIC 100%',
+     'CONTENT "Timber", 1 m3 BIOGENIC 100%'),
+])
+def test_content_in_a_unit_that_is_not_a_mass_is_refused(reported, tmp_path,
+                                                         line, new):
+    """Checked after a review by Gemini, which thought it would crash:
+    the parser takes only kg, g or t on CONTENT and PACKAGING."""
+    block = full_block(tmp_path).replace(line, new)
+    refused(reported.run(block), "needs a unit: kg, g or t")
+
+
+def test_a_jpeg_with_fill_bytes_is_measured(tmp_path):
+    """Fill bytes and markers with no length before the frame header
+    threw the reader off (0.6.3; found in a review by Gemini)."""
+    import struct
+    from olcabasic.workflows.epd_docx import image_size
+    sof = b"\xff\xc0" + struct.pack(">HBHH", 11, 8, 30, 40) + b"\x01\x01\x11\x00"
+    jpeg = (b"\xff\xd8" + b"\xff\xe0" + struct.pack(">H", 4) + b"JF"
+            + b"\xff\xff\xff" + b"\xff\xd0" + sof + b"\xff\xd9")
+    path = tmp_path / "a.jpg"
+    path.write_bytes(jpeg)
+    assert image_size(str(path)) == (40, 30)

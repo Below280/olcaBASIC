@@ -90,9 +90,19 @@ def image_size(path: str) -> Optional[Tuple[int, int]]:
             if head[:2] == b"\xff\xd8":
                 fh.seek(2)
                 while True:
-                    marker = fh.read(2)
-                    if len(marker) < 2 or marker[0] != 0xFF:
+                    byte = fh.read(1)
+                    if not byte or byte[0] != 0xFF:
                         return None
+                    # fill bytes (0xFF 0xFF ...) before a marker, and
+                    # markers with no length (RST0-7, SOI, EOI, TEM)
+                    kind = fh.read(1)
+                    while kind == b"\xff":
+                        kind = fh.read(1)
+                    if not kind:
+                        return None
+                    marker = b"\xff" + kind
+                    if 0xD0 <= kind[0] <= 0xD9 or kind[0] == 0x01:
+                        continue
                     size = struct.unpack(">H", fh.read(2))[0]
                     if 0xC0 <= marker[1] <= 0xCF and marker[1] not in (
                             0xC4, 0xC8, 0xCC):

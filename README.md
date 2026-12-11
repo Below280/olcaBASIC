@@ -1550,6 +1550,9 @@ A program that would build or calculate a wrong model, or harm the database, is 
 | EPD-14 | refuses before writing | Under a programme, consumption-mix electricity is not used in the manufacturing module A3. | standard |
 | EPD-15 | refuses before writing | Under a programme, EPD CHECK is not skipped. | standard |
 | EPD-16 | checks a result | Under a programme, proxy data stays within the programme's share of any impact indicator, and the data quality checks pass. | standard |
+| EPD-17 | refuses before writing | Under a programme, a process under the manufacturer's direct control takes primary data. | standard |
+| EPD-18 | checks a result | With biogenic carbon, the model's biogenic carbon balances: the uptake in A1 to A3 matches the carbon declared in the product and packaging, A to C add up to zero, and D is zero. | standard |
+| EPD-19 | refuses before writing | Under a programme, EPD DOCUMENT is refused while anything the programme requires in the document is missing or wrong. | standard |
 
 <!-- END COMMAND REFERENCE -->
 

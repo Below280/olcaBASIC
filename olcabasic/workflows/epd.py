@@ -33,7 +33,8 @@ is stored as a semicolon.
 import csv
 import datetime
 import re
-from typing import Dict, List, Optional
+import olca_schema as o
+from typing import Dict, List, Optional, Tuple
 
 from ..errors import BasicError
 from . import en15804, programmes
@@ -283,13 +284,13 @@ def check_definition(name: str, f: Dict, lines: Dict, line: int) -> Dict:
         raise BasicError(
             f"'{method}' is not the EPD method: it holds a shorter list of "
             f"indicators than an EPD reports.", at("method"),
-            hint=f'Use METHOD "{EPD_METHOD}".')
+            hint=f'Use METHOD "{EPD_METHOD}".', rule="EPD-07")
     if "en15804" not in _norm(method):
         raise BasicError(
             f"'{method}' is not an EN 15804+A2 method, and an EPD is "
             f"calculated with one.", at("method"),
             hint=f'Use METHOD "{EPD_METHOD}". FIND METHOD "EN15804" lists '
-                 f'what the database holds.')
+                 f'what the database holds.', rule="EPD-07")
     expected = f.get("expected_categories", EXPECTED_CATEGORIES)
     if not isinstance(expected, int) or expected < 1:
         raise BasicError("CATEGORIES needs a whole number above zero.",
@@ -451,6 +452,11 @@ def field_values(stmt, eval_str, eval_num) -> Dict:
 
 
 # ── the workflow ─────────────────────────────────────────────
+
+
+_ELECTRICITY_WORDS = __import__("re").compile(
+    r"electric|\bpower\b|\bgrid\b|photovolta|\bpv\b|wind ?power|"
+    r"wind turbine|hydro ?power|hydroelectric", __import__("re").IGNORECASE)
 
 class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
     """The active EPD of a session: its definition and how far the
@@ -669,7 +675,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                     stmt.provenance.get("line", stmt.line),
                     hint="Declare DATA PRIMARY with the collected data, or "
                          "mark the process CONTROL NONE if the "
-                         "manufacturer does not control it.")
+                         "manufacturer does not control it.", rule="EPD-17")
         self._notes = []
         self.current = {"module": code, "name": plain, "direct": direct,
                         "control": "DIRECT" if direct else "NONE"}
@@ -760,7 +766,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 hint='Add a line inside the block, for example: DATA '
                      'SECONDARY SOURCE "Database" PROVIDER "ecoinvent 3.11" '
                      'YEAR 2024', rule="EPD-12")
-        looks = "electricity" in f"{name} {provider_name}".lower()
+        looks = self._looks_like_electricity(f"{name} {provider_name}")
         if looks and not stmt.electricity:
             raise BasicError(
                 f"The bridge '{name}' supplies electricity but does not say "
@@ -781,7 +787,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 f"{country}. For that country the market is a sub-national "
                 f"grid ({p.clause('electricity')}).", stmt.line,
                 hint='Point the bridge at the mix of the grid region and '
-                     'name it: REGION "name of the grid region".')
+                     'name it: REGION "name of the grid region".', rule="EPD-13")
 
     # ── MODULE ... END MODULE ────────────────────────────────
 
@@ -1106,8 +1112,17 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
             rows.append(st)
         return rows
 
-    def _programme_findings(self, rows: List[Dict]) -> List[str]:
-        """What the programme profile objects to in the model as built."""
+    @staticmethod
+    def _looks_like_electricity(text: str) -> bool:
+        """A bridge that supplies electricity, by its name or its
+        provider's: the word, or power, grid, photovoltaic, PV, wind or
+        hydro power (0.6.3: only the word 'electricity' was looked for,
+        so 'Power, grid mix' or 'Solar PV, kWh' slipped through)."""
+        return bool(_ELECTRICITY_WORDS.search(text or ""))
+
+    def _programme_findings(self, rows: List[Dict]) -> List[Tuple[str, str]]:
+        """What the programme profile objects to in the model as built,
+        as (rule, text) pairs."""
         p = self.profile
         problems = []
         by_id = {r["id"]: r for r in rows}
@@ -1116,41 +1131,41 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
             if r["is_total"]:
                 continue
             if not tags.get("data"):
-                problems.append(
+                problems.append(("EPD-12",
                     f"'{r['name']}' has no data declaration "
                     f"({p.clause('data_quality')}). Add one with EDIT "
-                    f"PROCESS \"{r['name']}\" ... DATA ... END EDIT.")
+                    f"PROCESS \"{r['name']}\" ... DATA ... END EDIT."))
             if r["is_bridge"]:
                 providers = " ".join(l["provider"] for l in r["links"])
-                looks = "electricity" in f"{r['name']} {providers}".lower()
+                looks = self._looks_like_electricity(f"{r['name']} {providers}")
                 kind = tags.get("electricity")
                 if looks and not kind:
-                    problems.append(
+                    problems.append(("EPD-13",
                         f"'{r['name']}' supplies electricity but does not "
-                        f"say how it is modelled ({p.clause('electricity')}).")
+                        f"say how it is modelled ({p.clause('electricity')})."))
                 if kind in ("RESIDUAL", "CONSUMPTION") and \
                         p.needs_subnational_mix(tags.get("country", "")) \
                         and not tags.get("region"):
-                    problems.append(
+                    problems.append(("EPD-13",
                         f"'{r['name']}' uses a national electricity mix for "
                         f"{tags.get('country')}, where the market is a "
-                        f"sub-national grid ({p.clause('electricity')}).")
+                        f"sub-national grid ({p.clause('electricity')})."))
                 continue
             direct = p.is_direct_control(r["module"], tags.get("control", ""))
             if direct and tags.get("data") and tags["data"] != "PRIMARY":
-                problems.append(
+                problems.append(("EPD-17",
                     f"'{r['name']}' is under direct control but declares "
                     f"{tags['data'].lower()} data "
-                    f"({p.clause('primary_for_own_processes')}).")
+                    f"({p.clause('primary_for_own_processes')})."))
             if direct and r["module"] in p.product_stage:
                 for link in r["links"]:
                     other = by_id.get(link["provider_id"])
                     if other and other["epd"].get("electricity") == "CONSUMPTION":
-                        problems.append(
+                        problems.append(("EPD-14",
                             f"'{r['name']}' is under direct control and "
                             f"takes electricity from the consumption-mix "
                             f"bridge '{other['name']}' "
-                            f"({p.clause('electricity_hierarchy')}).")
+                            f"({p.clause('electricity_hierarchy')})."))
         return problems
 
     def check(self, line: int, skip: bool = False, reason: str = ""):
@@ -1181,7 +1196,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
             for finding in result.get("findings", []):
                 text = f"{code}: {finding['message']}"
                 if finding.get("severity") == "error":
-                    problems.append(text)
+                    problems.append(("VA-01", text))
                 elif finding.get("severity") == "warning":
                     notes.append(text)
 
@@ -1189,9 +1204,9 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
         no_pedigree, no_docs = [], []
         for r in rows:
             if r["is_bridge"] and not r["links"]:
-                problems.append(
+                problems.append(("",
                     f"The bridge '{r['name']}' has no provider, so it "
-                    f"supplies nothing.")
+                    f"supplies nothing."))
             if r["is_total"]:
                 continue
             if r["exchanges_without_pedigree"]:
@@ -1205,8 +1220,9 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
 
         self.out.write(f"  EPD CHECK: {self.name}")
         self.out.write(f"  Product systems validated: {len(systems)}")
-        for text in problems:
-            self.out.write(f"  ERROR: {text}")
+        for rule, text in problems:
+            self.out.write(f"  ERROR: {text}"
+                           + (f" (rule {rule})" if rule else ""))
         for text in notes:
             self.out.write(f"  WARNING: {text}")
         if no_pedigree:
@@ -1223,16 +1239,20 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
         self.check_date = today
         self.i._emit("epd_check", {
             "state": "failed" if problems else "passed",
-            "problems": problems, "warnings": notes,
+            "problems": [t for _, t in problems],
+            "rules": [r for r, _ in problems], "warnings": notes,
             "missing_pedigree": no_pedigree, "missing_description": no_docs})
         if problems:
             self.check_state = "failed"
+            ruled = [r for r, _ in problems if r]
             raise BasicError(
                 f"EPD CHECK found {len(problems)} "
-                f"problem{'s' if len(problems) != 1 else ''} (listed above).",
+                f"problem{'s' if len(problems) != 1 else ''} (listed above"
+                + (f"; rules {', '.join(dict.fromkeys(ruled))}"
+                   if len(set(ruled)) > 1 else "") + ").",
                 line,
                 hint="Fix them, run EPD SYSTEMS again if a process changed, "
-                     "then EPD CHECK.")
+                     "then EPD CHECK.", rule=ruled[0] if ruled else "")
         self.check_state, self.check_reason = "passed", ""
         self.out.write("  EPD CHECK passed. Next: EPD CALCULATE")
 
@@ -1309,7 +1329,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                     hint="Correct the model (the uptake in A1 to A3, the "
                          "carbon co-products carry out, the release or "
                          "export at end of life, module D), then run EPD "
-                         "SYSTEMS, EPD CHECK and EPD CALCULATE again.")
+                         "SYSTEMS, EPD CHECK and EPD CALCULATE again.", rule="EPD-18")
             self.biogenic = found
         self.results = results
         self.out.write("  Module D is shown on its own: it is never part of "
@@ -1406,25 +1426,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
             value = None
             if self.gwp_indicator:
                 self.out.write(f"  Running {b['name']} for 1 kWh...")
-                made = self.bridge.create_system(
-                    b["id"], "prefer_defaults", 1.0, "kWh", None,
-                    self.bridges_folder)
-                if "error" in made:
-                    raise BasicError(
-                        f"Electricity bridge '{b['name']}': "
-                        f"{made['error']}", line,
-                        hint="The climate impact per kWh comes from "
-                             "running the bridge for 1 kWh, so its unit "
-                             "has to convert to kWh.")
-                result = self.bridge.calculate(
-                    made.get("system_id") or made.get("system_name", b["name"]),
-                    self.d["method"], "")
-                if "error" in result:
-                    raise BasicError(
-                        f"Electricity bridge '{b['name']}': "
-                        f"{result['error']}", line)
-                value = next((i["amount"] for i in result["impacts"]
-                              if i["category"] == self.gwp_indicator), None)
+                value = self._gwp_per_kwh(b, line)
             approach = {"CONTRACT": "Contractual instrument",
                         "RESIDUAL": "Residual mix",
                         "CONSUMPTION": "Consumption mix"}[tags["electricity"]]
@@ -1434,6 +1436,52 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 "country": tags.get("country", ""),
                 "region": tags.get("region", ""), "gwp_per_kwh": value})
         return out
+
+    def _gwp_per_kwh(self, b: Dict, line: int):
+        """GWP-GHG of 1 kWh from an electricity bridge. A product system
+        is made for it and deleted again afterwards (0.6.3: EPD REPORT
+        and EPD DOCUMENT left one in the database for each electricity
+        bridge). A system of the bridge that was there already is used
+        and kept, and its result is divided by its own amount."""
+        made = self.bridge.create_system(
+            b["id"], "prefer_defaults", 1.0, "kWh", None,
+            self.bridges_folder)
+        if "error" in made:
+            raise BasicError(
+                f"Electricity bridge '{b['name']}': {made['error']}", line,
+                hint="The climate impact per kWh comes from running the "
+                     "bridge for 1 kWh, so its unit has to convert to kWh.")
+        system_id = made.get("system_id")
+        ours = not made.get("already_existed")
+        per = 1.0
+        try:
+            if not ours:
+                system = self.bridge.client.get(o.ProductSystem, system_id)
+                unit = getattr(getattr(system, "target_unit", None),
+                               "name", "") or ""
+                amount = getattr(system, "target_amount", None) or 0.0
+                if unit.lower() != "kwh" or amount <= 0:
+                    raise BasicError(
+                        f"Electricity bridge '{b['name']}': its product "
+                        f"system '{made.get('system_name')}' is for "
+                        f"{amount:g} {unit or '?'}, so the climate impact "
+                        f"per kWh can't be read from it.", line,
+                        hint="Give that system a target in kWh, or delete "
+                             "it: EPD REPORT makes its own and deletes it.")
+                per = amount
+            result = self.bridge.calculate(
+                system_id or made.get("system_name", b["name"]),
+                self.d["method"], "")
+            if "error" in result:
+                raise BasicError(
+                    f"Electricity bridge '{b['name']}': {result['error']}",
+                    line)
+            value = next((i["amount"] for i in result["impacts"]
+                          if i["category"] == self.gwp_indicator), None)
+            return value / per if value is not None else None
+        finally:
+            if ours and system_id:
+                self.bridge.delete_entity("product_system", system_id)
 
     def _location_based(self, line: int) -> Dict:
         """The results with every electricity bridge on its
@@ -1479,7 +1527,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                 f"EPD REPORT refused: under PROGRAMME \"{p.name}\" the data "
                 f"quality rules have to pass first "
                 f"({p.clause('data_quality')}).", line,
-                hint="Run EPD DATA QUALITY.")
+                hint="Run EPD DATA QUALITY.", rule="EPD-16")
         if not filename.strip():
             raise BasicError("EPD REPORT needs a file name.", line,
                              hint='For example: EPD REPORT "results.csv"')
@@ -1711,7 +1759,7 @@ class EpdWorkflow(EpdToolkitMixin, DocumentMixin):
                             f"the report gave {_fmt(want)}. The model has "
                             f"changed since.", line,
                             hint="Run EPD CHECK, EPD CALCULATE and EPD "
-                                 "REPORT again, then EPD SAVE.")
+                                 "REPORT again, then EPD SAVE.", rule="ST-02")
                 name = f"{d['name']} | {code}"
                 saved = self.bridge.save_result(
                     opened["handle"], name, folder,

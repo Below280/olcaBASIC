@@ -1364,13 +1364,17 @@ END EDIT''')
     assert r.ok, r.errors
 
 
-def test_old_secondary_data_is_an_error_and_counts_as_proxy(session, client):
+def test_old_secondary_data_counts_as_proxy(session, client):
+    """Old secondary data counts as proxy data, which the proxy limit
+    then governs; it is not also refused on its own (0.6.3)."""
     build(session, client, steel_data='DATA SECONDARY SOURCE "Database" '
                                       'PROVIDER "synthetic 0" YEAR 2015')
     r, data = dq(session)
-    assert not r.ok
-    assert any("reference year 2015 is 11 years old" in e and "A.5.3" in e
-               for e in data["errors"])
+    assert not r.ok             # the steel is well over the proxy limit
+    assert any("reference year 2015 is 11 years old" in n and "A.5.3" in n
+               for n in data["notes"])
+    assert not any("11 years old" in e for e in data["errors"])
+    assert "NOTE: 'BRIDGE | Steel | kg': secondary data" in r.text
     steel = next(row for row in data["rows"]
                  if row["process"] == "BRIDGE | Steel | kg")
     assert steel["category"] == "PROXY"
@@ -1735,3 +1739,48 @@ def test_running_systems_again_leaves_the_groups_as_they_are(finished,
     client.calls.clear()
     assert session.run("EPD SYSTEMS").ok
     assert not [c for c in client.calls if c[:2] == ("put", "ProductSystem")]
+
+
+# ── found in a review by Gemini (0.6.3) ──────────────────────
+
+def test_the_primary_data_refusal_names_epd17(session, client):
+    session.run(epd_block() + bridges(client))
+    r = session.run(f'''MODULE A3
+  MAKE PROCESS "Manufacturing"
+    {SECONDARY}
+    OUTPUT MAKE FLOW "Block, at gate", 1, kg, PRODUCT
+  END PROCESS
+  TOTAL "Manufacturing"
+END MODULE''')
+    assert refused(r, "direct control")["rule"] == "EPD-17"
+
+
+def test_the_report_leaves_no_product_system_behind(session, client,
+                                                    tmp_path):
+    """EPD REPORT made a product system for each electricity bridge, to
+    read its climate impact per kWh, and left it in the database."""
+    out = tmp_path / "r.csv"
+    r = session.run(epd_block() + bridges(client) + MODULES
+                    + "EPD SYSTEMS\nEPD CHECK\nEPD CALCULATE\nEPD DATA QUALITY\n")
+    assert r.ok, r.errors
+    before = {s.name for s in client.store["ProductSystem"].values()}
+    assert session.run(f'EPD REPORT "{out}"').ok
+    after = {s.name for s in client.store["ProductSystem"].values()}
+    assert after == before
+    rows = read_report(out)
+    start = rows.index(["Electricity in processes under direct control"])
+    assert float(rows[start + 2][-1]) == pytest.approx(0.25)
+
+
+@pytest.mark.parametrize("text, electricity", [
+    ("BRIDGE | Electricity | kWh", True),
+    ("Power, grid mix", True),
+    ("Solar PV, kWh", True),
+    ("electricity production, photovoltaic", True),
+    ("Steel; hot rolled coil", False),
+    ("Powder coating", False),
+])
+def test_an_electricity_bridge_is_known_by_more_than_the_word(text,
+                                                              electricity):
+    from olcabasic.workflows.epd import EpdWorkflow
+    assert EpdWorkflow._looks_like_electricity(text) is electricity

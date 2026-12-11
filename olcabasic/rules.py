@@ -356,6 +356,22 @@ RULES: List[Rule] = [
          "pass.",
          PROGRAMME, "workflows/epd_toolkit (EPD DATA QUALITY)",
          "no EPD workflow", False, group="EPDs"),
+    Rule("EPD-17", REFUSES,
+         "Under a programme, a process under the manufacturer's direct "
+         "control takes primary data.",
+         PROGRAMME, "workflows/epd (MAKE PROCESS in a MODULE; EPD CHECK)",
+         "no EPD workflow", False, group="EPDs"),
+    Rule("EPD-18", CHECKS,
+         "With biogenic carbon, the model's biogenic carbon balances: the "
+         "uptake in A1 to A3 matches the carbon declared in the product "
+         "and packaging, A to C add up to zero, and D is zero.",
+         STANDARD, "workflows/epd_toolkit (EPD CALCULATE)",
+         "no EPD workflow", False, group="EPDs"),
+    Rule("EPD-19", REFUSES,
+         "Under a programme, EPD DOCUMENT is refused while anything the "
+         "programme requires in the document is missing or wrong.",
+         PROGRAMME, "workflows/epd_document (EPD DOCUMENT)",
+         "no EPD workflow", False, group="EPDs"),
 ]
 
 BY_ID: Dict[str, Rule] = {r.id: r for r in RULES}

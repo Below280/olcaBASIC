@@ -255,6 +255,7 @@ class EpdToolkitMixin:
         gwp = self.gwp_indicator
         year_now = self.today().year
         errors: List[str] = []
+        notes: List[str] = []
 
         split = {}
         for code in self.d["modules"]:
@@ -312,12 +313,14 @@ class EpdToolkitMixin:
                     f"{age} years old; the limit is "
                     f"{p.primary_max_age_years} ({p.clause('primary_age')}).")
             if category == "SECONDARY" and age > p.secondary_max_age_years:
+                # counted as proxy data, which the proxy limit then
+                # governs (0.6.3: it was also refused outright)
                 e["effective"] = "PROXY"
-                errors.append(
+                notes.append(
                     f"'{e['name']}': secondary data with reference year "
-                    f"{e['year']} is {age} years old; the limit is "
-                    f"{p.secondary_max_age_years}, and older data counts as "
-                    f"proxy data ({p.clause('secondary_age')}).")
+                    f"{e['year']} is {age} years old, over "
+                    f"{p.secondary_max_age_years}, so it counts as proxy "
+                    f"data ({p.clause('secondary_age')}).")
 
         # Share of primary data, and the rows above the threshold
         stage = [c for c in p.product_stage if c in split]
@@ -469,7 +472,7 @@ class EpdToolkitMixin:
                          for e, n in coverage],
             "impact_indicators": len(impact),
             "indicators_reported": len(self.categories),
-            "unrated": unrated, "errors": errors,
+            "unrated": unrated, "errors": errors, "notes": notes,
             # for the register; not part of the structured result
             "_entries": entries, "_needed": needed,
         }
@@ -539,6 +542,8 @@ class EpdToolkitMixin:
         out.write(f"  The EPD has to carry the programme's statement on how "
                   f"the share of primary data is calculated "
                   f"({p.clause('primary_share_statement')}).")
+        for text in a.get("notes", []):
+            out.write(f"  NOTE: {text}")
         for text in a["errors"]:
             out.write(f"  ERROR: {text}")
 
