@@ -999,3 +999,31 @@ def test_a_folder_that_cannot_be_read_refuses_the_change(session, client,
     e = err(session.run(
         f'LINK PROCESS "{B_ELEC}" TO PROCESS "{steel.id}" WITH 1, kWh'))
     assert e["rule"] == "DB-02" and "could not be read" in e["message"]
+
+
+@pytest.mark.parametrize("formula, bad", [
+    ("min(3; 2)", False), ("min(abs(a); b)", False),
+    ("min(3,2)", True), ("min(abs(a), b)", True), ("max(1; min(a, b))", True),
+    ("0,5 * a", True),
+])
+def test_a_comma_in_a_formula_is_caught_inside_nested_calls(formula, bad):
+    """min(abs(a), b) got past the check (0.6.3; found in a review by
+    Gemini): openLCA reads a comma wrong without saying so."""
+    from olcabasic.engine.validators import validate_formula
+    assert bool(validate_formula(formula)) is bad
+
+
+def test_the_audit_reads_units_and_names_whole(session, client):
+    """'m' matched inside 'tkm', and a parameter 'a' counted as used
+    wherever an 'a' appeared (0.6.3; found in a review by Gemini)."""
+    assert session.run(SETUP + BRIDGES + f'''MAKE PROCESS "Haul"
+  PARAMETER a = 2
+  PARAMETER area = 3
+  OUTPUT MAKE FLOW "Haul", 1, kg, PRODUCT
+  INPUT USE PROCESS "{B_STEEL}", area, kg
+END PROCESS''').ok
+    found = session.engine.audit_model("00: Test")
+    orphans = {f["message"].split("'")[1] for f in found["findings"]
+               if f["check"] == "orphaned_parameter"
+               and f["process"] == "Haul"}
+    assert "a" in orphans and "area" not in orphans

@@ -63,12 +63,27 @@ def validate_formula(formula: str, index: int = 0) -> Optional[str]:
         )
     # openLCA separates the values of a function with ;. Given a comma,
     # min(3,2) comes out as 1 on openLCA 2.7.0, with no error.
-    if re.search(r"[A-Za-z_]\w*\s*\([^()]*,", formula):
-        return (
-            f"Exchange {index}: formula '{formula}' separates the values "
-            f"of a function with a comma. openLCA reads them with ; "
-            f"(min(a; b)), and gets a comma wrong without saying so."
-        )
+    # The brackets are followed, so a comma after a nested call,
+    # min(abs(a), b), is caught too (0.6.3; found in a review by Gemini).
+    depth = 0
+    for ch in formula:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == ",":
+            if depth > 0:
+                return (
+                    f"Exchange {index}: formula '{formula}' separates the "
+                    f"values of a function with a comma. openLCA reads "
+                    f"them with ; (min(a; b)), and gets a comma wrong "
+                    f"without saying so."
+                )
+            return (
+                f"Exchange {index}: formula '{formula}' has a comma. "
+                f"openLCA writes decimals with a point (0.5) and separates "
+                f"values with ; ."
+            )
     return None
 
 

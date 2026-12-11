@@ -322,13 +322,17 @@ class AuditMixin:
                         "_km": "length", "_m": "length",
                         "_tkm": "transport",
                     }
-                    ex_property = None
+                    # the exchange's unit by its whole name, and the
+                    # parameter by its longest matching ending (0.6.3: 'm'
+                    # matched inside 'tkm' and 'mj', and '_m' ends
+                    # '_tkm'; found in a review by Gemini)
+                    ex_property = unit_hints.get(
+                        "_" + unit.replace("*", "").replace(" ", ""))
                     param_property = None
-                    for suffix, prop in unit_hints.items():
-                        if unit.replace("*", "") in suffix.strip("_"):
-                            ex_property = prop
+                    for suffix in sorted(unit_hints, key=len, reverse=True):
                         if pname_lower.endswith(suffix):
-                            param_property = prop
+                            param_property = unit_hints[suffix]
+                            break
                     if (param_property and ex_property
                             and param_property != ex_property):
                         findings.append({
@@ -350,14 +354,18 @@ class AuditMixin:
                 for ex in proc.get("exchanges", [])
             )
             all_param_formulas = " ".join(
-                (p.get("formula", "") or "") + " " + p.get("name", "")
+                p.get("formula", "") or ""
                 for p in proc.get("parameters", [])
                 if not p.get("is_input", True)  # calculated params have formulas
             )
-            all_formulas = all_exchange_formulas + " " + all_param_formulas
+            # names, not text: 'a' is not used because 'area' is
+            # (0.6.3; found in a review by Gemini)
+            used_names = {n.lower() for n in re.findall(
+                r"[A-Za-z_][A-Za-z0-9_]*",
+                all_exchange_formulas + " " + all_param_formulas)}
 
             for pname in param_names:
-                if pname not in all_formulas:
+                if pname.lower() not in used_names:
                     findings.append({
                         "severity": "info",
                         "process": proc_name,
