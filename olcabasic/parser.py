@@ -2578,7 +2578,8 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                     f"openLCA's if() does not take a number as true or "
                     f"false.", line,
                     hint="For example: IF(switch = 0; 1; 0), or "
-                         "IF(switch <> 0; 1; 0) for 'any number but 0'.")
+                         "IF(switch <> 0; 1; 0) for 'any number but 0'.",
+                    rule="FM-02")
             return FuncCall("IF", args)
         if upper in ("AND", "OR"):
             if not args:
@@ -2588,7 +2589,7 @@ class Parser(ResultsParserMixin, FieldsParserMixin, EntitiesParserMixin,
                 if not _is_condition(a):
                     raise ParseError(
                         f"The values of {upper}( are conditions, such as "
-                        f"a = 1, as in openLCA.", line)
+                        f"a = 1, as in openLCA.", line, rule="FM-02")
             expr = args[0]
             for a in args[1:]:
                 expr = LogicalOp(expr, upper, a)

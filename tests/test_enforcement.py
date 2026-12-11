@@ -858,3 +858,51 @@ def test_pwd_says_where_make_will_build(session):
     assert "Build processes:  00: Default folder (none set)" in text
     text = session.run('SET PROCESS FOLDER "00: Mine"\nPWD').text
     assert "Build flows:      00: Mine (the process folder)" in text
+
+
+def test_show_flow_takes_a_uuid(session, client):
+    """It said 'Flow not found' and named rule NM-02 (0.6.3)."""
+    import olca_schema as o
+    flow = client.by_name(o.Flow, "Carbon dioxide, fossil")[0]
+    r = session.run(f'SHOW FLOW "{flow.id}"')
+    assert r.ok, r.errors
+    assert "Carbon dioxide, fossil" in r.text
+
+
+def test_a_flow_not_found_is_an_error_not_a_rule(session):
+    e = err(session.run('SHOW FLOW "No such flow at all"'))
+    assert "rule" not in e and "(rule" not in e["message"]
+
+
+def test_find_chemical_lists_what_it_finds(session, client, monkeypatch):
+    """It gave only how many processes matched (0.6.3)."""
+    import io
+    import json
+    import urllib.request
+    reply = {"InformationList": {"Information": [{"Synonym": [
+        "sodium hydroxide", "Caustic soda", "1310-73-2", "Lye"]}]}}
+
+    class Answer(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(urllib.request, "urlopen",
+                        lambda *a, **k: Answer(json.dumps(reply).encode()))
+    import olca_schema as o
+    client.add_flow("sodium hydroxide, without water", "Mass",
+                    o.FlowType.PRODUCT_FLOW, "Chemicals")
+    r = session.run('FIND CHEMICAL "sodium hydroxide"')
+    assert r.ok, r.errors
+    assert "CAS 1310-73-2" in r.text
+    assert "Flows with one of these names" in r.text
+    assert "sodium hydroxide, without water" in r.text
+    assert "[" not in r.text.split("Also called")[0]
+
+
+def test_a_number_as_the_condition_of_if_names_fm02(session):
+    """The parser refused it without naming the rule (0.6.3)."""
+    e = err(session.run("LET x = 1\nLET y = IF(x; 1; 0)"))
+    assert e.get("rule") == "FM-02"

@@ -241,6 +241,10 @@ class ResolveMixin:
         preferred, then the whole database is searched.
         """
         flows = self.get_descriptors(o.Flow)
+        if _is_uuid(name):
+            # a flow given by its UUID, as a process can be (0.6.3)
+            hit = next((f for f in flows if f.id == name.strip()), None)
+            return self._flow_result(hit) if hit is not None else None
 
         if category:
             prefixes = [category] if isinstance(category, str) else list(category)

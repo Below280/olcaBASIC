@@ -33,7 +33,7 @@ python -m olcabasic
 ```
 
 ```
-olcaBASIC v0.6.2
+olcaBASIC v0.6.3
 Connected to openLCA on port 8080
 Database: 2586 processes, 8 methods
 Family:   flcac (auto-detected)
@@ -78,7 +78,9 @@ process in another of your 00: folders being refused at `CALCULATE`, and
 adds a NOTE when a process uses one ([docs/CHANGELOG-0.6.1.md](docs/CHANGELOG-0.6.1.md)).
 0.6.2 stops `VALIDATE ... WITH CALCULATION` failing a linked system on a
 database without EF v3.1, and `SAVE PROGRAM` keeps what ran before an
-error ([docs/CHANGELOG-0.6.2.md](docs/CHANGELOG-0.6.2.md)).
+error ([docs/CHANGELOG-0.6.2.md](docs/CHANGELOG-0.6.2.md)). 0.6.3 lets
+`SHOW FLOW` take a UUID, and `FIND CHEMICAL` list the processes and flows
+it finds ([docs/CHANGELOG-0.6.3.md](docs/CHANGELOG-0.6.3.md)).
 Earlier versions are under [Changes](#changes).
 
 ### What the language refuses
@@ -865,7 +867,7 @@ SET FLOW FOLDER "path"
 | `FIND SYSTEM` | olcaBASIC | Search product systems by name |
 | `FIND METHOD` | olcaBASIC | Search impact methods by name |
 | `FIND UNIT` | olcaBASIC | Look up a unit and the flow property it belongs to |
-| `FIND CHEMICAL` | olcaBASIC | Look up a chemical's synonyms on PubChem |
+| `FIND CHEMICAL` | olcaBASIC | Look up a chemical's CAS number and other names on PubChem, and list the processes and flows with those names |
 | `SHOW PROCESS` | olcaBASIC | Show a process: exchanges, parameters, data quality, and its other fields |
 | `SHOW FLOW` | olcaBASIC | Show a flow: type, folder, units, or where it is used |
 | `SHOW SYSTEM` | olcaBASIC | Show a product system, its parameters, links, parameter sets or groups |
@@ -881,7 +883,7 @@ FIND UNIT "unit"
 FIND CHEMICAL "name or CAS number"
 SHOW PROCESS "name" [INPUTS|OUTPUTS|PARAMS|QUALITY|LOCATION|DESCRIPTION|
                      FIELDS|DOCUMENT|ALLOCATION|SOCIAL]
-SHOW FLOW "name" [UNITS|DESCRIPTION|FIELDS|USAGE [LIMIT n]]
+SHOW FLOW "name or UUID" [UNITS|DESCRIPTION|FIELDS|USAGE [LIMIT n]]
 SHOW SYSTEM "name" [PARAMS ["text"] [FROM "names.csv"] [SAVE "values.csv"] | LINKS ["text"] | SETS | GROUPS]
 DATABASE INFO
 DATABASE FAMILY "ecoinvent"|"flcac"

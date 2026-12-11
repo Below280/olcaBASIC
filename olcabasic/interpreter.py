@@ -42,7 +42,7 @@ from .formatting import (
     format_impacts, format_scenarios, format_sensitivity,
     format_processes, format_methods, format_systems,
     format_process_details, format_database_info, format_params,
-    format_generic, format_flows, format_table, format_tree, results_to_csv,
+    format_generic, format_chemical, format_flows, format_table, format_tree, results_to_csv,
     format_dq_systems, exchange_amount, param_values_of, format_flow_details,
     process_extras_summary,
 )
@@ -3973,7 +3973,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         elif etype == "CHEMICAL":
             result = self.bridge.chemical_synonyms(term)
             self._emit("chemical_synonyms", result)
-            self.out.write(format_generic(result))
+            self.out.write(format_chemical(result))
         elif etype == "UNIT":
             result = self.bridge.find_unit(term)
             self._emit("find_unit", result)
@@ -4188,7 +4188,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         found = self.bridge.find_flow(target, "", "")
         if not found:
             raise BasicError(self.bridge.not_found("Flow", target, o.Flow),
-                             stmt.line, rule="NM-02")
+                             stmt.line)
         if found.get("ambiguous"):
             raise BasicError(f"'{target}' matches {found['ambiguous']} flows. "
                              f"Give the exact name of the one you mean.",
@@ -4755,7 +4755,7 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             found = self.bridge.find_flow(ref, "", "")
             if not found:
                 raise BasicError(self.bridge.not_found("Flow", ref, o.Flow),
-                                 stmt.line, rule="NM-02")
+                                 stmt.line)
             if found.get("ambiguous"):
                 raise BasicError(f"'{ref}' matches {found['ambiguous']} flows. "
                                  f"Give the exact name of the one you mean.",

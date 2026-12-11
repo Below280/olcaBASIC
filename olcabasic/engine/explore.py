@@ -381,12 +381,14 @@ class ExploreMixin:
             }
 
             # Search the openLCA database for matches
-            if search_database and useful:
+            names = [chemical_name] + [
+                x for x in useful if x.lower() != chemical_name.lower()]
+            if search_database and names:
                 db_matches = []
                 seen_ids = set()
                 processes = self._get_descriptors(o.Process)
 
-                for synonym in useful[:10]:
+                for synonym in names[:10]:
                     term = synonym.lower()
                     for p in processes:
                         if p.id in seen_ids:
@@ -406,6 +408,30 @@ class ExploreMixin:
 
                 result["database_matches"] = db_matches
                 result["database_match_count"] = len(db_matches)
+
+                # the flows too: an elementary flow or a product can be
+                # named for the chemical where no process is (0.6.3)
+                flow_matches, seen_flows = [], set()
+                flows = self._get_descriptors(o.Flow)
+                for synonym in names[:10]:
+                    term = synonym.lower()
+                    for f in flows:
+                        if f.id in seen_flows or term not in f.name.lower():
+                            continue
+                        kind = getattr(f, "flow_type", None)
+                        flow_matches.append({
+                            "id": f.id, "name": f.name,
+                            "matched_synonym": synonym,
+                            "type": getattr(kind, "value", kind) or "",
+                            "category": getattr(f, "category", "") or "",
+                        })
+                        seen_flows.add(f.id)
+                        if len(flow_matches) >= 30:
+                            break
+                    if len(flow_matches) >= 30:
+                        break
+                result["flow_matches"] = flow_matches
+                result["flow_match_count"] = len(flow_matches)
 
             return result
 

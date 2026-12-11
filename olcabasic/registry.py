@@ -210,9 +210,12 @@ COMMANDS: List[Command] = [
     Command(
         name="FIND CHEMICAL", topic="EXPLORE",
         usage='FIND CHEMICAL "name or CAS number"',
-        summary="Look up a chemical's synonyms on PubChem",
+        summary="Look up a chemical's CAS number and other names on PubChem, and list the processes and flows with those names",
         example='FIND CHEMICAL "caustic soda"',
-        notes="This sends the name to PubChem over the internet.",
+        notes="This sends the name to PubChem over the internet. The "
+              "processes and flows whose names contain the chemical's name "
+              "or one of its other names are listed with their folders and "
+              "UUIDs, for SHOW PROCESS or SHOW FLOW.",
         statements=("FindStmt",)),
     Command(
         name="SHOW PROCESS", topic="EXPLORE",
@@ -229,7 +232,7 @@ COMMANDS: List[Command] = [
         statements=("ShowStmt",)),
     Command(
         name="SHOW FLOW", topic="EXPLORE",
-        usage='SHOW FLOW "name" [UNITS|DESCRIPTION|FIELDS|USAGE [LIMIT n]]',
+        usage='SHOW FLOW "name or UUID" [UNITS|DESCRIPTION|FIELDS|USAGE [LIMIT n]]',
         summary="Show a flow: type, folder, units, or where it is used",
         example='SHOW FLOW "Concrete block" UNITS\nSHOW FLOW "Concrete block" USAGE LIMIT 5',
         notes="USAGE lists the processes and impact categories that use "

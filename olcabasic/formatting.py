@@ -547,6 +547,55 @@ def format_generic(results: Dict) -> str:
     return "\n".join(lines)
 
 
+def format_chemical(result: Dict) -> str:
+    """FIND CHEMICAL: what PubChem calls it, then the processes and
+    flows in the database with one of those names, each with its folder
+    and UUID (0.6.3: it gave only how many there were)."""
+    if "error" in result:
+        tip = result.get("suggestion")
+        return f"  Error: {result['error']}" + (f". {tip}." if tip else "")
+    out = [f"  {result.get('query', '')}"
+           + (f": CAS {result['cas_number']}" if result.get("cas_number")
+              else "") + " (from PubChem)"]
+    names = [n for n in result.get("synonyms", [])
+             if n.lower() != str(result.get("query", "")).lower()
+             and n != result.get("cas_number")]
+    if names:
+        out.append(f"  Also called: {', '.join(names[:12])}"
+                   + (" ..." if len(names) > 12 else ""))
+    procs = result.get("database_matches")
+    flows = result.get("flow_matches")
+    if procs is None and flows is None:
+        return "\n".join(out)
+
+    def short(text, n=60):
+        text = str(text or "")
+        return text if len(text) <= n else text[:n - 3] + "..."
+
+    if procs:
+        more = " (the first 20)" if len(procs) >= 20 else ""
+        out.append(f"\n  Processes with one of these names{more}:")
+        out.append(format_table(
+            ["Process", "Folder", "UUID"],
+            [[short(p["name"]), short(p.get("category"), 40), p["id"]]
+             for p in procs]))
+    if flows:
+        more = " (the first 30)" if len(flows) >= 30 else ""
+        out.append(f"\n  Flows with one of these names{more}:")
+        out.append(format_table(
+            ["Flow", "Type", "Folder", "UUID"],
+            [[short(f["name"]), str(f.get("type", "")).replace(
+                "_FLOW", "").lower(), short(f.get("category"), 40), f["id"]]
+             for f in flows]))
+    if not procs and not flows:
+        out.append("  No process or flow in the database has one of these "
+                   "names. FIND PROCESS or FIND FLOW with part of a name "
+                   "looks more widely.")
+    else:
+        out.append("\n  SHOW PROCESS or SHOW FLOW with a UUID shows one.")
+    return "\n".join(out)
+
+
 def results_to_csv(results: Dict, results_type: str) -> str:
     """Convert results to CSV string."""
     output = io.StringIO()
