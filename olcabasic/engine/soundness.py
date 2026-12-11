@@ -62,6 +62,15 @@ def _named_bridge(name: str, category: str = "") -> bool:
     return is_bridge(name, category)
 
 
+_NAME = __import__("re").compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _names_in(formula) -> Set[str]:
+    """The names a formula could refer to, in lower case (openLCA does
+    not tell parameter names apart by case)."""
+    return {n.lower() for n in _NAME.findall(formula or "")}
+
+
 class SoundnessMixin:
 
     # ── which processes a system holds ───────────────────────
@@ -306,7 +315,9 @@ class SoundnessMixin:
                 continue
             top = (getattr(d, "category", "") or "").strip("/") \
                 .split("/")[0].lower()
-            if top in tops:
+            # a process in any 00: folder is the user's own (0.5.2), and
+            # is checked as foreground wherever it is (0.6.3)
+            if top in tops or top.startswith("00:"):
                 out.append(d)
         return sorted(out, key=lambda d: d.name or "")
 
@@ -346,14 +357,36 @@ class SoundnessMixin:
                                 "where": f"parameter {p.name} of "
                                          f"'{process.name}'",
                                 "processes": len(foreground)}
+            # A global parameter counts only if the system uses it: named
+            # in a formula of a foreground process, or in the formula of
+            # a global parameter that is (0.6.3: any uncertain global
+            # parameter in the database let MONTECARLO through)
+            used = set()
+            for d in foreground:
+                process = self.client.get(o.Process, d.id)
+                for ex in (process.exchanges if process else None) or []:
+                    used |= _names_in(getattr(ex, "amount_formula", ""))
+                for p in (process.parameters if process else None) or []:
+                    used |= _names_in(getattr(p, "formula", ""))
+            globals_ = {}
             for d in self._get_descriptors(o.Parameter):
                 param = self.client.get(o.Parameter, d.id)
-                if param is None or not self._is_global(param):
+                if param is not None and self._is_global(param):
+                    globals_[(param.name or "").lower()] = param
+            todo = [n for n in used if n in globals_]
+            seen = set()
+            while todo:
+                name = todo.pop()
+                if name in seen:
                     continue
+                seen.add(name)
+                param = globals_[name]
                 if self._has_uncertainty(param.uncertainty):
                     return {"has_uncertainty": True,
                             "where": f"global parameter {param.name}",
                             "processes": len(foreground)}
+                todo += [n for n in _names_in(getattr(param, "formula", ""))
+                         if n in globals_]
             return {"has_uncertainty": False, "where": "",
                     "processes": len(foreground)}
         except Exception as ex:

@@ -912,3 +912,65 @@ def test_a_bridge_that_cannot_be_read_again_is_refused(session, client,
                         lambda *a, **k: {"error": "the read failed"})
     e = err(session.run(SETUP + BRIDGES))
     assert e["rule"] == "CB-02" and "the read failed" in e["message"]
+
+
+# ── found in a review by Gemini (0.6.3) ──────────────────────
+
+def _uncertain_global(client, name):
+    p = o.Parameter(id=f"{name}-id", name=name, value=1.0,
+                    parameter_scope=o.ParameterScope.GLOBAL_SCOPE,
+                    is_input_parameter=True,
+                    uncertainty=o.Uncertainty(
+                        distribution_type=o.UncertaintyType.LOG_NORMAL_DISTRIBUTION,
+                        geom_mean=1.0, geom_sd=1.2))
+    client.put(p)
+
+
+def test_an_uncertain_global_parameter_the_system_does_not_use(session,
+                                                               client):
+    """Any uncertain global parameter in the database let MONTECARLO
+    through on a system with nothing uncertain."""
+    _uncertain_global(client, "unrelated_switch")
+    code = widget() + 'MAKE SYSTEM "Widget"\n' + MC
+    e = err(session.run(code))
+    assert e["rule"] == "UN-01"
+
+
+def test_an_uncertain_global_parameter_the_system_uses(session, client):
+    """The widget's electricity is the global parameter elec."""
+    assert session.run(widget() + 'MAKE SYSTEM "Widget"\n').ok
+    param = client.by_name(o.Parameter, "elec")[0]
+    param.uncertainty = o.Uncertainty(
+        distribution_type=o.UncertaintyType.LOG_NORMAL_DISTRIBUTION,
+        geom_mean=2.5, geom_sd=1.2)
+    client.put(param)
+    r = session.run(MC)
+    assert r.ok, r.errors
+
+
+def test_a_relink_in_the_app_is_seen_by_the_next_program(session, client):
+    """The system's links were read once a session, so a system relinked
+    in the openLCA app (same id) was checked against the old links."""
+    assert session.run(BUILT).ok
+    assert session.run(CALC).ok             # the links are read here
+    _relink_past_the_bridge(client, "Widget", B_STEEL, _STEEL_BG)
+    e = err(session.run(CALC))
+    assert e["rule"] == "BR-03"
+
+
+def test_a_process_in_another_00_folder_is_foreground(session, client):
+    """Checks of a system looked only at the build folders and the
+    reference process's folder, not at the user's other 00: folders."""
+    assert session.run(SETUP + BRIDGES + SETUP.replace("00: Test", "00: Parts") +
+                       f'''MAKE PROCESS "Part"
+  OUTPUT MAKE FLOW "Part", 1, kg, PRODUCT
+  INPUT USE PROCESS "{B_STEEL}", 1, kg
+END PROCESS''').ok
+    assert session.run(SETUP + '''MAKE PROCESS "Assembly"
+  OUTPUT MAKE FLOW "Assembly", 1, kg, PRODUCT
+  INPUT USE PROCESS "Part", 2, kg
+END PROCESS
+MAKE SYSTEM "Assembly"''').ok
+    system = client.by_name(o.ProductSystem, "Assembly")[0]
+    names = {d.name for d in session.engine._foreground(system, [])}
+    assert {"Assembly", "Part"} <= names
