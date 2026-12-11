@@ -1528,7 +1528,7 @@ A program that would build or calculate a wrong model, or harm the database, is 
 | FM-02 | refuses before writing | The condition of IF( is a comparison, not a number. | openLCA requirement |
 | FM-03 | refuses before writing | Text, RESULT(...) and functions that are not openLCA's do not go into a formula. | openLCA requirement |
 | DB-01 | protects the database | Nothing is built in a background folder. | Below280 convention |
-| DB-02 | protects the database | Background data is not edited, renamed, moved or deleted, and a background folder is not deleted. | Below280 convention |
+| DB-02 | protects the database | Background data is not edited, linked into, renamed, moved or deleted, and a background folder is not deleted. Two exceptions change no result: EDIT FLOW can add a flow property (a unit conversion) to a background flow, and PARAMETERISE, with CONFIRM (PE-01), can turn a background process's amounts into parameters to be varied. | Below280 convention |
 | DB-03 | protects the database | Nothing still in use is deleted: a process in a product system, a flow in a process or an impact category, anything used from outside a folder being cleared. | Below280 convention |
 | DB-04 | protects the database | If the check of where something is used cannot finish, nothing is deleted. | Below280 convention |
 | PE-01 | refuses before writing | PARAMETERISE (amounts of a process rewritten as parameters) needs CONFIRM, and with ALL a person's yes at the terminal. | Below280 convention |

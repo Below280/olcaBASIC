@@ -242,10 +242,14 @@ RULES: List[Rule] = [
          BELOW280, "interpreter._refuse_background_folder",
          "no check", False, group="The database"),
     Rule("DB-02", PROTECTS,
-         "Background data is not edited, renamed, moved or deleted, and "
-         "a background folder is not deleted.",
-         BELOW280, "interpreter._refuse_background_entity; "
-         "interp_entities; DELETE FOLDER",
+         "Background data is not edited, linked into, renamed, moved or "
+         "deleted, and a background folder is not deleted. Two "
+         "exceptions change no result: EDIT FLOW can add a flow property "
+         "(a unit conversion) to a background flow, and PARAMETERISE, "
+         "with CONFIRM (PE-01), can turn a background process's amounts "
+         "into parameters to be varied.",
+         BELOW280, "interpreter._refuse_background_entity (EDIT, LINK, "
+         "MOVE, DELETE); interp_entities; DELETE FOLDER",
          "no check", False, group="The database"),
     Rule("DB-03", PROTECTS,
          "Nothing still in use is deleted: a process in a product system, "

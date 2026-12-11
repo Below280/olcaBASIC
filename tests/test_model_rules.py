@@ -974,3 +974,28 @@ MAKE SYSTEM "Assembly"''').ok
     system = client.by_name(o.ProductSystem, "Assembly")[0]
     names = {d.name for d in session.engine._foreground(system, [])}
     assert {"Assembly", "Part"} <= names
+
+
+def test_link_into_a_background_process_is_refused(session, client):
+    """LINK checked its source, not its target (0.6.3; found in a review
+    by Gemini): a bridge could be linked into a background process."""
+    assert session.run(SETUP + BRIDGES).ok
+    steel = client.by_name(o.Process, _STEEL_BG)[0]
+    before = len(steel.exchanges)
+    e = err(session.run(
+        f'LINK PROCESS "{B_ELEC}" TO PROCESS "{steel.id}" WITH 1, kWh'))
+    assert e["rule"] == "DB-02"
+    assert len(client.store["Process"][steel.id].exchanges) == before
+
+
+def test_a_folder_that_cannot_be_read_refuses_the_change(session, client,
+                                                         monkeypatch):
+    assert session.run(SETUP + BRIDGES).ok
+    steel = client.by_name(o.Process, _STEEL_BG)[0]
+
+    def broken(*a, **k):
+        raise RuntimeError("the read failed")
+    monkeypatch.setattr(client, "get_descriptor", broken)
+    e = err(session.run(
+        f'LINK PROCESS "{B_ELEC}" TO PROCESS "{steel.id}" WITH 1, kWh'))
+    assert e["rule"] == "DB-02" and "could not be read" in e["message"]

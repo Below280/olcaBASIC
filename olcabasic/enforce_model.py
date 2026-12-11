@@ -110,13 +110,6 @@ class ModelRulesMixin:
                 self._forget_validation(system["id"])
 
     def _require_fresh(self, desc, line: int, command: str):
-        # The system is read afresh once a program, so a system relinked
-        # in the openLCA app (same id) is not checked against links read
-        # before (0.6.3; found in a review by Gemini)
-        reread = self.__dict__.setdefault("_systems_reread", set())
-        if desc.id not in reread:
-            self.bridge.forget_system_members(desc.id)
-            reread.add(desc.id)
         if self.runtime.unmarked_changes:
             self._mark_pending(line, command, desc.name)
         stale = self.runtime.stale_systems.get(desc.id)

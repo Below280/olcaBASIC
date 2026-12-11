@@ -170,8 +170,6 @@ class Session:
 
     def _run(self, code: str, dry_run: bool, filename: str,
              time_limit: Optional[float]) -> RunResult:
-        # each program reads the product systems it checks afresh
-        self.interpreter.__dict__.pop("_systems_reread", None)
         with self.lock:
             sink = RecordingSink()
             interp = self.interpreter

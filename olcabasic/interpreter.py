@@ -2789,8 +2789,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
 
     def _refuse_background_entity(self, etype: str, entity_id: str,
                                   name: str, command: str, line: int):
-        """Background data is not edited, moved, deleted or
-        parameterised."""
+        """Background data is not edited, linked into, moved or deleted.
+        (PARAMETERISE may change a background process, with CONFIRM: it
+        is for varying a market mix's shares, and changes no result until
+        a parameter is varied. EDIT FLOW may add a flow property.)"""
         import olca_schema as o
         cls = {"process": o.Process, "flow": o.Flow,
                "product_system": o.ProductSystem}.get(etype.lower())
@@ -2801,8 +2803,14 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
             return
         try:
             d = self.bridge.client.get_descriptor(cls, entity_id)
-        except Exception:
-            d = None
+        except Exception as e:
+            # not known whether it is background: nothing is changed
+            # (0.6.3: a failed read let the change go ahead)
+            raise BasicError(
+                f"{command} refused: whether '{name}' is background data "
+                f"could not be read ({e}).", line,
+                hint="Check that openLCA is running, then try again.",
+                rule="DB-02") from None
         category = getattr(d, "category", "") if d is not None else ""
         if is_background_folder(category or ""):
             raise BasicError(
@@ -4863,6 +4871,10 @@ class Interpreter(ResultsInterpMixin, FieldsInterpMixin, EntitiesInterpMixin,
         tgt = self.bridge.resolve_process_strict(target_name)
         if "error" in tgt:
             raise BasicError(f"Target: {tgt['error']}", stmt.line)
+        # LINK adds an input to the target: never to background data
+        # (0.6.3; found in a review by Gemini)
+        self._refuse_background_entity("process", tgt["process_id"],
+                                       target_name, "LINK", stmt.line)
         if not self._is_bridge(tgt.get("process_name", target_name),
                                tgt.get("category", "")):
             self._require_bridged(src["process_id"],
