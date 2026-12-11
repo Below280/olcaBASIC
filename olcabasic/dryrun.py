@@ -14,6 +14,7 @@ from typing import Dict, List
 
 from . import ast_nodes as ast
 from .errors import BasicError, error_dict
+from .background import REFUSAL_HINT as BACKGROUND_HINT, is_background_folder
 
 from . import maths
 
@@ -25,7 +26,8 @@ BUILTINS = maths.ALL_NAMES | {"LEN", "VAL", "STR$", "TRIM$", "UCASE$",
 ALLOCATIONS = {"AS_DEFINED", "PHYSICAL", "ECONOMIC", "CAUSAL", "NONE"}
 
 WRITES = (ast.FlowStmt, ast.BridgeStmt, ast.ProcessStmt, ast.SystemStmt,
-          ast.EditProcessStmt, ast.EditFlowStmt, ast.UpdateParamStmt,
+          ast.EditProcessStmt, ast.EditFlowStmt, ast.EditSystemStmt,
+          ast.UpdateParamStmt,
           ast.DeleteStmt, ast.LinkStmt, ast.MoveStmt, ast.EntityDeleteStmt,
           ast.EntityMoveStmt, ast.MakeEntityStmt, ast.MethodStmt,
           ast.ProjectStmt, ast.SaveResultAsStmt, ast.CopyStmt,
@@ -253,6 +255,20 @@ def check(statements, runtime, connected: bool = True,
         if allocation and allocation not in ALLOCATIONS:
             report.error(line, f"Unknown allocation method '{allocation}'.",
                          "Use one of: " + ", ".join(sorted(ALLOCATIONS)))
+
+        # a background folder named outright needs no database to be
+        # refused (DB-01; 0.6.4)
+        for attr in ("folder", "destination"):
+            if not isinstance(stmt, (ast.SetFolderStmt, ast.MoveStmt,
+                                     ast.EntityMoveStmt) + WRITES):
+                break
+            folder = _literal(getattr(stmt, attr, None))
+            if folder and is_background_folder(folder):
+                said = ("MAKE " + word if word in
+                        ("FLOW", "BRIDGE", "PROCESS", "SYSTEM") else word)
+                report.error(line, f"{said} refused: '{folder}' is a "
+                                   f"background folder (rule DB-01).",
+                             BACKGROUND_HINT)
 
         if isinstance(stmt, ast.SubCall) and stmt.name not in subs:
             report.error(line, f"SUB '{stmt.name}' is not defined.",

@@ -1,6 +1,6 @@
 """olcaBASIC: a BASIC-like language for openLCA."""
 
-__version__ = "0.6.4"
+__version__ = "0.6.5"
 
 from .engine import Engine  # noqa: E402
 from .session import Session, RunResult  # noqa: E402

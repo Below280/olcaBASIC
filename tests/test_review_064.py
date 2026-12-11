@@ -306,3 +306,29 @@ def test_link_across_epd_modules_is_refused():
                '  ADD INPUT USE PROCESS "A1 | Forestry and sawing", 1, kg\n'
                'END EDIT')
     assert e["rule"] == "EPD-08"
+
+
+# ── a dry run catches a background folder named outright ─────
+
+@pytest.mark.parametrize("code, said", [
+    ('SET PROCESS FOLDER "C:Manufacturing"', "SET FOLDER refused"),
+    ('MOVE PROCESS "x" TO "11: Crops"', "MOVE refused"),
+    ('MAKE FLOW "x", kg, PRODUCT FOLDER "A:Agriculture"',
+     "MAKE FLOW refused"),
+])
+def test_a_dry_run_refuses_a_background_folder(code, said):
+    r = Session(offline=True).run(code, dry_run=True).to_dict()
+    assert r["errors"] and said in r["errors"][0]["message"]
+    assert "(rule DB-01)" in r["errors"][0]["message"]
+
+
+def test_a_dry_run_lets_a_model_folder_through():
+    r = Session(offline=True).run('SET PROCESS FOLDER "00: Mine"',
+                                  dry_run=True).to_dict()
+    assert not r["errors"]
+
+
+def test_a_dry_run_lists_edit_system_as_a_write(session):
+    r = session.run('EDIT SYSTEM "Widget"\n  SET DESCRIPTION "x"\nEND EDIT',
+                    dry_run=True).to_dict()
+    assert "EDIT SYSTEM" in r["text"] and "Would write" in r["text"]

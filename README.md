@@ -33,7 +33,7 @@ python -m olcabasic
 ```
 
 ```
-olcaBASIC v0.6.4
+olcaBASIC v0.6.5
 Connected to openLCA on port 8080
 Database: 2586 processes, 8 methods
 Family:   flcac (auto-detected)
@@ -83,7 +83,9 @@ error ([docs/CHANGELOG-0.6.2.md](docs/CHANGELOG-0.6.2.md)). 0.6.3 lets
 it finds ([docs/CHANGELOG-0.6.3.md](docs/CHANGELOG-0.6.3.md)). 0.6.4
 closes routes round the rules found in a second review: background
 actors and imports, checks that could not be made, and an EPD's rules
-for `LINK` and `EDIT PROCESS` ([docs/CHANGELOG-0.6.4.md](docs/CHANGELOG-0.6.4.md)).
+for `LINK` and `EDIT PROCESS` ([docs/CHANGELOG-0.6.4.md](docs/CHANGELOG-0.6.4.md)). 0.6.5
+lets a dry run refuse a background folder named outright
+([docs/CHANGELOG-0.6.5.md](docs/CHANGELOG-0.6.5.md)).
 Earlier versions are under [Changes](#changes).
 
 ### What the language refuses
